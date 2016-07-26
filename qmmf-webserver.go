@@ -1,0 +1,714 @@
+/*
+* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are
+* met:
+*     * Redistributions of source code must retain the above copyright
+*       notice, this list of conditions and the following disclaimer.
+*     * Redistributions in binary form must reproduce the above
+*       copyright notice, this list of conditions and the following
+*       disclaimer in the documentation and/or other materials provided
+*       with the distribution.
+*     * Neither the name of The Linux Foundation nor the names of its
+*       contributors may be used to endorse or promote products derived
+*       from this software without specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+* WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+* ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+* BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+* CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+* SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+* BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+* WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+* OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+* IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+package main
+
+/*
+#cgo CFLAGS: -Ihttpinterface/inc
+#cgo LDFLAGS: -ldl
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <dlfcn.h>
+#include <sys/types.h>
+#include <stdint.h>
+#include <errno.h>
+
+#include "qmmf_http_interface.h"
+
+#define LIB_PATH "libhttp_interface.so"
+#define MODULE_NAME "QMMF_MODULE"
+
+typedef struct qmmf_handle_t {
+    void *lib_handle;
+    struct qmmf_module_t qmmf_mod;
+    struct qmmf_http_interface_t *qmmf_intf;
+} qmmf_handle;
+
+qmmf_handle *qmmf_open() {
+    qmmf_handle *ret = NULL;
+    void *handle;
+    struct qmmf_http_interface_t *qmmf_intf;
+    int32_t status;
+
+    handle = dlopen(LIB_PATH, RTLD_NOW);
+    if (NULL == handle) {
+        printf("%s: Unable to open web interface library: %s!\n",
+            __func__, dlerror());
+        errno = -1;
+        goto EXIT;
+    }
+
+    qmmf_intf = (struct qmmf_http_interface_t *) dlsym(handle, MODULE_NAME);
+    if (NULL == qmmf_intf) {
+        printf("%s: Cannot find web interface: %s!\n",
+            __func__, dlerror());
+        errno = -1;
+        goto EXIT;
+    }
+
+    ret = (qmmf_handle *) malloc(sizeof(qmmf_handle));
+    if (NULL == ret) {
+        printf("%s: No resources for QMMF handle!", __func__);
+        errno = -ENOMEM;
+        goto EXIT;
+    }
+
+    status = qmmf_intf->open(&ret->qmmf_mod);
+    if (0 != status) {
+        printf("%s: Module open failed: %d", __func__, status);
+        errno = status;
+        goto EXIT;
+    }
+
+    ret->qmmf_intf = qmmf_intf;
+    ret->lib_handle = handle;
+
+    return ret;
+
+EXIT:
+
+    if (handle) {
+        dlclose(handle);
+    }
+
+    if (ret) {
+        free(ret);
+    }
+
+    return NULL;
+}
+
+int32_t qmmf_close(qmmf_handle *handle) {
+    int32_t ret;
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    if (NULL == handle->qmmf_intf) {
+        printf("%s: Invalid interface!\n", __func__);
+        return -EINVAL;
+    }
+
+    ret = handle->qmmf_intf->close(&handle->qmmf_mod);
+    dlclose(handle->lib_handle);
+    free(handle);
+
+    return ret;
+}
+
+int32_t qmmf_connect(qmmf_handle *handle) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.connect(&handle->qmmf_mod);
+}
+
+int32_t qmmf_disconnect(qmmf_handle *handle) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.disconnect(&handle->qmmf_mod);
+}
+
+int32_t qmmf_start_camera(qmmf_handle *handle, uint32_t *cameras,
+                          uint32_t num_cameras,
+                          struct qmmf_camera_start_param_t start_parm) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.start_camera(&handle->qmmf_mod, cameras,
+            num_cameras, start_parm);
+}
+
+int32_t qmmf_stop_camera(qmmf_handle *handle, uint32_t *cameras,
+                         uint32_t num_cameras) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.stop_camera(&handle->qmmf_mod, cameras,
+            num_cameras);
+}
+
+uint32_t *alloc_uint32_array(uint32_t elements) {
+    return malloc(sizeof(uint32_t)*elements);
+}
+
+int32_t qmmf_create_session(qmmf_handle *handle, uint32_t *session_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.create_session(&handle->qmmf_mod, session_id);
+}
+
+int32_t qmmf_delete_session(qmmf_handle *handle, uint32_t session_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.delete_session(&handle->qmmf_mod, session_id);
+}
+
+int32_t qmmf_create_video_track(qmmf_handle *handle,
+        struct qmmf_video_track_param_t params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.create_video_track(&handle->qmmf_mod, params);
+}
+
+int32_t qmmf_delete_video_track(qmmf_handle *handle, uint32_t session_id,
+                                uint32_t track_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.delete_video_track(&handle->qmmf_mod, session_id,
+                                               track_id);
+}
+
+int32_t qmmf_stop_session(qmmf_handle *handle, uint32_t session_id,
+                          uint32_t flush) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.stop_session(&handle->qmmf_mod, session_id, flush);
+}
+
+int32_t qmmf_start_session(qmmf_handle *handle, uint32_t session_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.start_session(&handle->qmmf_mod, session_id);
+}
+
+*/
+import "C"
+import "log"
+import "fmt"
+import "unsafe"
+import "strings"
+import "strconv"
+import "net/http"
+import "encoding/json"
+import "github.com/gorilla/mux"
+
+type HttpHeaderContent struct {
+    ContentType string
+    ContentValue string
+}
+
+var HTTPHeader = HttpHeaderContent {"Content-Type", "application/json"}
+
+var StatusUnsupported = "Not supported yet"
+var StatusSuccess = "Success"
+var StatusUnknown = "Unknown"
+
+var ErrorTrue = "true"
+var ErrorNone = "none"
+
+//TODO: This needs to come from number of detected cameras
+//      once API and support for it is present.
+var MaxCameras = 4
+
+type Result struct {
+    Status string
+    Error string
+}
+
+type SessionId struct {
+    SessionId C.uint32_t
+}
+
+type InputParameters struct {
+    SessionId string
+    CameraList string
+    ZSLWidth string
+    ZSLHeight string
+    ZSLMode string
+    ZSLQueueDepth string
+    Flags string
+    Framerate string
+    TrackId string
+    TrackWidth string
+    TrackHeight string
+    Flush string
+}
+
+var input_params = InputParameters {
+    "session_id",
+    "cameras",
+    "zsl_width",
+    "zsl_height",
+    "zsl_mode",
+    "zsl_queue_depth",
+    "flags",
+    "framerate",
+    "track_id",
+    "track_width",
+    "track_height",
+    "flush",
+}
+
+var qmmf_handle = unsafe.Pointer(C.qmmf_open())
+
+func PostConnectHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = C.qmmf_connect(qmmf_handle)
+    if (0 == err) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Connect failed: %d", err)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostDisconnectHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = C.qmmf_disconnect(qmmf_handle)
+    if (0 == err) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Disconnect failed: %d", err)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostCreatesessionHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var session_id = C.uint32_t(0)
+    var err = C.qmmf_create_session(qmmf_handle, &session_id)
+    if (0 == err) {
+        var session_result = SessionId{session_id}
+        j, _ := json.Marshal(session_result)
+        w.Write(j)
+    } else {
+        var status = fmt.Sprintf("Session create failed: %d", err)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+    }
+}
+
+func PostDeletesessionHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var session_id = C.uint32_t(0)
+    session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_delete_session(qmmf_handle, session_id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Session delete failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func queryUintParam(r *http.Request, param string) (ret C.uint32_t,
+    err int, res Result) {
+    var value = r.PostFormValue(param)
+    err = 0
+    if 0 < len(value) {
+        var uintValue, status = strconv.ParseUint(value, 10, 32)
+        if nil != status {
+            res = Result {"Error converting string to integer", ErrorTrue}
+            err = -1
+        } else {
+            ret = C.uint32_t(uintValue)
+        }
+    } else {
+        res = Result {"Parameter missing", ErrorTrue}
+        err = -1
+    }
+
+    return
+}
+
+func ParseCameraList(r *http.Request) (camera_array *C.uint32_t,
+    camera_count C.uint32_t, res Result, err int) {
+    res = Result{StatusSuccess, ErrorNone}
+    err = 0;
+    var cam_native *C.uint32_t = nil
+    var elements C.uint32_t = C.uint32_t(0)
+    var value = r.PostFormValue(input_params.CameraList)
+    if 0 < len(value) {
+        var cameras = strings.Split(value, ",")
+        if (len(cameras) <= MaxCameras) {
+            elements = C.uint32_t(len(cameras))
+            cam_native = C.alloc_uint32_array(elements)
+            slice := (*[1 << 30]C.uint32_t)(unsafe.Pointer(cam_native))[:elements:elements]
+            for i, v := range cameras {
+                var uintValue, status = strconv.ParseUint(v, 10, 32)
+                if nil != status {
+                    res = Result {"Error converting string to integer",
+                            ErrorTrue}
+                    err = -1
+                    break
+                } else {
+                    slice[i] = C.uint32_t(uintValue)
+                }
+            }
+        } else {
+            res = Result {"Number of cameras bigger than max supported",
+                    ErrorTrue}
+            err = -1
+        }
+    } else {
+        res = Result {"Parameter missing", ErrorTrue}
+        err = -1
+    }
+
+    return cam_native, elements, res, err
+}
+
+func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var cam_native *C.uint32_t = nil
+    var err = 0
+    var params = C.struct_qmmf_camera_start_param_t {0, 0, 0, 0, 0, 0}
+    var elements C.uint32_t = C.uint32_t(0)
+    cam_native, elements, res, err = ParseCameraList(r)
+    defer C.free(unsafe.Pointer(cam_native))
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.zsl_width, err, res = queryUintParam(r, input_params.ZSLWidth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.zsl_height, err, res = queryUintParam(r, input_params.ZSLHeight)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.frame_rate, err, res = queryUintParam(r, input_params.Framerate)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.flags, err, res = queryUintParam(r, input_params.Flags)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.zsl_queue_depth, err, res = queryUintParam(r, input_params.ZSLQueueDepth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.zsl_mode, err, res = queryUintParam(r, input_params.ZSLMode)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var stat = C.qmmf_start_camera(qmmf_handle, cam_native, elements, params)
+    if (0 == stat) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("camera start failed: %d", stat)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var cam_native *C.uint32_t = nil
+    var err = 0
+    var elements C.uint32_t = C.uint32_t(0)
+    cam_native, elements, res, err = ParseCameraList(r)
+    defer C.free(unsafe.Pointer(cam_native))
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var stat = C.qmmf_stop_camera(qmmf_handle, cam_native, elements)
+    if (0 == stat) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("camera stop failed: %d", stat)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_video_track_param_t{0, 0, 0, 0, 0, 0, nil}
+    params.camera_ids, params.num_cameras, res, err = ParseCameraList(r)
+    defer C.free(unsafe.Pointer(params.camera_ids))
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.width, err, res = queryUintParam(r, input_params.TrackWidth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.height, err, res = queryUintParam(r, input_params.TrackHeight)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.framerate, err, res = queryUintParam(r, input_params.Framerate)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var stat = C.qmmf_create_video_track(qmmf_handle, params)
+    if (0 == stat) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("video track create failed: %d", stat)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostDeleteVideotrackHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var session_id = C.uint32_t(0)
+    session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_delete_video_track(qmmf_handle, session_id, track_id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("video track delete failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostStartsessionHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var session_id = C.uint32_t(0)
+    session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_start_session(qmmf_handle, session_id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("session start failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var session_id = C.uint32_t(0)
+    session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var flush = C.uint32_t(0)
+    flush, err, res = queryUintParam(r, input_params.Flush)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_stop_session(qmmf_handle, session_id, flush)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("session stop failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnsupported, ErrorTrue}
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func RootHandler(w http.ResponseWriter, r *http.Request) {
+    const s = "QMMF web server"
+    var j, _ = json.Marshal(s)
+    w.Write(j)
+}
+
+func main() {
+    fmt.Println("Starting webserver!")
+    r := mux.NewRouter()
+
+    r.HandleFunc("/", RootHandler)
+    r.HandleFunc("/connect", PostConnectHandler).Methods("POST")
+    r.HandleFunc("/connect", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/disconnect", PostDisconnectHandler).Methods("POST")
+    r.HandleFunc("/disconnect", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/startcamera", PostStartcameraHandler).Methods("POST")
+    r.HandleFunc("/startcamera", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/stopcamera", PostStopcameraHandler).Methods("POST")
+    r.HandleFunc("/stopcamera", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/createsession", PostCreatesessionHandler).Methods("POST")
+    r.HandleFunc("/createsession", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/deletesession", PostDeletesessionHandler).Methods("POST")
+    r.HandleFunc("/deletesession", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/createvideotrack", PostCreateVideotrackHandler).Methods("POST")
+    r.HandleFunc("/createvideotrack", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/deletevideotrack", PostDeleteVideotrackHandler).Methods("POST")
+    r.HandleFunc("/deletevideotrack", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/startsession", PostStartsessionHandler).Methods("POST")
+    r.HandleFunc("/startsession", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/stopsession", PostStopsessionHandler).Methods("POST")
+    r.HandleFunc("/stopsession", GetUnsupportedHandler).Methods("GET")
+
+    err := http.ListenAndServe(":4000", r)
+    if err != nil {
+        log.Fatal(err)
+    }
+    C.qmmf_close(qmmf_handle)
+}

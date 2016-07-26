@@ -1,0 +1,9 @@
+BUILD_COMPONENTS :=
+BUILD_COMPONENTS += rtspinterface
+BUILD_COMPONENTS += httpinterface
+
+SUBDIRS := $(BUILD_COMPONENTS)
+
+pkgconfigdir := $(libdir)/pkgconfig
+pkgconfig_DATA := qmmf-support.pc.in
+EXTRA_DIST := $(pkgconfig_DATA)

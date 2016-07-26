@@ -1,0 +1,80 @@
+/*
+* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are
+* met:
+*     * Redistributions of source code must retain the above copyright
+*       notice, this list of conditions and the following disclaimer.
+*     * Redistributions in binary form must reproduce the above
+*       copyright notice, this list of conditions and the following
+*       disclaimer in the documentation and/or other materials provided
+*       with the distribution.
+*     * Neither the name of The Linux Foundation nor the names of its
+*       contributors may be used to endorse or promote products derived
+*       from this software without specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+* WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+* ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+* BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+* CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+* SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+* BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+* WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+* OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+* IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+#ifndef QMMF_HTTP_INTERFACE_H_
+#define QMMF_HTTP_INTERFACE_H_
+
+#include <sys/types.h>
+
+typedef struct qmmf_camera_start_param_t {
+    uint32_t zsl_mode;
+    uint32_t zsl_queue_depth;
+    uint32_t zsl_width;
+    uint32_t zsl_height;
+    uint32_t frame_rate;
+    uint32_t flags;
+} qmmf_camera_start_param;
+
+typedef struct qmmf_video_track_param_t {
+  uint32_t width;
+  uint32_t height;
+  uint32_t framerate;
+  uint32_t track_id;
+  uint32_t session_id;
+  uint32_t num_cameras;
+  uint32_t *camera_ids;
+} qmmf_video_track_param;
+
+typedef struct qmmf_module_t {
+  int32_t (*connect) (struct qmmf_module_t *module);
+  int32_t (*disconnect) (struct qmmf_module_t *module);
+  int32_t (*start_camera) (struct qmmf_module_t *module, uint32_t *cameras,
+                           uint32_t num_cameras,
+                           qmmf_camera_start_param start_parm);
+  int32_t (*stop_camera) (struct qmmf_module_t *module, uint32_t *cameras,
+                          uint32_t num_cameras);
+  int32_t (*create_session) (struct qmmf_module_t *module,
+                             uint32_t *session_id);
+  int32_t (*delete_session) (struct qmmf_module_t *module,
+                             uint32_t session_id);
+  int32_t (*create_video_track) (struct qmmf_module_t *module,
+                                 qmmf_video_track_param track_parm);
+  int32_t (*delete_video_track) (struct qmmf_module_t *module,
+                                 uint32_t session_id, uint32_t track_id);
+  int32_t (*start_session) (struct qmmf_module_t *module, uint32_t session_id);
+  int32_t (*stop_session) (struct qmmf_module_t *module, uint32_t session_id,
+                           uint32_t flush);
+  void *priv;
+} qmmf_module;
+
+typedef struct qmmf_http_interface_t {
+  int32_t (*open) (struct qmmf_module_t *module);
+  int32_t (*close) (struct qmmf_module_t *module);
+} qmmf_http_interface;
+
+#endif /* QMMF_HTTP_INTERFACE_H_ */
