@@ -50,6 +50,14 @@ typedef struct qmmf_video_track_param_t {
   uint32_t *camera_ids;
 } qmmf_video_track_param;
 
+typedef struct qmmf_image_param_t {
+  uint32_t width;
+  uint32_t height;
+  uint32_t quality;
+  uint32_t num_cameras;
+  uint32_t *camera_ids;
+} qmmf_image_param;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -69,6 +77,8 @@ typedef struct qmmf_module_t {
   int32_t (*start_session) (struct qmmf_module_t *module, uint32_t session_id);
   int32_t (*stop_session) (struct qmmf_module_t *module, uint32_t session_id,
                            uint32_t flush);
+  int32_t (*capture_image) (struct qmmf_module_t *module,
+                            qmmf_image_param image_param);
   void *priv;
 } qmmf_module;
 

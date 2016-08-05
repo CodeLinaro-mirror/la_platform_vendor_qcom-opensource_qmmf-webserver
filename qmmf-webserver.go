@@ -226,6 +226,16 @@ int32_t qmmf_start_session(qmmf_handle *handle, uint32_t session_id) {
     return handle->qmmf_mod.start_session(&handle->qmmf_mod, session_id);
 }
 
+int32_t qmmf_capture_image(qmmf_handle *handle,
+                           struct qmmf_image_param_t image_param) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.capture_image(&handle->qmmf_mod, image_param);
+}
+
 */
 import "C"
 import "log"
@@ -276,6 +286,9 @@ type InputParameters struct {
     TrackId string
     TrackWidth string
     TrackHeight string
+    ImageWidth string
+    ImageHeight string
+    ImageQuality string
     Flush string
 }
 
@@ -291,6 +304,9 @@ var input_params = InputParameters {
     "track_id",
     "track_width",
     "track_height",
+    "image_width",
+    "image_height",
+    "image_quality",
     "flush",
 }
 
@@ -519,6 +535,52 @@ func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_image_param_t{0, 0, 0, 0, nil}
+    params.camera_ids, params.num_cameras, res, err = ParseCameraList(r)
+    defer C.free(unsafe.Pointer(params.camera_ids))
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.width, err, res = queryUintParam(r, input_params.ImageWidth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.height, err, res = queryUintParam(r, input_params.ImageHeight)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.quality, err, res = queryUintParam(r, input_params.ImageQuality)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var stat = C.qmmf_capture_image(qmmf_handle, params)
+    if (0 == stat) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("image capture failed: %d", stat)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
 func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
@@ -705,6 +767,8 @@ func main() {
     r.HandleFunc("/startsession", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/stopsession", PostStopsessionHandler).Methods("POST")
     r.HandleFunc("/stopsession", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/captureimage", PostCaptureImageHandler).Methods("POST")
+    r.HandleFunc("/captureimage", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

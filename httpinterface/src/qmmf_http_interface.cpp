@@ -84,6 +84,8 @@ class HTTPInterface {
                                 uint32_t session_id);
   static int32_t StopSessionOp(struct qmmf_module_t *module,
                                uint32_t session_id, uint32_t flush);
+  static int32_t CaptureImageOp(struct qmmf_module_t *module,
+                                qmmf_image_param image_param);
 
  private:
 
@@ -100,6 +102,7 @@ class HTTPInterface {
   int32_t DeleteVideoTrack(uint32_t session_id, uint32_t track_id);
   int32_t StartSession(uint32_t session_id);
   int32_t StopSession(uint32_t session_id, uint32_t flush);
+  int32_t CaptureImage(qmmf_image_param image_param);
 
   int32_t InitRTSPServerLocked(uint32_t track_id,
                          const VideoTrackCreateParam &param);
@@ -111,6 +114,7 @@ class HTTPInterface {
   void VideoTrackCb(uint32_t track_id, std::vector<TrackBuffer> buffers,
                     void *meta_param, TrackMetaParamType meta_type,
                     size_t meta_size);
+  void SnapshotCb(void *buffer, uint32_t buffer_size);
 
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
@@ -152,6 +156,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->delete_video_track = HTTPInterface::DeleteVideoTrackOp;
   module->start_session = HTTPInterface::StartSessionOp;
   module->stop_session = HTTPInterface::StopSessionOp;
+  module->capture_image = HTTPInterface::CaptureImageOp;
 
   return NO_ERROR;
 }
@@ -332,6 +337,22 @@ int32_t HTTPInterface::StopSessionOp(struct qmmf_module_t *module,
   return httpIntf->StopSession(session_id, flush);
 }
 
+int32_t HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
+                                      qmmf_image_param image_param) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->CaptureImage(image_param);
+}
 
 int32_t HTTPInterface::DisconnectOp(struct qmmf_module_t *module) {
   if (NULL == module) {
@@ -476,6 +497,27 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   return recorder_.StopSession(session_id, flush);
 }
 
+int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
+  std::vector<uint32_t> camera_ids;
+  for (size_t i = 0; i < image_args.num_cameras; i++) {
+    camera_ids.push_back(image_args.camera_ids[i]);
+  }
+
+  ImageParam image_param;
+  memset(&image_param, 0x0, sizeof image_param);
+  // Only 1 image at a time is supported for now.
+  image_param.num_images = 1;
+  image_param.main_image_param.width = image_args.width;
+  image_param.main_image_param.height = image_args.height;
+  image_param.main_image_param.image_format = ImageFormat::kJPEG;
+  image_param.main_image_param.image_quality = image_args.quality;
+
+  CaptureImageCb cb = [&] ( void *buffer, uint32_t buffer_size) {
+      SnapshotCb(buffer, buffer_size); };
+
+  return recorder_.CaptureImage(camera_ids, image_param, cb);
+}
+
 int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
                                             const VideoTrackCreateParam &param) {
   RTSPContext_t rtsp_ctx;
@@ -566,6 +608,34 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
   auto ret = recorder_.ReturnTrackBuffer(session_id, track_id, buffers);
   if(ret != 0) {
     ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
+  }
+}
+
+void HTTPInterface::SnapshotCb(void *buffer, uint32_t buffer_size) {
+  String8 file_path;
+  size_t written_len;
+  static uint32_t snapshot_count = 0;
+  file_path.appendFormat("/data/qmmf_snapshot_%u.jpg", snapshot_count);
+
+  FILE *file = fopen(file_path.string(), "w+");
+  if (!file) {
+    ALOGE("%s: Unable to open file(%s)", __func__,
+        file_path.string());
+    goto FAIL;
+  }
+
+  written_len = fwrite(buffer, sizeof(uint8_t), buffer_size, file);
+  if (buffer_size != written_len) {
+    ALOGE("%s: Bad Write error (%d):(%s)\n", __func__, errno,
+          strerror(errno));
+    goto FAIL;
+  }
+
+  snapshot_count++;
+
+FAIL:
+  if (file != NULL) {
+    fclose(file);
   }
 }
 
