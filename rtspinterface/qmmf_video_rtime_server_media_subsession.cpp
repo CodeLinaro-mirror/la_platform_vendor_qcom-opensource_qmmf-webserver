@@ -71,7 +71,6 @@ FramedSource *VideoRTimeServerMediaSubsession::createNewStreamSource(
     case VIDEO_FORMAT_H264:
       pctFrmSource = H264VideoStreamFramer::createNew(
           envir(), new VideoRTimeFramedSource(envir(), frm_rate_, que_));
-
       break;
 
     case VIDEO_FORMAT_H265:
@@ -162,7 +161,7 @@ char const *VideoRTimeServerMediaSubsession::getAuxSDPLine(
     return sd_line_;
   }
 
-  if ((NULL == dummy_rtp_sink_)) {
+  if (NULL == dummy_rtp_sink_) {
     dummy_rtp_sink_ = rtp_sink;
 
     /* Start reading */

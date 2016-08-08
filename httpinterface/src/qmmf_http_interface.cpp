@@ -50,8 +50,7 @@ typedef struct RTSPContext_t {
     que_t *rtsp_video_queue;
     que_t *rtsp_audio_queue;
     que_t *rtsp_meta_queue;
-    const char *video_enc_type;
-    const char *audio_enc_type;
+    VideoFormat format_type;
     bool is_mp2ts;
     uint16_t rtsp_port;
     char *rtsp_url;
@@ -105,7 +104,7 @@ class HTTPInterface {
   int32_t CaptureImage(qmmf_image_param image_param);
 
   int32_t InitRTSPServerLocked(uint32_t track_id,
-                         const VideoTrackCreateParam &param);
+                               const VideoTrackCreateParam &param);
   int32_t CloseRTSPServerLocked(uint32_t track_id);
   void RecorderEventCb(EventType event_type, void *event_data,
                        size_t event_data_size);
@@ -427,8 +426,52 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
   video_track_param.width         = start_parms.width;
   video_track_param.height        = start_parms.height;
   video_track_param.frame_rate    = start_parms.framerate;
-  video_track_param.format_type   = VideoFormat::kYUV;
   video_track_param.out_device    = 0x01;
+  switch (start_parms.codec) {
+    case CODEC_HEVC:
+      video_track_param.format_type = VideoFormat::kHEVC;
+      break;
+    case CODEC_AVC:
+      video_track_param.format_type = VideoFormat::kAVC;
+      video_track_param.codec_param.avc.idr_interval = 1;
+      video_track_param.codec_param.avc.bitrate      = 10000000;
+      video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
+      video_track_param.codec_param.avc.level   = AVCLevelType::kLevel3;
+      video_track_param.codec_param.avc.ratecontrol_type =
+          VideoRateControlType::kConstant;
+      video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 56;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 56;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 56;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_QP_mode = 0x7;
+      video_track_param.codec_param.avc.qp_params.enable_qp_range = true;
+      video_track_param.codec_param.avc.qp_params.qp_range.min_QP = 26;
+      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 56;
+      video_track_param.codec_param.avc.qp_params.enable_qp_IBP_range = true;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_IQP = 26;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 56;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_PQP = 26;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 56;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 26;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 56;
+      break;
+    case CODEC_JPEG:
+      video_track_param.format_type = VideoFormat::kJPEG;
+      break;
+    case CODEC_YUV:
+      video_track_param.format_type = VideoFormat::kYUV;
+      break;
+    case CODEC_RDI:
+      video_track_param.format_type = VideoFormat::kBayerRDI;
+      break;
+    case CODEC_RAWIDEAL:
+      video_track_param.format_type = VideoFormat::kBayerIdeal;
+      break;
+    case CODEC_MAX:
+    default:
+      ALOGE("%s: Unsupported codec: %d", __func__, start_parms.codec);
+      return BAD_VALUE;
+  }
 
   TrackCb video_track_cb;
   video_track_cb.data_cb = [&] (uint32_t track_id, std::vector<TrackBuffer>
@@ -524,16 +567,34 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
   memset(&rtsp_ctx, 0, sizeof(rtsp_ctx));
 
   rtsp_ctx.rtsp_port = DEFAULT_PORT + track_id;
-  RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_meta_queue);
   rtsp_ctx.rtsp_server = new RtspServerInterface(rtsp_ctx.rtsp_port);
   if (NULL == rtsp_ctx.rtsp_server) {
     ALOGE("%s: No memory for RTSP server!", __func__);
     return NO_MEMORY;
   }
-
   rtsp_ctx.rtsp_server->CreateSMS();
-  rtsp_ctx.rtsp_server->AddMetaSMSSToSMS(rtsp_ctx.rtsp_meta_queue,
-                                         param.frame_rate);
+
+  switch (param.format_type) {
+    case VideoFormat::kAVC:
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
+      rtsp_ctx.rtsp_server->AddVideoSMSSToSMS(VIDEO_FORMAT_H264,
+                                              param.frame_rate,
+                                              rtsp_ctx.rtsp_video_queue);
+      break;
+    case VideoFormat::kYUV:
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_meta_queue);
+      rtsp_ctx.rtsp_server->AddMetaSMSSToSMS(rtsp_ctx.rtsp_meta_queue,
+                                             param.frame_rate);
+      break;
+    case VideoFormat::kHEVC:
+    case VideoFormat::kJPEG:
+    case VideoFormat::kBayerRDI:
+    case VideoFormat::kBayerIdeal:
+    default:
+      ALOGE("%s: Unsupported codec: %d\n", __func__, param.codec_param);
+      delete rtsp_ctx.rtsp_server;
+      return BAD_VALUE;
+  }
 
   rtsp_ctx.rtsp_server->StartTaskScheduler();
   size_t url_size = rtsp_ctx.rtsp_server->GetURLSize();
@@ -547,6 +608,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
   } else {
     ALOGE("%s: RTSP URL size is invalid!", __func__);
   }
+  rtsp_ctx.format_type = param.format_type;
   rtsp_servers_.add(track_id, rtsp_ctx);
 
   return NO_ERROR;
@@ -560,6 +622,7 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t track_id)
     rtsp_ctx.rtsp_server->StopTaskScheduler();
     rtsp_ctx.rtsp_server->ResetRtspServer();
     RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
+    RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
     free(rtsp_ctx.rtsp_url);
     delete rtsp_ctx.rtsp_server;
     rtsp_servers_.removeItemsAt(idx, 1);
@@ -577,7 +640,6 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
                                  TrackMetaParamType meta_type,
                                  size_t meta_size) {
   uint32_t session_id = 0;
-
   {
     Mutex::Autolock l(lock_);
     ssize_t idx = session_map_.indexOfKey(track_id);
@@ -589,16 +651,37 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
 
     if (!rtsp_servers_.isEmpty()) {
       idx = rtsp_servers_.indexOfKey(track_id);
-      if (NAME_NOT_FOUND == idx) {
-        ALOGE("%s: Track id: %d not found in RTSP server map!\n",
-                   __func__);
-      } else {
+      if (NAME_NOT_FOUND != idx) {
         RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
-        RtspServerInterface::QuePushData("META",
-                                         (uint8_t *) buffers[0].data,
-                                         buffers[0].size,
-                                         buffers[0].timestamp,
-                                         rtsp_ctx.rtsp_meta_queue);
+
+        for (auto& iter : buffers) {
+          switch (rtsp_ctx.format_type) {
+            case VideoFormat::kAVC:
+              RtspServerInterface::QuePushData("AVC",
+                                               (uint8_t *) iter.data,
+                                               iter.size,
+                                               iter.timestamp,
+                                               rtsp_ctx.rtsp_video_queue);
+             break;
+            case VideoFormat::kYUV:
+              RtspServerInterface::QuePushData("META",
+                                               (uint8_t *) iter.data,
+                                               iter.size,
+                                               iter.timestamp,
+                                               rtsp_ctx.rtsp_meta_queue);
+              break;
+            case VideoFormat::kHEVC:
+            case VideoFormat::kJPEG:
+            case VideoFormat::kBayerRDI:
+            case VideoFormat::kBayerIdeal:
+            default:
+              ALOGE("%s: Unsupported codec: %d\n", __func__,
+                    rtsp_ctx.format_type);
+          }
+        }
+      } else {
+        ALOGE("%s: Track id: %d not found in RTSP server map!\n",
+              __func__);
       }
     } else {
       ALOGE("%s: No active RTSP streams!", __func__);

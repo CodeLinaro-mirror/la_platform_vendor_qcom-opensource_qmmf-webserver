@@ -40,14 +40,25 @@ typedef struct qmmf_camera_start_param_t {
     uint32_t flags;
 } qmmf_camera_start_param;
 
+typedef enum qmmf_video_track_codec_type_t {
+  CODEC_HEVC = 0,
+  CODEC_AVC,
+  CODEC_JPEG,
+  CODEC_YUV,
+  CODEC_RDI,
+  CODEC_RAWIDEAL,
+  CODEC_MAX,
+} qmmf_video_track_codec_type;
+
 typedef struct qmmf_video_track_param_t {
+  uint32_t num_cameras;
+  uint32_t *camera_ids;
   uint32_t width;
   uint32_t height;
   uint32_t framerate;
+  uint32_t codec;
   uint32_t track_id;
   uint32_t session_id;
-  uint32_t num_cameras;
-  uint32_t *camera_ids;
 } qmmf_video_track_param;
 
 typedef struct qmmf_image_param_t {

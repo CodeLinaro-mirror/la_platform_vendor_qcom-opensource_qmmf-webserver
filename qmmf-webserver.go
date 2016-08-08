@@ -286,6 +286,7 @@ type InputParameters struct {
     TrackId string
     TrackWidth string
     TrackHeight string
+    TrackCodec string
     ImageWidth string
     ImageHeight string
     ImageQuality string
@@ -304,6 +305,7 @@ var input_params = InputParameters {
     "track_id",
     "track_width",
     "track_height",
+    "track_codec",
     "image_width",
     "image_height",
     "image_quality",
@@ -415,7 +417,7 @@ func ParseCameraList(r *http.Request) (camera_array *C.uint32_t,
         if (len(cameras) <= MaxCameras) {
             elements = C.uint32_t(len(cameras))
             cam_native = C.alloc_uint32_array(elements)
-            slice := (*[1 << 30]C.uint32_t)(unsafe.Pointer(cam_native))[:elements:elements]
+            slice := (*[1 << 10]C.uint32_t)(unsafe.Pointer(cam_native))[:elements:elements]
             for i, v := range cameras {
                 var uintValue, status = strconv.ParseUint(v, 10, 32)
                 if nil != status {
@@ -585,7 +587,12 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
-    var params = C.struct_qmmf_video_track_param_t{0, 0, 0, 0, 0, 0, nil}
+    var params = C.struct_qmmf_video_track_param_t {num_cameras: 0,
+                                                    camera_ids: nil, width:0,
+                                                    height: 0, framerate: 0,
+                                                    codec: C.CODEC_MAX,
+                                                    track_id: 0, session_id: 0}
+
     params.camera_ids, params.num_cameras, res, err = ParseCameraList(r)
     defer C.free(unsafe.Pointer(params.camera_ids))
     if 0 != err {
@@ -603,6 +610,21 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
 
     params.height, err, res = queryUintParam(r, input_params.TrackHeight)
     if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.codec, err, res = queryUintParam(r, input_params.TrackCodec)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.CODEC_MAX <= params.codec {
+        var status = fmt.Sprintf("Invalid codec value: %d max: %d",
+                                 params.codec, C.CODEC_MAX)
+        res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
         return
