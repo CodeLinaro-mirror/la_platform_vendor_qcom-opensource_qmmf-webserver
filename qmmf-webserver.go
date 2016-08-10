@@ -236,6 +236,15 @@ int32_t qmmf_capture_image(qmmf_handle *handle,
     return handle->qmmf_mod.capture_image(&handle->qmmf_mod, image_param);
 }
 
+struct qmmf_status_t *qmmf_get_status(qmmf_handle *handle) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return NULL;
+    }
+
+    return handle->qmmf_mod.get_status(&handle->qmmf_mod);
+}
+
 */
 import "C"
 import "log"
@@ -758,10 +767,46 @@ func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
+    var tracks []map[string]interface{} = nil
+    var track_count = int(s.num_tracks)
+    if 0 < track_count {
+        var track_slice = (*[1 << 10]C.struct_qmmf_video_track_status_t) (unsafe.Pointer(s.tracks))[:track_count:track_count]
+        for i := 0; i < track_count; i++ {
+            var st = map[string]interface{} {
+                "track_id"       : track_slice[i].track_id,
+                "session_id"     : track_slice[i].session_id,
+                "rtsp_url"       : C.GoString(track_slice[i].rtsp_url),
+                "width"          : track_slice[i].width,
+                "height"         : track_slice[i].height,
+                "framerate"      : track_slice[i].framerate,
+                "codec"          : track_slice[i].codec,
+            }
+            tracks = append(tracks, st)
+        }
+    }
+
+    return json.Marshal(tracks)
+}
+
 func RootHandler(w http.ResponseWriter, r *http.Request) {
-    const s = "QMMF web server"
-    var j, _ = json.Marshal(s)
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var status = C.qmmf_get_status(qmmf_handle)
+    if nil == status {
+        var err = fmt.Sprintf("Error during status query!")
+        var res = Result{err, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    j, _ := json.Marshal(status)
     w.Write(j)
+
+    if 0 < status.num_tracks {
+        C.free(unsafe.Pointer(status.tracks))
+    }
+    C.free(unsafe.Pointer(status))
 }
 
 func main() {

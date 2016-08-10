@@ -61,6 +61,21 @@ typedef struct qmmf_video_track_param_t {
   uint32_t session_id;
 } qmmf_video_track_param;
 
+typedef struct qmmf_video_track_status_t {
+  uint32_t width;
+  uint32_t height;
+  uint32_t framerate;
+  uint32_t codec;
+  uint32_t track_id;
+  uint32_t session_id;
+  const char *rtsp_url;
+} qmmf_video_track_status;
+
+typedef struct qmmf_status_t {
+  uint32_t num_tracks;
+  qmmf_video_track_status *tracks;
+} qmmf_status;
+
 typedef struct qmmf_image_param_t {
   uint32_t width;
   uint32_t height;
@@ -90,6 +105,7 @@ typedef struct qmmf_module_t {
                            uint32_t flush);
   int32_t (*capture_image) (struct qmmf_module_t *module,
                             qmmf_image_param image_param);
+  struct qmmf_status_t * (*get_status) (struct qmmf_module_t *module);
   void *priv;
 } qmmf_module;
 

@@ -85,6 +85,7 @@ class HTTPInterface {
                                uint32_t session_id, uint32_t flush);
   static int32_t CaptureImageOp(struct qmmf_module_t *module,
                                 qmmf_image_param image_param);
+  static qmmf_status * GetStatusOp(struct qmmf_module_t *module);
 
  private:
 
@@ -97,11 +98,12 @@ class HTTPInterface {
   int32_t StopCamera(uint32_t *cameras, uint32_t num_cameras);
   int32_t CreateSession(uint32_t *session_id);
   int32_t DeleteSession(uint32_t session_id);
-  int32_t CreateVideoTrack(qmmf_video_track_param start_parms);
+  int32_t CreateVideoTrack(qmmf_video_track_param track_parms);
   int32_t DeleteVideoTrack(uint32_t session_id, uint32_t track_id);
   int32_t StartSession(uint32_t session_id);
   int32_t StopSession(uint32_t session_id, uint32_t flush);
   int32_t CaptureImage(qmmf_image_param image_param);
+  qmmf_status * GetStatus();
 
   int32_t InitRTSPServerLocked(uint32_t track_id,
                                const VideoTrackCreateParam &param);
@@ -123,6 +125,7 @@ class HTTPInterface {
   KeyedVector<uint32_t, uint32_t> session_map_;
   Recorder recorder_;
   KeyedVector<uint32_t, RTSPContext> rtsp_servers_;
+  KeyedVector<uint32_t, qmmf_video_track_status> video_tracks_;
 };
 
 extern "C" {
@@ -156,6 +159,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->start_session = HTTPInterface::StartSessionOp;
   module->stop_session = HTTPInterface::StopSessionOp;
   module->capture_image = HTTPInterface::CaptureImageOp;
+  module->get_status = HTTPInterface::GetStatusOp;
 
   return NO_ERROR;
 }
@@ -353,6 +357,22 @@ int32_t HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
   return httpIntf->CaptureImage(image_param);
 }
 
+qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return NULL;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return NULL;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->GetStatus();
+}
+
 int32_t HTTPInterface::DisconnectOp(struct qmmf_module_t *module) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -414,20 +434,20 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   return recorder_.DeleteSession(session_id);
 }
 
-int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
+int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   VideoTrackCreateParam video_track_param;
   memset(&video_track_param, 0x0, sizeof video_track_param);
 
-  video_track_param.num_cameras   = MIN(start_parms.num_cameras,
+  video_track_param.num_cameras   = MIN(track_parms.num_cameras,
                                         MAX_IN_DEVICES);
-  memcpy(video_track_param.camera_ids, start_parms.camera_ids,
+  memcpy(video_track_param.camera_ids, track_parms.camera_ids,
          (sizeof(video_track_param.camera_ids[0]) *
          video_track_param.num_cameras));
-  video_track_param.width         = start_parms.width;
-  video_track_param.height        = start_parms.height;
-  video_track_param.frame_rate    = start_parms.framerate;
+  video_track_param.width         = track_parms.width;
+  video_track_param.height        = track_parms.height;
+  video_track_param.frame_rate    = track_parms.framerate;
   video_track_param.out_device    = 0x01;
-  switch (start_parms.codec) {
+  switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
       break;
@@ -469,7 +489,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
       break;
     case CODEC_MAX:
     default:
-      ALOGE("%s: Unsupported codec: %d", __func__, start_parms.codec);
+      ALOGE("%s: Unsupported codec: %d", __func__, track_parms.codec);
       return BAD_VALUE;
   }
 
@@ -484,8 +504,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
                                  void *event_data, size_t event_data_size)
                                  { /* TODO */ };
 
-  auto ret = recorder_.CreateVideoTrack(start_parms.session_id,
-                                        start_parms.track_id,
+  auto ret = recorder_.CreateVideoTrack(track_parms.session_id,
+                                        track_parms.track_id,
                                         video_track_param,
                                         video_track_cb);
   if (NO_ERROR != ret) {
@@ -495,14 +515,27 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
   }
 
   Mutex::Autolock l(lock_);
-  session_map_.add(start_parms.track_id, start_parms.session_id);
-
-  ret = InitRTSPServerLocked(start_parms.track_id, video_track_param);
-  if (NO_ERROR != ret) {
+  auto stat = InitRTSPServerLocked(track_parms.track_id, video_track_param);
+  if (INVALID_OPERATION == stat) {
+    ALOGV("%s: RTSP link not supported!", __func__);
+  } else if (NO_ERROR != stat) {
     ALOGE("%s: Unable to initialize RTSP server: %d", __func__,
-               ret);
-    return ret;
+          stat);
+    return stat;
   }
+  session_map_.add(track_parms.track_id, track_parms.session_id);
+
+  RTSPContext rtsp_ctx = rtsp_servers_.valueFor(track_parms.track_id);
+  qmmf_video_track_status status;
+  memset(&status, 0, sizeof(status));
+  status.width = track_parms.width;
+  status.height = track_parms.height;
+  status.framerate = track_parms.framerate;
+  status.track_id = track_parms.track_id;
+  status.session_id = track_parms.session_id;
+  status.codec = track_parms.codec;
+  status.rtsp_url = rtsp_ctx.rtsp_url;
+  video_tracks_.add(track_parms.track_id, status);
 
   return ret;
 }
@@ -518,6 +551,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
   }
 
   session_map_.removeItem(track_id);
+  video_tracks_.removeItem(track_id);
   ret = CloseRTSPServerLocked(track_id);
   if (NO_ERROR != ret) {
     ALOGE("%s: Unable to close RTSP server: %d", __func__,
@@ -561,6 +595,35 @@ int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   return recorder_.CaptureImage(camera_ids, image_param, cb);
 }
 
+qmmf_status * HTTPInterface::GetStatus() {
+  Mutex::Autolock l(lock_);
+  qmmf_status *ret = NULL;
+
+  ret = (qmmf_status *) malloc(sizeof(*ret));
+  if (NULL == ret) {
+    ALOGE("%s: Unable to allocate status structure!\n", __func__);
+    return ret;
+  }
+
+  size_t track_count = video_tracks_.size();
+  ret->tracks = (qmmf_video_track_status *) malloc(
+      sizeof(qmmf_video_track_status)*track_count);
+  if (NULL == ret->tracks) {
+    ALOGE("%s: Unable to allocate track status!\n", __func__);
+    free(ret);
+    ret = NULL;
+    return ret;
+  }
+
+  ret->num_tracks = track_count;
+  for (size_t i = 0; i < track_count; i++) {
+    qmmf_video_track_status status = video_tracks_.valueAt(i);
+    ret->tracks[i] = status;
+  }
+
+  return ret;
+}
+
 int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
                                             const VideoTrackCreateParam &param) {
   RTSPContext_t rtsp_ctx;
@@ -593,7 +656,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
     default:
       ALOGE("%s: Unsupported codec: %d\n", __func__, param.codec_param);
       delete rtsp_ctx.rtsp_server;
-      return BAD_VALUE;
+      return INVALID_OPERATION;
   }
 
   rtsp_ctx.rtsp_server->StartTaskScheduler();
