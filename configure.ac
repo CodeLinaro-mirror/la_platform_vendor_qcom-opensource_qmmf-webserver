@@ -32,6 +32,7 @@ AC_SUBST([LIBS])
 AC_CONFIG_FILES([ \
     Makefile \
     rtspinterface/Makefile \
+    muxinterface/Makefile \
     httpinterface/Makefile \
 ])
 AC_OUTPUT

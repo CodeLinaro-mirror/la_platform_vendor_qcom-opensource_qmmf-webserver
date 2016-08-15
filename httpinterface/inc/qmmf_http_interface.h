@@ -49,12 +49,22 @@ typedef enum qmmf_video_track_codec_type_t {
   CODEC_MAX,
 } qmmf_video_track_codec_type;
 
+typedef enum qmmf_video_track_output_t {
+  TRACK_OUTPUT_RTSP = 0,
+  TRACK_OUTPUT_VAM,
+  TRACK_OUTPUT_MP4,
+  TRACK_OUTPUT_3GP,
+  TRACK_OUTPUT_MPEGTS,
+  TRACK_OUTPUT_MAX,
+} qmmf_video_track_output;
+
 typedef struct qmmf_video_track_param_t {
   uint32_t camera_id;
   uint32_t width;
   uint32_t height;
   uint32_t framerate;
   uint32_t codec;
+  uint32_t output;
   uint32_t track_id;
   uint32_t session_id;
 } qmmf_video_track_param;
@@ -65,6 +75,7 @@ typedef struct qmmf_video_track_status_t {
   uint32_t height;
   uint32_t framerate;
   uint32_t codec;
+  uint32_t output;
   uint32_t track_id;
   uint32_t session_id;
   const char *rtsp_url;

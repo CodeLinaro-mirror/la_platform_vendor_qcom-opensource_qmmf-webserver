@@ -284,6 +284,7 @@ type InputParameters struct {
     TrackWidth string
     TrackHeight string
     TrackCodec string
+    TrackOutput string
     ImageWidth string
     ImageHeight string
     ImageQuality string
@@ -303,6 +304,7 @@ var input_params = InputParameters {
     "track_width",
     "track_height",
     "track_codec",
+    "track_output",
     "image_width",
     "image_height",
     "image_quality",
@@ -547,7 +549,8 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     var err = 0
     var params = C.struct_qmmf_video_track_param_t {camera_id: 0, width:0,
                                                     height: 0, framerate: 0,
-                                                    codec: C.CODEC_MAX,
+                                                    codec:C.CODEC_MAX,
+                                                    output:C.TRACK_OUTPUT_RTSP,
                                                     track_id: 0, session_id: 0}
 
     params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
@@ -580,6 +583,21 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if C.CODEC_MAX <= params.codec {
         var status = fmt.Sprintf("Invalid codec value: %d max: %d",
                                  params.codec, C.CODEC_MAX)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.output, err, res = queryUintParam(r, input_params.TrackOutput)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.TRACK_OUTPUT_MAX <= params.output {
+        var status = fmt.Sprintf("Invalid output value: %d max: %d",
+                                 params.output, C.TRACK_OUTPUT_MAX)
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -729,6 +747,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "height"         : track_slice[i].height,
                 "framerate"      : track_slice[i].framerate,
                 "codec"          : track_slice[i].codec,
+                "output"         : track_slice[i].output,
             }
             tracks = append(tracks, st)
         }
