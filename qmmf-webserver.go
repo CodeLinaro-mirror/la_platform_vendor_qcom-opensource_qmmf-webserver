@@ -180,7 +180,7 @@ int32_t qmmf_delete_session(qmmf_handle *handle, uint32_t session_id) {
 }
 
 int32_t qmmf_create_video_track(qmmf_handle *handle,
-        struct qmmf_video_track_param_t params) {
+                                struct qmmf_video_track_param_t params) {
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
@@ -259,6 +259,16 @@ struct qmmf_status_t *qmmf_get_status(qmmf_handle *handle) {
     return handle->qmmf_mod.get_status(&handle->qmmf_mod);
 }
 
+int32_t qmmf_vam_config(qmmf_handle *handle,
+                        const char *json_config) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_config(&handle->qmmf_mod, json_config);
+}
+
 */
 import "C"
 import "log"
@@ -314,6 +324,7 @@ type InputParameters struct {
     SampleRate string
     NumChannels string
     BitDepth string
+    VAMConfig string
 }
 
 var input_params = InputParameters {
@@ -338,6 +349,7 @@ var input_params = InputParameters {
     "sample_rate",
     "num_channels",
     "bit_depth",
+    "vam_config",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -889,6 +901,31 @@ func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var value = r.PostFormValue(input_params.VAMConfig)
+    if 0 >= len(value) {
+        res = Result {"JSON config parameter missing", ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var json_config = C.CString(value)
+    var rc = C.qmmf_vam_config(qmmf_handle, json_config)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM configuration failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(json_config))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnsupported, ErrorTrue}
@@ -1027,6 +1064,8 @@ func main() {
     r.HandleFunc("/createaudiotrack", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/deleteaudiotrack", PostDeleteAudiotrackHandler).Methods("POST")
     r.HandleFunc("/deleteaudiotrack", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamconfig", PostVamConfigHandler).Methods("POST")
+    r.HandleFunc("/vamconfig", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

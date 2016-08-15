@@ -33,6 +33,7 @@ AC_CONFIG_FILES([ \
     Makefile \
     rtspinterface/Makefile \
     muxinterface/Makefile \
+    vaminterface/Makefile \
     httpinterface/Makefile \
 ])
 AC_OUTPUT

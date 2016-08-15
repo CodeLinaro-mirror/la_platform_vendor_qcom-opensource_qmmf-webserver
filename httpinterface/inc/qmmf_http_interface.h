@@ -63,6 +63,7 @@ typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_MP4,
   TRACK_OUTPUT_3GP,
   TRACK_OUTPUT_MPEGTS,
+  TRACK_OUTPUT_RTMP,
   TRACK_OUTPUT_MAX,
 } qmmf_video_track_output;
 
@@ -154,6 +155,8 @@ typedef struct qmmf_module_t {
   int32_t (*capture_image) (struct qmmf_module_t *module,
                             qmmf_image_param image_param);
   struct qmmf_status_t * (*get_status) (struct qmmf_module_t *module);
+  int32_t (*vam_config) (struct qmmf_module_t *module,
+                         const char *json_config);
   void *priv;
 } qmmf_module;
 

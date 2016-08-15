@@ -8,6 +8,9 @@
 - Connect to QMMF recorder
 >curl 'http://device-ip:4000/connect' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
+- Configure VAM
+>curl 'http://device-ip:4000/vamconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b58","event_type":10,"name":"Object detected rule","sensitivity":80,"status":1}]}' -i
+
 - Start camera
 >curl 'http://device-ip:4000/startcamera' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'zsl_mode=0&zsl_queue_depth=10&zsl_width=1920&zsl_height=1080&framerate=30&flags=0&camera_id=0' -i
 
@@ -18,7 +21,7 @@
 >curl 'http://device-ip:4000/createsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
 - Create a video track
->curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30' -i
+>curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30&track_output=0' -i
 
 - Start a session
 >curl 'http://device-ip:4000/startsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1' -i
@@ -66,6 +69,10 @@
 * __connect__ - Connects to the QMMF recorder service.
  * Arguments - None.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamconfig__ - Set VAM configuration. The configuration will get applied immediately in VAM is active otherwise it will get applied after VAM gets initialized.
+ * Arguments
+   * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startcamera__ - Starts a speficic camera.
  * Arguments
    * camera_id - Index of the camera that needs to be started.
@@ -111,6 +118,7 @@
     * track_codec - Codec to be used for this video track. Values should be within this range {0 (->HEVC), 1 (->AVC), 2 (->YUV), 3 (->RDI), 4 (->RAWIDEAL)}.
     * bitrate - In case of HEVC or AVC
     * framerate - Framerate with which the track will run.
+    * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data' directory), 3 (->3GP muxing, stored in the local device '/data' directory), 4 (->MpegTs muxing, stored in the local device '/data' directory), 5 (->RTMP streaming)}
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.
  * Arguments
