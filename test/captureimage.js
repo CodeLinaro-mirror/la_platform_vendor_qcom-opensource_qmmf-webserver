@@ -39,7 +39,7 @@ function captureimage(args) {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Connection": "keep-alive",
         },
-        data: "cameras=",
+        data: "camera_id=",
     };
     capture_image_args.data += args[2];
     capture_image_args.data += "&image_width=" +args[3];
@@ -56,7 +56,7 @@ function captureimage(args) {
 }
 
 if (system.args.length < 6) {
-    console.log("Usage: <server-url> <camera-list> <image_width> <image_height> <image_quality>");
+    console.log("Usage: <server-url> <camera_id> <image_width> <image_height> <image_quality>");
     phantom.exit(1);
 } else {
     captureimage(system.args);

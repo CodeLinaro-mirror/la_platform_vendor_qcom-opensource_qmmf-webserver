@@ -66,11 +66,10 @@ class HTTPInterface {
   //Interface functionality
   static int32_t ConnectOp(struct qmmf_module_t *module);
   static int32_t DisconnectOp(struct qmmf_module_t *module);
-  static int32_t StartCameraOp(struct qmmf_module_t *module, uint32_t *cameras,
-                               uint32_t num_cameras,
+  static int32_t StartCameraOp(struct qmmf_module_t *module, uint32_t camera_id,
                                qmmf_camera_start_param start_parms);
-  static int32_t StopCameraOp(struct qmmf_module_t *module, uint32_t *cameras,
-                              uint32_t num_cameras);
+  static int32_t StopCameraOp(struct qmmf_module_t *module,
+                              uint32_t camera_id);
   static int32_t CreateSessionOp(struct qmmf_module_t *module,
                                  uint32_t *session_id);
   static int32_t DeleteSessionOp(struct qmmf_module_t *module,
@@ -93,9 +92,8 @@ class HTTPInterface {
 
   int32_t Connect();
   int32_t Disconnect();
-  int32_t StartCamera(uint32_t *cameras, uint32_t num_cameras,
-                      qmmf_camera_start_param start_parms);
-  int32_t StopCamera(uint32_t *cameras, uint32_t num_cameras);
+  int32_t StartCamera(uint32_t camera_id, qmmf_camera_start_param start_parms);
+  int32_t StopCamera(uint32_t camera_id);
   int32_t CreateSession(uint32_t *session_id);
   int32_t DeleteSession(uint32_t session_id);
   int32_t CreateVideoTrack(qmmf_video_track_param track_parms);
@@ -112,10 +110,12 @@ class HTTPInterface {
                        size_t event_data_size);
   void SessionEventCb(EventType event_type, void *event_data,
                       size_t event_data_size);
-  void VideoTrackCb(uint32_t track_id, std::vector<TrackBuffer> buffers,
-                    void *meta_param, TrackMetaParamType meta_type,
+  void VideoTrackCb(uint32_t track_id, std::vector<BufferDescriptor> buffers,
+                    void *meta_param, MetaParamType meta_type,
                     size_t meta_size);
-  void SnapshotCb(void *buffer, uint32_t buffer_size);
+  void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
+                  BufferDescriptor buffer,  void *meta_param,
+                  MetaParamType meta_type, size_t meta_size);
 
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
@@ -199,7 +199,7 @@ int32_t HTTPInterface::ConnectOp(struct qmmf_module_t *module) {
 }
 
 int32_t HTTPInterface::StartCameraOp(struct qmmf_module_t *module,
-                                     uint32_t *cameras, uint32_t num_cameras,
+                                     uint32_t camera_id,
                                      qmmf_camera_start_param start_parms) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -213,7 +213,7 @@ int32_t HTTPInterface::StartCameraOp(struct qmmf_module_t *module,
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
-  return httpIntf->StartCamera(cameras, num_cameras, start_parms);
+  return httpIntf->StartCamera(camera_id, start_parms);
 }
 
 int32_t HTTPInterface::CreateSessionOp(struct qmmf_module_t *module,
@@ -256,7 +256,7 @@ int32_t HTTPInterface::DeleteSessionOp(struct qmmf_module_t *module,
 }
 
 int32_t HTTPInterface::StopCameraOp(struct qmmf_module_t *module,
-                                    uint32_t *cameras, uint32_t num_cameras) {
+                                    uint32_t camera_id) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
@@ -269,7 +269,7 @@ int32_t HTTPInterface::StopCameraOp(struct qmmf_module_t *module,
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
-  return httpIntf->StopCamera(cameras, num_cameras);
+  return httpIntf->StopCamera(camera_id);
 }
 
 int32_t HTTPInterface::CreateVideoTrackOp(struct qmmf_module_t *module,
@@ -398,9 +398,8 @@ int32_t HTTPInterface::Connect() {
   return recorder_.Connect(recorder_status_cb);
 }
 
-int32_t HTTPInterface::StartCamera(uint32_t *cameras, uint32_t num_cameras,
+int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
-  std::vector<uint32_t> camera_vector;
   CameraStartParam params;
   memset(&params, 0, sizeof(params));
   params.flags = start_parms.flags;
@@ -409,16 +408,12 @@ int32_t HTTPInterface::StartCamera(uint32_t *cameras, uint32_t num_cameras,
   params.zsl_width = start_parms.zsl_width;
   params.zsl_mode = start_parms.zsl_mode;
   params.zsl_queue_depth = start_parms.zsl_queue_depth;
-  camera_vector.insert(camera_vector.begin(), cameras, cameras + num_cameras);
 
-  return recorder_.StartCamera(camera_vector, params);
+  return recorder_.StartCamera(camera_id, params);
 }
 
-int32_t HTTPInterface::StopCamera(uint32_t *cameras, uint32_t num_cameras) {
-  std::vector<uint32_t> camera_vector;
-  camera_vector.insert(camera_vector.begin(), cameras, cameras + num_cameras);
-
-  return recorder_.StopCamera(camera_vector);
+int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
+  return recorder_.StopCamera(camera_id);
 }
 
 int32_t HTTPInterface::CreateSession(uint32_t *session_id) {
@@ -435,14 +430,10 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
 }
 
 int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
-  VideoTrackCreateParam video_track_param;
+  struct VideoTrackCreateParam video_track_param;
   memset(&video_track_param, 0x0, sizeof video_track_param);
 
-  video_track_param.num_cameras   = MIN(track_parms.num_cameras,
-                                        MAX_IN_DEVICES);
-  memcpy(video_track_param.camera_ids, track_parms.camera_ids,
-         (sizeof(video_track_param.camera_ids[0]) *
-         video_track_param.num_cameras));
+  video_track_param.camera_id     = track_parms.camera_id;
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
@@ -475,9 +466,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 26;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 56;
       break;
-    case CODEC_JPEG:
-      video_track_param.format_type = VideoFormat::kJPEG;
-      break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
       break;
@@ -494,9 +482,9 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   }
 
   TrackCb video_track_cb;
-  video_track_cb.data_cb = [&] (uint32_t track_id, std::vector<TrackBuffer>
+  video_track_cb.data_cb = [&] (uint32_t track_id, std::vector<BufferDescriptor>
                                 buffers, void *meta_param,
-                                TrackMetaParamType meta_type, size_t meta_size)
+                                MetaParamType meta_type, size_t meta_size)
                                 {VideoTrackCb(track_id, buffers, meta_param,
                                               meta_type, meta_size);};
 
@@ -535,6 +523,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   status.session_id = track_parms.session_id;
   status.codec = track_parms.codec;
   status.rtsp_url = rtsp_ctx.rtsp_url;
+  status.camera_id = track_parms.camera_id;
   video_tracks_.add(track_parms.track_id, status);
 
   return ret;
@@ -575,24 +564,25 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 }
 
 int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
-  std::vector<uint32_t> camera_ids;
-  for (size_t i = 0; i < image_args.num_cameras; i++) {
-    camera_ids.push_back(image_args.camera_ids[i]);
-  }
-
+  std::vector<CameraMetadata> meta;
   ImageParam image_param;
   memset(&image_param, 0x0, sizeof image_param);
+  meta.clear();
+
+  image_param.width = image_args.width;
+  image_param.height = image_args.height;
+  image_param.image_format = ImageFormat::kJPEG;
+  image_param.image_quality = image_args.quality;
+
+  ImageCaptureCb cb = [&] (uint32_t camera_id, uint32_t image_sequence_count,
+      BufferDescriptor buffer, void *meta_param,
+      MetaParamType meta_type, size_t meta_size) {
+      SnapshotCb(camera_id, image_sequence_count, buffer, meta_param,
+                 meta_type, meta_size); };
+
   // Only 1 image at a time is supported for now.
-  image_param.num_images = 1;
-  image_param.main_image_param.width = image_args.width;
-  image_param.main_image_param.height = image_args.height;
-  image_param.main_image_param.image_format = ImageFormat::kJPEG;
-  image_param.main_image_param.image_quality = image_args.quality;
-
-  CaptureImageCb cb = [&] ( void *buffer, uint32_t buffer_size) {
-      SnapshotCb(buffer, buffer_size); };
-
-  return recorder_.CaptureImage(camera_ids, image_param, cb);
+  return recorder_.CaptureImage(image_args.camera_id, image_param,
+                                1, meta, cb);
 }
 
 qmmf_status * HTTPInterface::GetStatus() {
@@ -650,7 +640,6 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
                                              param.frame_rate);
       break;
     case VideoFormat::kHEVC:
-    case VideoFormat::kJPEG:
     case VideoFormat::kBayerRDI:
     case VideoFormat::kBayerIdeal:
     default:
@@ -698,9 +687,9 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t track_id)
 }
 
 void HTTPInterface::VideoTrackCb(uint32_t track_id,
-                                 std::vector<TrackBuffer> buffers,
+                                 std::vector<BufferDescriptor> buffers,
                                  void *meta_param,
-                                 TrackMetaParamType meta_type,
+                                 MetaParamType meta_type,
                                  size_t meta_size) {
   uint32_t session_id = 0;
   {
@@ -734,7 +723,6 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
                                                rtsp_ctx.rtsp_meta_queue);
               break;
             case VideoFormat::kHEVC:
-            case VideoFormat::kJPEG:
             case VideoFormat::kBayerRDI:
             case VideoFormat::kBayerIdeal:
             default:
@@ -757,7 +745,9 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
   }
 }
 
-void HTTPInterface::SnapshotCb(void *buffer, uint32_t buffer_size) {
+void HTTPInterface::SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
+                               BufferDescriptor buffer,  void *meta_param,
+                               MetaParamType meta_type, size_t meta_size) {
   String8 file_path;
   size_t written_len;
   static uint32_t snapshot_count = 0;
@@ -770,8 +760,8 @@ void HTTPInterface::SnapshotCb(void *buffer, uint32_t buffer_size) {
     goto FAIL;
   }
 
-  written_len = fwrite(buffer, sizeof(uint8_t), buffer_size, file);
-  if (buffer_size != written_len) {
+  written_len = fwrite(buffer.data, sizeof(uint8_t), buffer.size, file);
+  if (buffer.size != written_len) {
     ALOGE("%s: Bad Write error (%d):(%s)\n", __func__, errno,
           strerror(errno));
     goto FAIL;
@@ -783,6 +773,8 @@ FAIL:
   if (file != NULL) {
     fclose(file);
   }
+
+  recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
 }
 
 void HTTPInterface::RecorderEventCb(EventType event_type, void *event_data,

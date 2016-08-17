@@ -39,7 +39,7 @@ function startcamera(args) {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Connection": "keep-alive",
         },
-        data: "cameras=",
+        data: "camera_id=",
     };
     start_camera_args.data += args[2];
     start_camera_args.data += "&zsl_mode=" +args[3];
@@ -59,7 +59,7 @@ function startcamera(args) {
 }
 
 if (system.args.length < 9) {
-    console.log("Usage: <server-url> <camera-list> <zsl_mode> <zsl_width> <zsl_height> <zsl_queue_depth> <framerate> <flags>");
+    console.log("Usage: <server-url> <camera_id> <zsl_mode> <zsl_width> <zsl_height> <zsl_queue_depth> <framerate> <flags>");
     phantom.exit(1);
 } else {
     startcamera(system.args);

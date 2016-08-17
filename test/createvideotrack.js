@@ -39,7 +39,7 @@ function createvideotrack(args) {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Connection": "keep-alive",
         },
-        data: "cameras="
+        data: "camera_id="
     };
     create_args.data += args[2];
     create_args.data += "&track_id=" + args[3];
@@ -59,7 +59,7 @@ function createvideotrack(args) {
 }
 
 if (system.args.length < 9) {
-    console.log("Usage: <server-url> <camera-list> <track_id> <session_id> <width> <height> <framerate> <track_codec>");
+    console.log("Usage: <server-url> <camera_id> <track_id> <session_id> <width> <height> <framerate> <track_codec>");
     phantom.exit(1);
 } else {
     createvideotrack(system.args);

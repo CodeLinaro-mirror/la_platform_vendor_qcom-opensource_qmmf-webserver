@@ -36,6 +36,6 @@ echo "===Starting Camera==="
 echo "===Creating Session==="
 sessionId="$(./phantomjs createsession.js http://$serverIP:4000)"
 echo "===Creating video track $trackId==="
-./phantomjs createvideotrack.js http://$serverIP:4000 0 $trackId $sessionId 1280 720 30 3
+./phantomjs createvideotrack.js http://$serverIP:4000 0 $trackId $sessionId 1280 720 30 2
 echo "===Starting session $sessionId==="
 ./phantomjs startsession.js http://$serverIP:4000 $sessionId
