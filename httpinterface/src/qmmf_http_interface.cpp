@@ -501,13 +501,34 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
+      video_track_param.codec_param.hevc.idr_interval = 1;
+      video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
+      video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
+      video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
+      video_track_param.codec_param.hevc.ratecontrol_type =
+          VideoRateControlType::kVariable;
+      video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_QP_mode = 0x7;
+      video_track_param.codec_param.hevc.qp_params.enable_qp_range = true;
+      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 51;
+      video_track_param.codec_param.hevc.qp_params.enable_qp_IBP_range = true;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 51;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
       video_track_param.codec_param.avc.idr_interval = 1;
-      video_track_param.codec_param.avc.bitrate      = 10000000;
+      video_track_param.codec_param.avc.bitrate  = track_parms.bitrate;
       video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
-      video_track_param.codec_param.avc.level   = AVCLevelType::kLevel3;
+      video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
       video_track_param.codec_param.avc.ratecontrol_type =
           VideoRateControlType::kConstant;
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
@@ -575,6 +596,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   status.codec = track_parms.codec;
   status.camera_id = track_parms.camera_id;
   status.output = track_parms.output;
+  status.bitrate = track_parms.bitrate;
 
   switch (track_parms.output) {
     case TRACK_OUTPUT_RTSP:
@@ -777,6 +799,11 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
                                              param.frame_rate);
       break;
     case VideoFormat::kHEVC:
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
+      rtsp_ctx.rtsp_server->AddVideoSMSSToSMS(VIDEO_FORMAT_H265,
+                                              param.frame_rate,
+                                              rtsp_ctx.rtsp_video_queue);
+      break;
     case VideoFormat::kBayerRDI:
     case VideoFormat::kBayerIdeal:
     default:
@@ -1029,6 +1056,12 @@ int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t track_id,
                                              rtsp_ctx.rtsp_meta_queue);
             break;
           case VideoFormat::kHEVC:
+            RtspServerInterface::QuePushData("HEVC",
+                                             (uint8_t *) iter.data,
+                                             iter.size,
+                                             iter.timestamp,
+                                             rtsp_ctx.rtsp_video_queue);
+           break;
           case VideoFormat::kBayerRDI:
           case VideoFormat::kBayerIdeal:
           default:

@@ -280,6 +280,7 @@ type InputParameters struct {
     ZSLQueueDepth string
     Flags string
     Framerate string
+    Bitrate string
     TrackId string
     TrackWidth string
     TrackHeight string
@@ -300,6 +301,7 @@ var input_params = InputParameters {
     "zsl_queue_depth",
     "flags",
     "framerate",
+    "bitrate",
     "track_id",
     "track_width",
     "track_height",
@@ -587,6 +589,13 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
         j, _ := json.Marshal(res)
         w.Write(j)
         return
+    } else if (C.CODEC_HEVC == params.codec) || (C.CODEC_AVC == params.codec) {
+        params.bitrate, err, res = queryUintParam(r, input_params.Bitrate)
+        if 0 != err {
+            j, _ := json.Marshal(res)
+            w.Write(j)
+            return
+        }
     }
 
     params.output, err, res = queryUintParam(r, input_params.TrackOutput)
@@ -746,6 +755,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "width"          : track_slice[i].width,
                 "height"         : track_slice[i].height,
                 "framerate"      : track_slice[i].framerate,
+                "bitrate"        : track_slice[i].bitrate,
                 "codec"          : track_slice[i].codec,
                 "output"         : track_slice[i].output,
             }

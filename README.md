@@ -18,7 +18,7 @@
 >curl 'http://device-ip:4000/createsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
 - Create a video track
->curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&framerate=30' -i
+>curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30' -i
 
 - Start a session
 >curl 'http://device-ip:4000/startsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1' -i
@@ -72,6 +72,7 @@
     * track_width - The width of the video track.
     * track_height - The height of the video track.
     * track_codec - Codec to be used for this video track. Values should be within this range {0 (->HEVC), 1 (->AVC), 2 (->YUV), 3 (->RDI), 4 (->RAWIDEAL)}.
+    * bitrate - In case of HEVC or AVC
     * framerate - Framerate with which the track will run.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.

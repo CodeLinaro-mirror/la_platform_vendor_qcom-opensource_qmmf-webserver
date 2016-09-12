@@ -64,6 +64,7 @@ typedef struct qmmf_video_track_param_t {
   uint32_t height;
   uint32_t framerate;
   uint32_t codec;
+  uint32_t bitrate;
   uint32_t output;
   uint32_t track_id;
   uint32_t session_id;
@@ -75,6 +76,7 @@ typedef struct qmmf_video_track_status_t {
   uint32_t height;
   uint32_t framerate;
   uint32_t codec;
+  uint32_t bitrate;
   uint32_t output;
   uint32_t track_id;
   uint32_t session_id;
