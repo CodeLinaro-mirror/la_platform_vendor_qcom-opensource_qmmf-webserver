@@ -92,6 +92,10 @@ class HTTPInterface {
                                qmmf_video_track_param track_parm);
   static int32_t DeleteVideoTrackOp(struct qmmf_module_t *module,
                                uint32_t session_id, uint32_t track_id);
+  static int32_t CreateAudioTrackOp(struct qmmf_module_t *module,
+                                    qmmf_audio_track_param track_parm);
+  static int32_t DeleteAudioTrackOp(struct qmmf_module_t *module,
+                                    uint32_t session_id, uint32_t track_id);
   static int32_t StartSessionOp(struct qmmf_module_t *module,
                                 uint32_t session_id);
   static int32_t StopSessionOp(struct qmmf_module_t *module,
@@ -112,6 +116,8 @@ class HTTPInterface {
   int32_t DeleteSession(uint32_t session_id);
   int32_t CreateVideoTrack(qmmf_video_track_param track_parms);
   int32_t DeleteVideoTrack(uint32_t session_id, uint32_t track_id);
+  int32_t CreateAudioTrack(qmmf_audio_track_param track_parms);
+  int32_t DeleteAudioTrack(uint32_t session_id, uint32_t track_id);
   int32_t StartSession(uint32_t session_id);
   int32_t StopSession(uint32_t session_id, uint32_t flush);
   int32_t CaptureImage(qmmf_image_param image_param);
@@ -125,7 +131,10 @@ class HTTPInterface {
 
   int32_t InitMuxerLocked(uint32_t session_id,
                           qmmf_muxer_init &init_params);
+  int32_t AddAudMuxParmsLocked(const qmmf_audio_track_param &audio);
+  int32_t RemoveAudMuxParmsLocked(uint32_t session_id);
   int32_t AddVidMuxParmsLocked(uint32_t session_id,
+                               uint32_t track_id,
                                const VideoTrackCreateParam &video,
                                qmmf_video_track_output output);
   int32_t RemoveVidMuxParmsLocked(uint32_t session_id);
@@ -138,6 +147,9 @@ class HTTPInterface {
                        size_t event_data_size);
   void SessionEventCb(EventType event_type, void *event_data,
                       size_t event_data_size);
+  void AudioTrackCb(uint32_t track_id, std::vector<BufferDescriptor> buffers,
+                    void *meta_param, MetaParamType meta_type,
+                    size_t meta_size);
   void VideoTrackCb(uint32_t track_id, std::vector<BufferDescriptor> buffers,
                     void *meta_param, MetaParamType meta_type,
                     size_t meta_size);
@@ -155,6 +167,7 @@ class HTTPInterface {
   KeyedVector<uint32_t, qmmf_camera_start_param> cameras_;
   KeyedVector<uint32_t, RTSPContext> rtsp_servers_;
   KeyedVector<uint32_t, qmmf_video_track_status> video_tracks_;
+  KeyedVector<uint32_t, qmmf_audio_track_param> audio_tracks_;
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
 
@@ -211,6 +224,8 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->stop_session = HTTPInterface::StopSessionOp;
   module->capture_image = HTTPInterface::CaptureImageOp;
   module->get_status = HTTPInterface::GetStatusOp;
+  module->create_audio_track = HTTPInterface::CreateAudioTrackOp;
+  module->delete_audio_track = HTTPInterface::DeleteAudioTrackOp;
 
   return NO_ERROR;
 }
@@ -355,6 +370,40 @@ int32_t HTTPInterface::DeleteVideoTrackOp(struct qmmf_module_t *module,
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
   return httpIntf->DeleteVideoTrack(session_id, track_id);
+}
+
+int32_t HTTPInterface::CreateAudioTrackOp(struct qmmf_module_t *module,
+                                          qmmf_audio_track_param track_parm) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->CreateAudioTrack(track_parm);
+}
+
+int32_t HTTPInterface::DeleteAudioTrackOp(struct qmmf_module_t *module,
+                                          uint32_t session_id, uint32_t track_id) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->DeleteAudioTrack(session_id, track_id);
 }
 
 int32_t HTTPInterface::StartSessionOp(struct qmmf_module_t *module,
@@ -642,8 +691,9 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
     case TRACK_OUTPUT_MP4:
     case TRACK_OUTPUT_3GP:
     case TRACK_OUTPUT_MPEGTS:
-      ret = AddVidMuxParmsLocked(track_parms.session_id, video_track_param,
-                                   (qmmf_video_track_output) track_parms.output);
+      ret = AddVidMuxParmsLocked(track_parms.session_id, track_parms.track_id,
+                                 video_track_param,
+                                 (qmmf_video_track_output) track_parms.output);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to setup video muxer parameters!\n", __func__);
       }
@@ -660,14 +710,13 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
 
 int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
                                         uint32_t track_id) {
-  Mutex::Autolock l(lock_);
-
   auto ret = recorder_.DeleteVideoTrack(session_id, track_id);
   if (NO_ERROR != ret) {
     ALOGE("%s: Unable to delete video track: %d\n", __func__, ret);
     return ret;
   }
 
+  Mutex::Autolock l(lock_);
   session_map_.removeItem(track_id);
   ssize_t idx = video_tracks_.indexOfKey(track_id);
   if (0 <= idx) {
@@ -708,6 +757,124 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
   return ret;
 }
 
+int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
+  AudioTrackCreateParam audio_track_params;
+  memset(&audio_track_params, 0, sizeof(audio_track_params));
+
+  switch(track_parms.codec) {
+    case CODEC_PCM:
+      audio_track_params.format = AudioFormat::kPCM;
+      break;
+    case CODEC_AAC:
+      audio_track_params.format = AudioFormat::kAAC;
+      audio_track_params.codec_params.aac.format = AACFormat::kADTS;
+      audio_track_params.codec_params.aac.mode = AACMode::kAALC;
+      audio_track_params.codec_params.aac.bit_rate = track_parms.bitrate;
+      break;
+    case CODEC_AMR:
+      audio_track_params.format = AudioFormat::kAMR;
+      break;
+    case CODEC_G711:
+      audio_track_params.format = AudioFormat::kG711;
+      break;
+    default:
+      ALOGE("%s: Unsupported audio codec type: %d\n",
+            __func__, track_parms.codec);
+      return BAD_VALUE;
+  }
+
+  //TODO: Check if any these should be user configurable at some point
+  audio_track_params.in_devices.push_back(static_cast<DeviceId>(0));
+  memset(&audio_track_params.codec_params, 0x0,
+         sizeof audio_track_params.codec_params);
+  audio_track_params.out_device  = 0;
+  audio_track_params.flags       = 0;
+
+  audio_track_params.sample_rate = track_parms.sample_rate;
+  audio_track_params.channels = track_parms.num_channels;
+  audio_track_params.bit_depth = track_parms.bit_depth;
+
+  TrackCb audio_track_cb;
+  audio_track_cb.data_cb = [&] (uint32_t track_id, std::vector<BufferDescriptor>
+                                buffers, void *meta_param,
+                                MetaParamType meta_type, size_t meta_size)
+                                {AudioTrackCb(track_id, buffers, meta_param,
+                                              meta_type, meta_size);};
+
+  audio_track_cb.event_cb = [&] (uint32_t track_id, EventType event_type,
+                                 void *event_data, size_t event_data_size)
+                                 { /* TODO */ };
+
+  auto ret = recorder_.CreateAudioTrack(track_parms.session_id,
+                                        track_parms.track_id,
+                                        audio_track_params,
+                                        audio_track_cb);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Unable to create video track: %d", __func__,
+               ret);
+    return ret;
+  }
+
+  Mutex::Autolock l(lock_);
+  session_map_.add(track_parms.track_id, track_parms.session_id);
+
+  switch (track_parms.output) {
+    case AUDIO_TRACK_OUTPUT_MP4:
+    case AUDIO_TRACK_OUTPUT_3GP:
+    case AUDIO_TRACK_OUTPUT_MPEGTS:
+      ret = AddAudMuxParmsLocked(track_parms);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to setup audio muxer parameters!\n", __func__);
+      }
+      break;
+    default:
+      ALOGE("%s: Unsupported track output: %d\n", __func__,
+            track_parms.output);
+      ret = BAD_VALUE;
+  }
+  audio_tracks_.add(track_parms.track_id, track_parms);
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::DeleteAudioTrack(uint32_t session_id,
+                                        uint32_t track_id) {
+  auto ret = recorder_.DeleteAudioTrack(session_id, track_id);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Unable to delete audio track: %d\n", __func__, ret);
+    return ret;
+  }
+
+  Mutex::Autolock l(lock_);
+  session_map_.removeItem(track_id);
+  ssize_t idx = audio_tracks_.indexOfKey(track_id);
+  if (0 <= idx) {
+    qmmf_audio_track_param status = audio_tracks_.valueAt(idx);
+    audio_tracks_.removeItem(track_id);
+
+    switch(status.output) {
+      case AUDIO_TRACK_OUTPUT_MP4:
+      case AUDIO_TRACK_OUTPUT_3GP:
+      case AUDIO_TRACK_OUTPUT_MPEGTS:
+        ret = RemoveAudMuxParmsLocked(session_id);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Failed to remote audio track from muxer!\n", __func__);
+        }
+        break;
+      default:
+        ALOGE("%s: Unsupported track output: %d\n", __func__,
+              status.output);
+        ret = BAD_VALUE;
+    }
+  } else {
+    ALOGE("%s: No status data for track id: %d", __func__,
+               track_id);
+    ret = BAD_VALUE;
+  }
+
+  return ret;
+}
+
 int32_t HTTPInterface::Disconnect() {
   return recorder_.Disconnect();
 }
@@ -731,8 +898,6 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
 
 int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   int32_t status = NO_ERROR;
-  auto ret = recorder_.StopSession(session_id, flush);
-
   Mutex lock_;
   ssize_t idx = muxers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
@@ -742,6 +907,8 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
       ALOGE("%s: Failed to stop muxer: %d\n", __func__, status);
     }
   }
+
+  auto ret = recorder_.StopSession(session_id, flush);
 
   return ret | status;
 }
@@ -773,41 +940,62 @@ qmmf_status * HTTPInterface::GetStatus() {
   qmmf_status *ret = NULL;
   qmmf_camera_status camera_status;
   size_t camera_count;
-  size_t track_count;
+  size_t video_track_count;
+  size_t audio_track_count;
 
   ret = (qmmf_status *) malloc(sizeof(*ret));
   if (NULL == ret) {
     ALOGE("%s: Unable to allocate status structure!\n", __func__);
     goto EXIT;
   }
+  memset(ret, 0, sizeof(*ret));
 
-  track_count = video_tracks_.size();
-  ret->tracks = (qmmf_video_track_status *) malloc(
-      sizeof(qmmf_video_track_status)*track_count);
-  if (NULL == ret->tracks) {
-    ALOGE("%s: Unable to allocate track status!\n", __func__);
-    goto EXIT;
-  }
+  video_track_count = video_tracks_.size();
+  if (0 < video_track_count) {
+    ret->tracks = (qmmf_video_track_status *) malloc(
+        sizeof(qmmf_video_track_status)*video_track_count);
+    if (NULL == ret->tracks) {
+      ALOGE("%s: Unable to allocate video track status!\n", __func__);
+      goto EXIT;
+    }
 
-  ret->num_tracks = track_count;
-  for (size_t i = 0; i < track_count; i++) {
-    ret->tracks[i] = video_tracks_.valueAt(i);
+    ret->num_tracks = video_track_count;
+    for (size_t i = 0; i < video_track_count; i++) {
+      ret->tracks[i] = video_tracks_.valueAt(i);
+    }
   }
 
   camera_count = cameras_.size();
-  ret->cameras = (qmmf_camera_status *) malloc(
-      sizeof(qmmf_camera_status) * camera_count);
-  if (NULL == ret->cameras) {
-    ALOGE("%s: Unable to allocate camera status!\n", __func__);
-    goto EXIT;
+  if (0 < camera_count) {
+    ret->cameras = (qmmf_camera_status *) malloc(
+        sizeof(qmmf_camera_status) * camera_count);
+    if (NULL == ret->cameras) {
+      ALOGE("%s: Unable to allocate camera status!\n", __func__);
+      goto EXIT;
+    }
+
+    ret->num_cameras = camera_count;
+    for (size_t i = 0; i < camera_count; i++) {
+      memset(&camera_status, 0, sizeof(camera_status));
+      camera_status.camera_id = cameras_.keyAt(i);
+      camera_status.param = cameras_.valueAt(i);
+      ret->cameras[i] = camera_status;
+    }
   }
 
-  ret->num_cameras = camera_count;
-  for (size_t i = 0; i < camera_count; i++) {
-    memset(&camera_status, 0, sizeof(camera_status));
-    camera_status.camera_id = cameras_.keyAt(i);
-    camera_status.param = cameras_.valueAt(i);
-    ret->cameras[i] = camera_status;
+  audio_track_count = audio_tracks_.size();
+  if (0 < audio_track_count) {
+    ret->audio_tracks = (qmmf_audio_track_param *) malloc(
+        sizeof(qmmf_audio_track_param) * audio_track_count);
+    if (NULL == ret->audio_tracks) {
+      ALOGE("%s: Unable to allocate audio track status!\n", __func__);
+      goto EXIT;
+    }
+
+    ret->num_audio_tracks = audio_track_count;
+    for (size_t i = 0; i < audio_track_count; i++) {
+      ret->audio_tracks[i] = audio_tracks_[i];
+    }
   }
 
   return ret;
@@ -822,6 +1010,10 @@ EXIT:
 
     if (NULL != ret->cameras) {
       free(ret->cameras);
+    }
+
+    if (NULL != ret->audio_tracks) {
+      free(ret->audio_tracks);
     }
 
     free(ret);
@@ -907,7 +1099,80 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t track_id)
   return NO_ERROR;
 }
 
+int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param &audio) {
+  qmmf_muxer_init params;
+  MUX_brand_type brand;
+  switch(audio.output) {
+    case AUDIO_TRACK_OUTPUT_MP4:
+      brand = MUX_BRAND_MP4;
+      break;
+    case AUDIO_TRACK_OUTPUT_3GP:
+      brand = MUX_BRAND_3GP;
+      break;
+    case AUDIO_TRACK_OUTPUT_MPEGTS:
+      brand = MUX_BRAND_MP2TS;
+      break;
+    default:
+      ALOGE("%s: Unsupported output:%d\n", __func__, audio.output);
+      return BAD_VALUE;
+  }
+
+  ssize_t param_idx = muxer_params_.indexOfKey(audio.session_id);
+  if (NAME_NOT_FOUND != param_idx) {
+    params = muxer_params_.valueAt(param_idx);
+    if (params.audio_stream_present) {
+      ALOGE("%s: Audio stream already present in the session muxer!\n",
+            __func__);
+      return ALREADY_EXISTS;
+    }
+    if ((brand != params.brand) && (MUX_BRAND_INVALID != params.brand)) {
+      ALOGE("%s: Muxer cannot support two different brands: %d vs. %d\n",
+            __func__, brand, params.brand);
+      return BAD_VALUE;
+    }
+  } else {
+    memset(&params, 0, sizeof(params));
+  }
+
+  params.brand = brand;
+  params.audio_stream = audio;
+  params.audio_stream_present = true;
+
+  if (NAME_NOT_FOUND != param_idx) {
+    muxer_params_.replaceValueAt(param_idx, params);
+  } else {
+    muxer_params_.add(audio.session_id, params);
+  }
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
+  qmmf_muxer_init params;
+  ssize_t param_idx = muxer_params_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != param_idx) {
+    params = muxer_params_.valueAt(param_idx);
+    if (!params.audio_stream_present) {
+      ALOGE("%s: Audio stream not present in session muxer!\n",
+            __func__);
+      return NO_INIT;
+    }
+
+    params.audio_stream_present = false;
+    if (!params.video_stream_present) {
+      params.brand = MUX_BRAND_INVALID;
+    }
+    muxer_params_.replaceValueAt(param_idx, params);
+  } else {
+    ALOGE("%s: No muxer found for this stream!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  return NO_ERROR;
+}
+
 int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
+                                            uint32_t track_id,
                                             const VideoTrackCreateParam &video,
                                             qmmf_video_track_output output) {
   qmmf_muxer_init params;
@@ -988,6 +1253,7 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
   params.video_stream.height = video.height;
   params.video_stream.bitrate = video.codec_param.avc.bitrate;
   params.video_stream.framerate = video.frame_rate;
+  params.video_stream.track_id = track_id;
 
   if (NAME_NOT_FOUND != param_idx) {
     muxer_params_.replaceValueAt(param_idx, params);
@@ -1013,6 +1279,7 @@ int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
     if (!params.audio_stream_present) {
       params.brand = MUX_BRAND_INVALID;
     }
+    muxer_params_.replaceValueAt(param_idx, params);
   } else {
     ALOGE("%s: No muxer found for this stream!\n", __func__);
     return BAD_VALUE;
@@ -1072,7 +1339,9 @@ int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session
       MuxInterface *mux = muxers_.valueAt(idx);
       for (auto& iter : buffers) {
         ret = mux->WriteBuffer(track_id, session_id, (iter));
-        if (NO_ERROR != ret) {
+        if (DEAD_OBJECT == ret) {
+          break; //Muxer stopped
+        } else if (NO_ERROR != ret) {
           ALOGE("%s: Muxer write failed: %d\n", __func__, ret);
           break;
         }
@@ -1140,6 +1409,59 @@ int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t track_id,
   return NO_ERROR;
 }
 
+void HTTPInterface::AudioTrackCb(uint32_t track_id,
+                                 std::vector<BufferDescriptor> buffers,
+                                 void *meta_param,
+                                 MetaParamType meta_type,
+                                 size_t meta_size) {
+  uint32_t session_id = 0;
+  bool return_buffer = true;
+  {
+    Mutex::Autolock l(lock_);
+    ssize_t idx = session_map_.indexOfKey(track_id);
+    if (NAME_NOT_FOUND == idx) {
+      ALOGE("%s: Track id: %d not found in session map!\n", __func__);
+      return;
+    }
+    session_id = session_map_.valueAt(idx);
+
+    idx = audio_tracks_.indexOfKey(track_id);
+    if (NAME_NOT_FOUND == idx) {
+      ALOGE("%s: Track id: %d status not found!\n", __func__);
+      return;
+    }
+
+    qmmf_audio_track_param status = audio_tracks_.valueAt(idx);
+    switch(status.output) {
+      case AUDIO_TRACK_OUTPUT_MP4:
+      case AUDIO_TRACK_OUTPUT_3GP:
+      case AUDIO_TRACK_OUTPUT_MPEGTS:
+      {
+        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
+        if (NO_ERROR == ret) {
+          return_buffer = false;
+        } else if (DEAD_OBJECT == ret) {
+          return_buffer = true;
+        } else {
+          ALOGE("%s: Unable to queue buffers in muxer: %d!", __func__,
+                ret);
+        }
+      }
+        break;
+      default:
+        ALOGE("%s: Unsupported track output: %d\n", __func__,
+              status.output);
+    }
+  }
+
+  if (return_buffer) {
+    auto ret = recorder_.ReturnTrackBuffer(session_id, track_id, buffers);
+    if(ret != 0) {
+      ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
+    }
+  }
+}
+
 void HTTPInterface::VideoTrackCb(uint32_t track_id,
                                  std::vector<BufferDescriptor> buffers,
                                  void *meta_param,
@@ -1182,6 +1504,8 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
         auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
         if (NO_ERROR == ret) {
           return_buffer = false;
+        } else if (DEAD_OBJECT == ret) {
+          return_buffer = true;
         } else {
           ALOGE("%s: Unable to queue buffers in muxer: %d!", __func__,
                 ret);

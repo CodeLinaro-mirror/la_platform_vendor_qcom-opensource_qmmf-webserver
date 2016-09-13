@@ -86,6 +86,21 @@
 * __createsession__ - Creates a new recording session.
  * Arguments - None
  * In case of success it returns the session id in json structure. The field which contains the value will be called "SessionId" and the value will be non-negative. In case of error it will return a JSON status and error.
+* __createaudiotrack__ - Creates a new audio track within a give recording session.
+ * Arguments
+   * sample_rate - Audio stream sample rate.
+    * track_id - A unique positive track_id.
+    * session_id - The session id in which the track will run. The session id should match a valid session created by a previous call to "createsession".
+    * num_channels - The audio channel count.
+    * bit_depth - Bits per sample.
+    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR), 3 (->G711) }.
+    * bitrate - In case of codecs different from PCM.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __deleteaudiotrack__ - Deletes a given audio track within a recording session.
+ * Arguments
+   * session_id - Session id received during a previous call to "createsession".
+   * track_id - The id of track that needs to be removed.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __createvideotrack__ - Creates a new video track within a give recording session.
  * Arguments
    * camera_id - Index of the camera that should be used as input for the track.
@@ -106,7 +121,7 @@
    * session_id - Session id received during a previous call to "createsession".
     * flush - Valid values are in the range of {0 (->Don't discard any pending buffers in the pipeline), 1 (->Discard all buffers in the pipeline)}.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
-* __deletevideotrack__ - Deletes a given track within a recording session.
+* __deletevideotrack__ - Deletes a given video track within a recording session.
  * Arguments
    * session_id - Session id received during a previous call to "createsession".
    * track_id - The id of track that needs to be removed.

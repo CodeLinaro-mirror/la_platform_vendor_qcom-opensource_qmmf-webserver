@@ -200,6 +200,27 @@ int32_t qmmf_delete_video_track(qmmf_handle *handle, uint32_t session_id,
                                                track_id);
 }
 
+int32_t qmmf_create_audio_track(qmmf_handle *handle,
+        struct qmmf_audio_track_param_t params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.create_audio_track(&handle->qmmf_mod, params);
+}
+
+int32_t qmmf_delete_audio_track(qmmf_handle *handle, uint32_t session_id,
+                                uint32_t track_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.delete_audio_track(&handle->qmmf_mod, session_id,
+                                               track_id);
+}
+
 int32_t qmmf_stop_session(qmmf_handle *handle, uint32_t session_id,
                           uint32_t flush) {
     if (NULL == handle) {
@@ -290,6 +311,9 @@ type InputParameters struct {
     ImageHeight string
     ImageQuality string
     Flush string
+    SampleRate string
+    NumChannels string
+    BitDepth string
 }
 
 var input_params = InputParameters {
@@ -311,6 +335,9 @@ var input_params = InputParameters {
     "image_height",
     "image_quality",
     "flush",
+    "sample_rate",
+    "num_channels",
+    "bit_depth",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -545,6 +572,134 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_audio_track_param_t {sample_rate: 0,
+                                                    num_channels: 0,
+                                                    bit_depth: 0,
+                                                    bitrate: 0,
+                                                    codec:C.CODEC_MAX_AUDIO,
+                                                    output:C.AUDIO_TRACK_OUTPUT_MAX,
+                                                    track_id: 0, session_id: 0}
+
+    params.codec, err, res = queryUintParam(r, input_params.TrackCodec)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.CODEC_MAX_AUDIO <= params.codec {
+        var status = fmt.Sprintf("Invalid codec value: %d max: %d",
+                                 params.codec, C.CODEC_MAX_AUDIO-1)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    } else if (C.CODEC_PCM != params.codec) {
+        params.bitrate, err, res = queryUintParam(r, input_params.Bitrate)
+        if 0 != err {
+            j, _ := json.Marshal(res)
+            w.Write(j)
+            return
+        }
+    }
+
+    params.output, err, res = queryUintParam(r, input_params.TrackOutput)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.AUDIO_TRACK_OUTPUT_MAX <= params.output {
+        var status = fmt.Sprintf("Invalid output value: %d max: %d",
+                                 params.output, C.AUDIO_TRACK_OUTPUT_MAX-1)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.sample_rate, err, res = queryUintParam(r, input_params.SampleRate)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.num_channels, err, res = queryUintParam(r, input_params.NumChannels)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.bit_depth, err, res = queryUintParam(r, input_params.BitDepth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var stat = C.qmmf_create_audio_track(qmmf_handle, params)
+    if (0 == stat) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("audio track create failed: %d", stat)
+        res = Result{status, ErrorTrue}
+    }
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostDeleteAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var session_id = C.uint32_t(0)
+    session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_delete_audio_track(qmmf_handle, session_id, track_id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("audio track delete failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
 func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
@@ -584,7 +739,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     }
     if C.CODEC_MAX <= params.codec {
         var status = fmt.Sprintf("Invalid codec value: %d max: %d",
-                                 params.codec, C.CODEC_MAX)
+                                 params.codec, C.CODEC_MAX-1)
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -743,6 +898,7 @@ func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
 
 type ServerStatus struct{
     Tracks []map[string]interface{}
+    AudioTracks []map[string]interface{}
     Cameras []map[string]interface{}
 }
 
@@ -768,6 +924,25 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
         }
     }
 
+    var audio_tracks []map[string]interface{} = nil
+    track_count = int(s.num_audio_tracks)
+    if 0 < track_count {
+        var track_slice = (*[1 << 10]C.struct_qmmf_audio_track_param_t) (unsafe.Pointer(s.audio_tracks))[:track_count:track_count]
+        for i := 0; i < track_count; i++ {
+            var st = map[string]interface{} {
+                "sample_rate"    : track_slice[i].sample_rate,
+                "track_id"       : track_slice[i].track_id,
+                "session_id"     : track_slice[i].session_id,
+                "num_channels"   : track_slice[i].num_channels,
+                "bit_depth"      : track_slice[i].bit_depth,
+                "bitrate"        : track_slice[i].bitrate,
+                "codec"          : track_slice[i].codec,
+                "output"         : track_slice[i].output,
+            }
+            audio_tracks = append(audio_tracks, st)
+        }
+    }
+
     var cameras []map[string]interface{} = nil
     var camera_count = int(s.num_cameras)
     if 0 < camera_count {
@@ -788,6 +963,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
 
     var status = ServerStatus {
         tracks,
+        audio_tracks,
         cameras,
     }
 
@@ -810,6 +986,12 @@ func RootHandler(w http.ResponseWriter, r *http.Request) {
 
     if 0 < status.num_tracks {
         C.free(unsafe.Pointer(status.tracks))
+    }
+    if 0 < status.num_cameras {
+        C.free(unsafe.Pointer(status.cameras))
+    }
+    if 0 < status.num_audio_tracks {
+        C.free(unsafe.Pointer(status.audio_tracks))
     }
     C.free(unsafe.Pointer(status))
 }
@@ -841,6 +1023,10 @@ func main() {
     r.HandleFunc("/stopsession", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/captureimage", PostCaptureImageHandler).Methods("POST")
     r.HandleFunc("/captureimage", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/createaudiotrack", PostCreateAudiotrackHandler).Methods("POST")
+    r.HandleFunc("/createaudiotrack", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/deleteaudiotrack", PostDeleteAudiotrackHandler).Methods("POST")
+    r.HandleFunc("/deleteaudiotrack", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

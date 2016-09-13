@@ -49,6 +49,14 @@ typedef enum qmmf_video_track_codec_type_t {
   CODEC_MAX,
 } qmmf_video_track_codec_type;
 
+typedef enum qmmf_audio_track_codec_type_t {
+  CODEC_PCM = 0,
+  CODEC_AAC,
+  CODEC_AMR,
+  CODEC_G711,
+  CODEC_MAX_AUDIO,
+} qmmf_video_audio_codec_type;
+
 typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_RTSP = 0,
   TRACK_OUTPUT_VAM,
@@ -57,6 +65,13 @@ typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_MPEGTS,
   TRACK_OUTPUT_MAX,
 } qmmf_video_track_output;
+
+typedef enum qmmf_audio_track_output_t {
+  AUDIO_TRACK_OUTPUT_MP4 = 0,
+  AUDIO_TRACK_OUTPUT_3GP,
+  AUDIO_TRACK_OUTPUT_MPEGTS,
+  AUDIO_TRACK_OUTPUT_MAX,
+} qmmf_audio_track_output;
 
 typedef struct qmmf_video_track_param_t {
   uint32_t camera_id;
@@ -88,11 +103,24 @@ typedef struct qmmf_camera_status_t {
   qmmf_camera_start_param param;
 } qmmf_camera_status;
 
+typedef struct qmmf_audio_track_param_t {
+  uint32_t sample_rate;
+  uint32_t num_channels;
+  uint32_t bit_depth;
+  uint32_t codec;
+  uint32_t bitrate;
+  uint32_t output;
+  uint32_t track_id;
+  uint32_t session_id;
+} qmmf_audio_track_param;
+
 typedef struct qmmf_status_t {
   uint32_t num_tracks;
   qmmf_video_track_status *tracks;
   uint32_t num_cameras;
   qmmf_camera_status *cameras;
+  uint32_t num_audio_tracks;
+  qmmf_audio_track_param *audio_tracks;
 } qmmf_status;
 
 typedef struct qmmf_image_param_t {
@@ -115,6 +143,10 @@ typedef struct qmmf_module_t {
   int32_t (*create_video_track) (struct qmmf_module_t *module,
                                  qmmf_video_track_param track_parm);
   int32_t (*delete_video_track) (struct qmmf_module_t *module,
+                                 uint32_t session_id, uint32_t track_id);
+  int32_t (*create_audio_track) (struct qmmf_module_t *module,
+                                 qmmf_audio_track_param track_parm);
+  int32_t (*delete_audio_track) (struct qmmf_module_t *module,
                                  uint32_t session_id, uint32_t track_id);
   int32_t (*start_session) (struct qmmf_module_t *module, uint32_t session_id);
   int32_t (*stop_session) (struct qmmf_module_t *module, uint32_t session_id,

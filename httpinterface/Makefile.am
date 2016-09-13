@@ -11,3 +11,11 @@ libhttp_interface_la_LDFLAGS := -lutils -lcamera_client -lcamera_metadata -lpthr
 libhttp_interface_la_LDFLAGS += -lqmmf_recorder_client
 libhttp_interface_la_LIBADD := $(top_builddir)/rtspinterface/liblive555rtsp_in.la
 libhttp_interface_la_LIBADD += $(top_builddir)/muxinterface/libmux_interface.la
+
+# gtest app
+bin_PROGRAMS := http_interface_gtest
+
+http_interface_gtest_SOURCES  := gtest/qmmf_http_interface_gtest.cpp
+http_interface_gtest_CPPFLAGS := $(libhttp_interface_la_CPPFLAGS) -I$(top_srcdir)
+http_interface_gtest_LDADD    := libhttp_interface.la -lgtest -lgtest_main
+http_interface_gtest_LDFLAGS  := $(libhttp_interface_la_LDFLAGS)
