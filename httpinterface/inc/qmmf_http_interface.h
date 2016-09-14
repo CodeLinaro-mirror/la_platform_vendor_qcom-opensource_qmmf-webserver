@@ -43,40 +43,64 @@ typedef struct qmmf_camera_start_param_t {
 typedef enum qmmf_video_track_codec_type_t {
   CODEC_HEVC = 0,
   CODEC_AVC,
-  CODEC_JPEG,
   CODEC_YUV,
   CODEC_RDI,
   CODEC_RAWIDEAL,
   CODEC_MAX,
 } qmmf_video_track_codec_type;
 
+typedef enum qmmf_video_track_output_t {
+  TRACK_OUTPUT_RTSP = 0,
+  TRACK_OUTPUT_VAM,
+  TRACK_OUTPUT_MP4,
+  TRACK_OUTPUT_3GP,
+  TRACK_OUTPUT_MPEGTS,
+  TRACK_OUTPUT_MAX,
+} qmmf_video_track_output;
+
 typedef struct qmmf_video_track_param_t {
-  uint32_t num_cameras;
-  uint32_t *camera_ids;
+  uint32_t camera_id;
   uint32_t width;
   uint32_t height;
   uint32_t framerate;
   uint32_t codec;
+  uint32_t bitrate;
+  uint32_t output;
   uint32_t track_id;
   uint32_t session_id;
 } qmmf_video_track_param;
+
+typedef struct qmmf_video_track_status_t {
+  uint32_t camera_id;
+  uint32_t width;
+  uint32_t height;
+  uint32_t framerate;
+  uint32_t codec;
+  uint32_t bitrate;
+  uint32_t output;
+  uint32_t track_id;
+  uint32_t session_id;
+  const char *rtsp_url;
+} qmmf_video_track_status;
+
+typedef struct qmmf_status_t {
+  uint32_t num_tracks;
+  qmmf_video_track_status *tracks;
+} qmmf_status;
 
 typedef struct qmmf_image_param_t {
   uint32_t width;
   uint32_t height;
   uint32_t quality;
-  uint32_t num_cameras;
-  uint32_t *camera_ids;
+  uint32_t camera_id;
 } qmmf_image_param;
 
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
-  int32_t (*start_camera) (struct qmmf_module_t *module, uint32_t *cameras,
-                           uint32_t num_cameras,
+  int32_t (*start_camera) (struct qmmf_module_t *module, uint32_t camera_id,
                            qmmf_camera_start_param start_parm);
-  int32_t (*stop_camera) (struct qmmf_module_t *module, uint32_t *cameras,
-                          uint32_t num_cameras);
+  int32_t (*stop_camera) (struct qmmf_module_t *module, uint32_t camera_id);
   int32_t (*create_session) (struct qmmf_module_t *module,
                              uint32_t *session_id);
   int32_t (*delete_session) (struct qmmf_module_t *module,
@@ -90,6 +114,7 @@ typedef struct qmmf_module_t {
                            uint32_t flush);
   int32_t (*capture_image) (struct qmmf_module_t *module,
                             qmmf_image_param image_param);
+  struct qmmf_status_t * (*get_status) (struct qmmf_module_t *module);
   void *priv;
 } qmmf_module;
 

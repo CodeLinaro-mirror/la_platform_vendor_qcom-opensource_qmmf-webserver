@@ -30,13 +30,16 @@
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <qmmf_rtsp_server_interface.h>
+#include <qmmf_mux_interface.h>
 #include <utils/Log.h>
 #include <utils/Mutex.h>
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
 #include "qmmf_http_interface.h"
 
+#ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
+#endif
 
 namespace qmmf {
 
@@ -44,6 +47,7 @@ namespace httpinterface {
 
 using namespace recorder;
 using namespace android;
+using namespace muxinterface;
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
@@ -56,6 +60,16 @@ typedef struct RTSPContext_t {
     char *rtsp_url;
 } RTSPContext;
 
+typedef struct AVCProfileMap_t {
+  AVCProfileType profile;
+  uint8_t value;
+} AVCProfileMap;
+
+typedef struct AVCLevelMap_t {
+  AVCLevelType level;
+  uint8_t value;
+} AVCLevelMap;
+
 class HTTPInterface {
  public:
 
@@ -66,11 +80,10 @@ class HTTPInterface {
   //Interface functionality
   static int32_t ConnectOp(struct qmmf_module_t *module);
   static int32_t DisconnectOp(struct qmmf_module_t *module);
-  static int32_t StartCameraOp(struct qmmf_module_t *module, uint32_t *cameras,
-                               uint32_t num_cameras,
+  static int32_t StartCameraOp(struct qmmf_module_t *module, uint32_t camera_id,
                                qmmf_camera_start_param start_parms);
-  static int32_t StopCameraOp(struct qmmf_module_t *module, uint32_t *cameras,
-                              uint32_t num_cameras);
+  static int32_t StopCameraOp(struct qmmf_module_t *module,
+                              uint32_t camera_id);
   static int32_t CreateSessionOp(struct qmmf_module_t *module,
                                  uint32_t *session_id);
   static int32_t DeleteSessionOp(struct qmmf_module_t *module,
@@ -85,6 +98,7 @@ class HTTPInterface {
                                uint32_t session_id, uint32_t flush);
   static int32_t CaptureImageOp(struct qmmf_module_t *module,
                                 qmmf_image_param image_param);
+  static qmmf_status * GetStatusOp(struct qmmf_module_t *module);
 
  private:
 
@@ -92,28 +106,44 @@ class HTTPInterface {
 
   int32_t Connect();
   int32_t Disconnect();
-  int32_t StartCamera(uint32_t *cameras, uint32_t num_cameras,
-                      qmmf_camera_start_param start_parms);
-  int32_t StopCamera(uint32_t *cameras, uint32_t num_cameras);
+  int32_t StartCamera(uint32_t camera_id, qmmf_camera_start_param start_parms);
+  int32_t StopCamera(uint32_t camera_id);
   int32_t CreateSession(uint32_t *session_id);
   int32_t DeleteSession(uint32_t session_id);
-  int32_t CreateVideoTrack(qmmf_video_track_param start_parms);
+  int32_t CreateVideoTrack(qmmf_video_track_param track_parms);
   int32_t DeleteVideoTrack(uint32_t session_id, uint32_t track_id);
   int32_t StartSession(uint32_t session_id);
   int32_t StopSession(uint32_t session_id, uint32_t flush);
   int32_t CaptureImage(qmmf_image_param image_param);
+  qmmf_status * GetStatus();
 
   int32_t InitRTSPServerLocked(uint32_t track_id,
                                const VideoTrackCreateParam &param);
+  int32_t QueueRTSPBuffersLocked(uint32_t track_id,
+                           std::vector<BufferDescriptor> &buffers);
   int32_t CloseRTSPServerLocked(uint32_t track_id);
+
+  int32_t InitMuxerLocked(uint32_t session_id,
+                          qmmf_muxer_init &init_params);
+  int32_t AddVidMuxParmsLocked(uint32_t session_id,
+                               const VideoTrackCreateParam &video,
+                               qmmf_video_track_output output);
+  int32_t RemoveVidMuxParmsLocked(uint32_t session_id);
+  int32_t QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
+                                std::vector<BufferDescriptor> &buffers);
+  int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
+                            BufferDescriptor &buffer);
+
   void RecorderEventCb(EventType event_type, void *event_data,
                        size_t event_data_size);
   void SessionEventCb(EventType event_type, void *event_data,
                       size_t event_data_size);
-  void VideoTrackCb(uint32_t track_id, std::vector<TrackBuffer> buffers,
-                    void *meta_param, TrackMetaParamType meta_type,
+  void VideoTrackCb(uint32_t track_id, std::vector<BufferDescriptor> buffers,
+                    void *meta_param, MetaParamType meta_type,
                     size_t meta_size);
-  void SnapshotCb(void *buffer, uint32_t buffer_size);
+  void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
+                  BufferDescriptor buffer,  void *meta_param,
+                  MetaParamType meta_type, size_t meta_size);
 
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
@@ -123,6 +153,29 @@ class HTTPInterface {
   KeyedVector<uint32_t, uint32_t> session_map_;
   Recorder recorder_;
   KeyedVector<uint32_t, RTSPContext> rtsp_servers_;
+  KeyedVector<uint32_t, qmmf_video_track_status> video_tracks_;
+  KeyedVector<uint32_t, MuxInterface *> muxers_;
+  KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
+
+  static const char kMuxedFileName[];
+  static const AVCProfileMap kAVCMuxerProfiles[];
+  static const AVCLevelMap kAVCMuxerLevels[];
+};
+
+const char HTTPInterface::kMuxedFileName[] = "/data/session_%d.%s";
+
+const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
+    {AVCProfileType::kBaseline, 66},
+    {AVCProfileType::kMain, 77},
+    {AVCProfileType::kHigh, 100},
+};
+
+const AVCLevelMap HTTPInterface::kAVCMuxerLevels[] = {
+    {AVCLevelType::kLevel3, 30},
+    {AVCLevelType::kLevel4, 40},
+    {AVCLevelType::kLevel5, 50},
+    {AVCLevelType::kLevel5_1, 51},
+    {AVCLevelType::kLevel5_2, 52},
 };
 
 extern "C" {
@@ -156,6 +209,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->start_session = HTTPInterface::StartSessionOp;
   module->stop_session = HTTPInterface::StopSessionOp;
   module->capture_image = HTTPInterface::CaptureImageOp;
+  module->get_status = HTTPInterface::GetStatusOp;
 
   return NO_ERROR;
 }
@@ -195,7 +249,7 @@ int32_t HTTPInterface::ConnectOp(struct qmmf_module_t *module) {
 }
 
 int32_t HTTPInterface::StartCameraOp(struct qmmf_module_t *module,
-                                     uint32_t *cameras, uint32_t num_cameras,
+                                     uint32_t camera_id,
                                      qmmf_camera_start_param start_parms) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -209,7 +263,7 @@ int32_t HTTPInterface::StartCameraOp(struct qmmf_module_t *module,
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
-  return httpIntf->StartCamera(cameras, num_cameras, start_parms);
+  return httpIntf->StartCamera(camera_id, start_parms);
 }
 
 int32_t HTTPInterface::CreateSessionOp(struct qmmf_module_t *module,
@@ -252,7 +306,7 @@ int32_t HTTPInterface::DeleteSessionOp(struct qmmf_module_t *module,
 }
 
 int32_t HTTPInterface::StopCameraOp(struct qmmf_module_t *module,
-                                    uint32_t *cameras, uint32_t num_cameras) {
+                                    uint32_t camera_id) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
@@ -265,7 +319,7 @@ int32_t HTTPInterface::StopCameraOp(struct qmmf_module_t *module,
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
-  return httpIntf->StopCamera(cameras, num_cameras);
+  return httpIntf->StopCamera(camera_id);
 }
 
 int32_t HTTPInterface::CreateVideoTrackOp(struct qmmf_module_t *module,
@@ -353,6 +407,22 @@ int32_t HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
   return httpIntf->CaptureImage(image_param);
 }
 
+qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return NULL;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return NULL;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->GetStatus();
+}
+
 int32_t HTTPInterface::DisconnectOp(struct qmmf_module_t *module) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -378,9 +448,8 @@ int32_t HTTPInterface::Connect() {
   return recorder_.Connect(recorder_status_cb);
 }
 
-int32_t HTTPInterface::StartCamera(uint32_t *cameras, uint32_t num_cameras,
+int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
-  std::vector<uint32_t> camera_vector;
   CameraStartParam params;
   memset(&params, 0, sizeof(params));
   params.flags = start_parms.flags;
@@ -389,16 +458,12 @@ int32_t HTTPInterface::StartCamera(uint32_t *cameras, uint32_t num_cameras,
   params.zsl_width = start_parms.zsl_width;
   params.zsl_mode = start_parms.zsl_mode;
   params.zsl_queue_depth = start_parms.zsl_queue_depth;
-  camera_vector.insert(camera_vector.begin(), cameras, cameras + num_cameras);
 
-  return recorder_.StartCamera(camera_vector, params);
+  return recorder_.StartCamera(camera_id, params);
 }
 
-int32_t HTTPInterface::StopCamera(uint32_t *cameras, uint32_t num_cameras) {
-  std::vector<uint32_t> camera_vector;
-  camera_vector.insert(camera_vector.begin(), cameras, cameras + num_cameras);
-
-  return recorder_.StopCamera(camera_vector);
+int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
+  return recorder_.StopCamera(camera_id);
 }
 
 int32_t HTTPInterface::CreateSession(uint32_t *session_id) {
@@ -411,32 +476,59 @@ int32_t HTTPInterface::CreateSession(uint32_t *session_id) {
 }
 
 int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
-  return recorder_.DeleteSession(session_id);
+  auto ret = recorder_.DeleteSession(session_id);
+
+  ssize_t idx = muxers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    MuxInterface *mux = muxers_.valueAt(idx);
+    muxers_.removeItemsAt(idx, 1);
+    delete mux;
+    muxer_params_.removeItem(session_id);
+  }
+
+  return ret;
 }
 
-int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
-  VideoTrackCreateParam video_track_param;
+int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
+  struct VideoTrackCreateParam video_track_param;
   memset(&video_track_param, 0x0, sizeof video_track_param);
 
-  video_track_param.num_cameras   = MIN(start_parms.num_cameras,
-                                        MAX_IN_DEVICES);
-  memcpy(video_track_param.camera_ids, start_parms.camera_ids,
-         (sizeof(video_track_param.camera_ids[0]) *
-         video_track_param.num_cameras));
-  video_track_param.width         = start_parms.width;
-  video_track_param.height        = start_parms.height;
-  video_track_param.frame_rate    = start_parms.framerate;
+  video_track_param.camera_id     = track_parms.camera_id;
+  video_track_param.width         = track_parms.width;
+  video_track_param.height        = track_parms.height;
+  video_track_param.frame_rate    = track_parms.framerate;
   video_track_param.out_device    = 0x01;
-  switch (start_parms.codec) {
+  switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
+      video_track_param.codec_param.hevc.idr_interval = 1;
+      video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
+      video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
+      video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
+      video_track_param.codec_param.hevc.ratecontrol_type =
+          VideoRateControlType::kVariable;
+      video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_QP_mode = 0x7;
+      video_track_param.codec_param.hevc.qp_params.enable_qp_range = true;
+      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 51;
+      video_track_param.codec_param.hevc.qp_params.enable_qp_IBP_range = true;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 1;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 51;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
       video_track_param.codec_param.avc.idr_interval = 1;
-      video_track_param.codec_param.avc.bitrate      = 10000000;
+      video_track_param.codec_param.avc.bitrate  = track_parms.bitrate;
       video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
-      video_track_param.codec_param.avc.level   = AVCLevelType::kLevel3;
+      video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
       video_track_param.codec_param.avc.ratecontrol_type =
           VideoRateControlType::kConstant;
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
@@ -455,9 +547,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 26;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 56;
       break;
-    case CODEC_JPEG:
-      video_track_param.format_type = VideoFormat::kJPEG;
-      break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
       break;
@@ -469,14 +558,14 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
       break;
     case CODEC_MAX:
     default:
-      ALOGE("%s: Unsupported codec: %d", __func__, start_parms.codec);
+      ALOGE("%s: Unsupported codec: %d", __func__, track_parms.codec);
       return BAD_VALUE;
   }
 
   TrackCb video_track_cb;
-  video_track_cb.data_cb = [&] (uint32_t track_id, std::vector<TrackBuffer>
+  video_track_cb.data_cb = [&] (uint32_t track_id, std::vector<BufferDescriptor>
                                 buffers, void *meta_param,
-                                TrackMetaParamType meta_type, size_t meta_size)
+                                MetaParamType meta_type, size_t meta_size)
                                 {VideoTrackCb(track_id, buffers, meta_param,
                                               meta_type, meta_size);};
 
@@ -484,8 +573,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
                                  void *event_data, size_t event_data_size)
                                  { /* TODO */ };
 
-  auto ret = recorder_.CreateVideoTrack(start_parms.session_id,
-                                        start_parms.track_id,
+  auto ret = recorder_.CreateVideoTrack(track_parms.session_id,
+                                        track_parms.track_id,
                                         video_track_param,
                                         video_track_cb);
   if (NO_ERROR != ret) {
@@ -495,14 +584,52 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param start_parms) {
   }
 
   Mutex::Autolock l(lock_);
-  session_map_.add(start_parms.track_id, start_parms.session_id);
+  session_map_.add(track_parms.track_id, track_parms.session_id);
 
-  ret = InitRTSPServerLocked(start_parms.track_id, video_track_param);
-  if (NO_ERROR != ret) {
-    ALOGE("%s: Unable to initialize RTSP server: %d", __func__,
-               ret);
-    return ret;
+  qmmf_video_track_status status;
+  memset(&status, 0, sizeof(status));
+  status.width = track_parms.width;
+  status.height = track_parms.height;
+  status.framerate = track_parms.framerate;
+  status.track_id = track_parms.track_id;
+  status.session_id = track_parms.session_id;
+  status.codec = track_parms.codec;
+  status.camera_id = track_parms.camera_id;
+  status.output = track_parms.output;
+  status.bitrate = track_parms.bitrate;
+
+  switch (track_parms.output) {
+    case TRACK_OUTPUT_RTSP:
+    {
+      auto stat = InitRTSPServerLocked(track_parms.track_id, video_track_param);
+      if (INVALID_OPERATION == stat) {
+        ALOGV("%s: RTSP link not supported!", __func__);
+      } else if (NO_ERROR != stat) {
+        ALOGE("%s: Unable to initialize RTSP server: %d", __func__,
+              stat);
+        ret = stat;
+      }
+      RTSPContext rtsp_ctx = rtsp_servers_.valueFor(track_parms.track_id);
+      status.rtsp_url = rtsp_ctx.rtsp_url;
+    }
+      break;
+    case TRACK_OUTPUT_VAM:
+      break;
+    case TRACK_OUTPUT_MP4:
+    case TRACK_OUTPUT_3GP:
+    case TRACK_OUTPUT_MPEGTS:
+      ret = AddVidMuxParmsLocked(track_parms.session_id, video_track_param,
+                                   (qmmf_video_track_output) track_parms.output);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to setup video muxer parameters!\n", __func__);
+      }
+      break;
+    default:
+      ALOGE("%s: Unsupported track output: %d\n", __func__,
+            track_parms.output);
+      ret = BAD_VALUE;
   }
+  video_tracks_.add(track_parms.track_id, status);
 
   return ret;
 }
@@ -518,11 +645,40 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
   }
 
   session_map_.removeItem(track_id);
-  ret = CloseRTSPServerLocked(track_id);
-  if (NO_ERROR != ret) {
-    ALOGE("%s: Unable to close RTSP server: %d", __func__,
-               ret);
-    return ret;
+  ssize_t idx = video_tracks_.indexOfKey(track_id);
+  if (0 <= idx) {
+    qmmf_video_track_status status = video_tracks_.valueAt(idx);
+    video_tracks_.removeItem(track_id);
+
+    switch(status.output) {
+      case TRACK_OUTPUT_RTSP:
+        ret = CloseRTSPServerLocked(track_id);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Unable to close RTSP server: %d", __func__,
+                     ret);
+        }
+
+        break;
+      case TRACK_OUTPUT_VAM:
+        break;
+      case TRACK_OUTPUT_MP4:
+      case TRACK_OUTPUT_3GP:
+      case TRACK_OUTPUT_MPEGTS:
+        ret = RemoveVidMuxParmsLocked(session_id);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Failed to remote video track from muxer!\n", __func__);
+        }
+
+        break;
+      default:
+        ALOGE("%s: Unsupported track output: %d\n", __func__,
+              status.output);
+        ret = BAD_VALUE;
+    }
+  } else {
+    ALOGE("%s: No status data for track id: %d", __func__,
+               track_id);
+    ret = BAD_VALUE;
   }
 
   return ret;
@@ -533,32 +689,88 @@ int32_t HTTPInterface::Disconnect() {
 }
 
 int32_t HTTPInterface::StartSession(uint32_t session_id) {
+  {
+    Mutex lock_;
+    ssize_t muxer_idx = muxer_params_.indexOfKey(session_id);
+    if (NAME_NOT_FOUND != muxer_idx) {
+      qmmf_muxer_init init_params = muxer_params_.valueAt(muxer_idx);
+      auto ret = InitMuxerLocked(session_id, init_params);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to initialize muxer!\n", __func__);
+        return ret;
+      }
+    }
+  }
+
   return recorder_.StartSession(session_id);
 }
 
 int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
-  return recorder_.StopSession(session_id, flush);
+  int32_t status = NO_ERROR;
+  auto ret = recorder_.StopSession(session_id, flush);
+
+  Mutex lock_;
+  ssize_t idx = muxers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    MuxInterface *mux = muxers_.valueAt(idx);
+    status = mux->Stop();
+    if (NO_ERROR != status) {
+      ALOGE("%s: Failed to stop muxer: %d\n", __func__, status);
+    }
+  }
+
+  return ret | status;
 }
 
 int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
-  std::vector<uint32_t> camera_ids;
-  for (size_t i = 0; i < image_args.num_cameras; i++) {
-    camera_ids.push_back(image_args.camera_ids[i]);
-  }
-
+  std::vector<CameraMetadata> meta;
   ImageParam image_param;
   memset(&image_param, 0x0, sizeof image_param);
+  meta.clear();
+
+  image_param.width = image_args.width;
+  image_param.height = image_args.height;
+  image_param.image_format = ImageFormat::kJPEG;
+  image_param.image_quality = image_args.quality;
+
+  ImageCaptureCb cb = [&] (uint32_t camera_id, uint32_t image_sequence_count,
+      BufferDescriptor buffer, void *meta_param,
+      MetaParamType meta_type, size_t meta_size) {
+      SnapshotCb(camera_id, image_sequence_count, buffer, meta_param,
+                 meta_type, meta_size); };
+
   // Only 1 image at a time is supported for now.
-  image_param.num_images = 1;
-  image_param.main_image_param.width = image_args.width;
-  image_param.main_image_param.height = image_args.height;
-  image_param.main_image_param.image_format = ImageFormat::kJPEG;
-  image_param.main_image_param.image_quality = image_args.quality;
+  return recorder_.CaptureImage(image_args.camera_id, image_param,
+                                1, meta, cb);
+}
 
-  CaptureImageCb cb = [&] ( void *buffer, uint32_t buffer_size) {
-      SnapshotCb(buffer, buffer_size); };
+qmmf_status * HTTPInterface::GetStatus() {
+  Mutex::Autolock l(lock_);
+  qmmf_status *ret = NULL;
 
-  return recorder_.CaptureImage(camera_ids, image_param, cb);
+  ret = (qmmf_status *) malloc(sizeof(*ret));
+  if (NULL == ret) {
+    ALOGE("%s: Unable to allocate status structure!\n", __func__);
+    return ret;
+  }
+
+  size_t track_count = video_tracks_.size();
+  ret->tracks = (qmmf_video_track_status *) malloc(
+      sizeof(qmmf_video_track_status)*track_count);
+  if (NULL == ret->tracks) {
+    ALOGE("%s: Unable to allocate track status!\n", __func__);
+    free(ret);
+    ret = NULL;
+    return ret;
+  }
+
+  ret->num_tracks = track_count;
+  for (size_t i = 0; i < track_count; i++) {
+    qmmf_video_track_status status = video_tracks_.valueAt(i);
+    ret->tracks[i] = status;
+  }
+
+  return ret;
 }
 
 int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
@@ -587,13 +799,17 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
                                              param.frame_rate);
       break;
     case VideoFormat::kHEVC:
-    case VideoFormat::kJPEG:
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
+      rtsp_ctx.rtsp_server->AddVideoSMSSToSMS(VIDEO_FORMAT_H265,
+                                              param.frame_rate,
+                                              rtsp_ctx.rtsp_video_queue);
+      break;
     case VideoFormat::kBayerRDI:
     case VideoFormat::kBayerIdeal:
     default:
       ALOGE("%s: Unsupported codec: %d\n", __func__, param.codec_param);
       delete rtsp_ctx.rtsp_server;
-      return BAD_VALUE;
+      return INVALID_OPERATION;
   }
 
   rtsp_ctx.rtsp_server->StartTaskScheduler();
@@ -627,19 +843,253 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t track_id)
     delete rtsp_ctx.rtsp_server;
     rtsp_servers_.removeItemsAt(idx, 1);
   } else {
-    ALOGE("%s: No RTSP server present for streamID: %d", __func__,
+    ALOGE("%s: No RTSP server present for track id: %d", __func__,
                track_id);
   }
 
-    return NO_ERROR;
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
+                                            const VideoTrackCreateParam &video,
+                                            qmmf_video_track_output output) {
+  qmmf_muxer_init params;
+  MUX_brand_type brand;
+  if (VideoFormat::kAVC != video.format_type) { //Muxer supports AVC for now
+    return BAD_VALUE;
+  }
+
+  size_t profile_count = sizeof(kAVCMuxerProfiles) /
+      sizeof(kAVCMuxerProfiles[0]);
+  size_t profile_idx, level_idx;
+  bool found = false;
+  for (profile_idx = 0; profile_idx < profile_count; profile_idx++) {
+    if (kAVCMuxerProfiles[profile_idx].profile ==
+        video.codec_param.avc.profile) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    ALOGE("%s: AVC profile not found!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  size_t level_count = sizeof(kAVCMuxerLevels) /
+      sizeof(kAVCMuxerLevels[0]);
+  found = false;
+  for (level_idx = 0; level_idx < level_count; level_idx++) {
+    if (kAVCMuxerLevels[level_idx].level == video.codec_param.avc.level) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    ALOGE("%s: AVC level not found!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  switch(output) {
+    case TRACK_OUTPUT_MP4:
+      brand = MUX_BRAND_MP4;
+      break;
+    case TRACK_OUTPUT_3GP:
+      brand = MUX_BRAND_3GP;
+      break;
+    case TRACK_OUTPUT_MPEGTS:
+      brand = MUX_BRAND_MP2TS;
+      break;
+    case TRACK_OUTPUT_RTSP:
+    case TRACK_OUTPUT_VAM:
+    default:
+      ALOGE("%s: Unsupported output:%d\n", __func__, output);
+      return BAD_VALUE;
+  }
+
+  ssize_t param_idx = muxer_params_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != param_idx) {
+    params = muxer_params_.valueAt(param_idx);
+    if (params.video_stream_present) {
+      ALOGE("%s: Video stream already present in the session muxer!\n",
+            __func__);
+      return ALREADY_EXISTS;
+    }
+    if ((brand != params.brand) && (MUX_BRAND_INVALID != params.brand)) {
+      ALOGE("%s: Muxer cannot support two different brands: %d vs. %d\n",
+            __func__, brand, params.brand);
+      return BAD_VALUE;
+    }
+  } else {
+    memset(&params, 0, sizeof(params));
+  }
+
+  params.brand = brand;
+  params.video_stream.codec_profile = kAVCMuxerProfiles[profile_idx].value;
+  params.video_stream.codec_level = kAVCMuxerLevels[level_idx].value;
+  params.video_stream_present = true;
+  params.video_stream.width = video.width;
+  params.video_stream.height = video.height;
+  params.video_stream.bitrate = video.codec_param.avc.bitrate;
+  params.video_stream.framerate = video.frame_rate;
+
+  if (NAME_NOT_FOUND != param_idx) {
+    muxer_params_.replaceValueAt(param_idx, params);
+  } else {
+    muxer_params_.add(session_id, params);
+  }
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
+  qmmf_muxer_init params;
+  ssize_t param_idx = muxer_params_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != param_idx) {
+    params = muxer_params_.valueAt(param_idx);
+    if (!params.video_stream_present) {
+      ALOGE("%s: Video stream not present in session muxer!\n",
+            __func__);
+      return NO_INIT;
+    }
+
+    params.video_stream_present = false;
+    if (!params.audio_stream_present) {
+      params.brand = MUX_BRAND_INVALID;
+    }
+  } else {
+    ALOGE("%s: No muxer found for this stream!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
+                                       qmmf_muxer_init &init_params) {
+  String8 file;
+  MUX_brand_type brand = init_params.brand;
+  switch(brand) {
+    case MUX_BRAND_MP4:
+      file.appendFormat(kMuxedFileName, session_id, "mp4");
+      break;
+    case MUX_BRAND_3GP:
+      file.appendFormat(kMuxedFileName, session_id, "3gp");
+      break;
+    case MUX_BRAND_MP2TS:
+      file.appendFormat(kMuxedFileName, session_id, "ts");
+      break;
+    default:
+      ALOGE("%s: Unsupported brand:%d\n", __func__, brand);
+      return BAD_VALUE;
+  }
+
+  init_params.release_cb = [&] (uint32_t track_id, uint32_t session_id,
+                                BufferDescriptor &buffer) {
+    ReturnTrackBuffer(track_id, session_id, buffer);
+  };
+
+  MuxInterface *mux = new MuxInterface(brand, file.string());
+  if (NULL == mux) {
+    ALOGE("%s: Unable to allocate muxer!\n", __func__);
+    return NO_MEMORY;
+  }
+
+  auto ret = mux->Init(init_params);
+  if (NO_ERROR == ret) {
+    muxers_.add(session_id, mux);
+  } else {
+    ALOGE("%s: Unable to initialize muxer!\n", __func__);
+    delete mux;
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
+                                             std::vector<BufferDescriptor> &buffers) {
+  int32 ret = NO_ERROR;
+
+  if (!muxers_.isEmpty()) {
+    ssize_t idx = muxers_.indexOfKey(session_id);
+    if (NAME_NOT_FOUND != idx) {
+      MuxInterface *mux = muxers_.valueAt(idx);
+      for (auto& iter : buffers) {
+        ret = mux->WriteBuffer(track_id, session_id, (iter));
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Muxer write failed: %d\n", __func__, ret);
+          break;
+        }
+      }
+    } else {
+      ALOGE("%s: Muxer for track id: %d not found!\n", __func__, track_id);
+      return NO_INIT;
+    }
+  } else {
+    ALOGE("%S: No active muxers!\n", __func__);
+    return NO_INIT;
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t track_id,
+                                              std::vector<BufferDescriptor> &buffers) {
+  if (!rtsp_servers_.isEmpty()) {
+    ssize_t idx = rtsp_servers_.indexOfKey(track_id);
+    if (NAME_NOT_FOUND != idx) {
+      RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
+
+      for (auto& iter : buffers) {
+        switch (rtsp_ctx.format_type) {
+          case VideoFormat::kAVC:
+            RtspServerInterface::QuePushData("AVC",
+                                             (uint8_t *) iter.data,
+                                             iter.size,
+                                             iter.timestamp,
+                                             rtsp_ctx.rtsp_video_queue);
+           break;
+          case VideoFormat::kYUV:
+            RtspServerInterface::QuePushData("META",
+                                             (uint8_t *) iter.data,
+                                             iter.size,
+                                             iter.timestamp,
+                                             rtsp_ctx.rtsp_meta_queue);
+            break;
+          case VideoFormat::kHEVC:
+            RtspServerInterface::QuePushData("HEVC",
+                                             (uint8_t *) iter.data,
+                                             iter.size,
+                                             iter.timestamp,
+                                             rtsp_ctx.rtsp_video_queue);
+           break;
+          case VideoFormat::kBayerRDI:
+          case VideoFormat::kBayerIdeal:
+          default:
+            ALOGE("%s: Unsupported codec: %d\n", __func__,
+                  rtsp_ctx.format_type);
+            return BAD_VALUE;
+        }
+      }
+    } else {
+      ALOGE("%s: Track id: %d not found in RTSP server map!\n",
+            __func__);
+      return NO_INIT;
+    }
+  } else {
+    ALOGE("%s: No active RTSP streams!", __func__);
+    return NO_INIT;
+  }
+
+  return NO_ERROR;
 }
 
 void HTTPInterface::VideoTrackCb(uint32_t track_id,
-                                 std::vector<TrackBuffer> buffers,
+                                 std::vector<BufferDescriptor> buffers,
                                  void *meta_param,
-                                 TrackMetaParamType meta_type,
+                                 MetaParamType meta_type,
                                  size_t meta_size) {
   uint32_t session_id = 0;
+  bool return_buffer = true;
   {
     Mutex::Autolock l(lock_);
     ssize_t idx = session_map_.indexOfKey(track_id);
@@ -649,52 +1099,68 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
     }
     session_id = session_map_.valueAt(idx);
 
-    if (!rtsp_servers_.isEmpty()) {
-      idx = rtsp_servers_.indexOfKey(track_id);
-      if (NAME_NOT_FOUND != idx) {
-        RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
+    idx = video_tracks_.indexOfKey(track_id);
+    if (NAME_NOT_FOUND == idx) {
+      ALOGE("%s: Track id: %d status not found!\n", __func__);
+      return;
+    }
 
-        for (auto& iter : buffers) {
-          switch (rtsp_ctx.format_type) {
-            case VideoFormat::kAVC:
-              RtspServerInterface::QuePushData("AVC",
-                                               (uint8_t *) iter.data,
-                                               iter.size,
-                                               iter.timestamp,
-                                               rtsp_ctx.rtsp_video_queue);
-             break;
-            case VideoFormat::kYUV:
-              RtspServerInterface::QuePushData("META",
-                                               (uint8_t *) iter.data,
-                                               iter.size,
-                                               iter.timestamp,
-                                               rtsp_ctx.rtsp_meta_queue);
-              break;
-            case VideoFormat::kHEVC:
-            case VideoFormat::kJPEG:
-            case VideoFormat::kBayerRDI:
-            case VideoFormat::kBayerIdeal:
-            default:
-              ALOGE("%s: Unsupported codec: %d\n", __func__,
-                    rtsp_ctx.format_type);
-          }
+    qmmf_video_track_status status = video_tracks_.valueAt(idx);
+    switch(status.output) {
+      case TRACK_OUTPUT_RTSP:
+      {
+        auto ret = QueueRTSPBuffersLocked(track_id, buffers);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Unable to queue buffers in RTSP server: %d!", __func__,
+                ret);
         }
-      } else {
-        ALOGE("%s: Track id: %d not found in RTSP server map!\n",
-              __func__);
       }
-    } else {
-      ALOGE("%s: No active RTSP streams!", __func__);
+        break;
+      case TRACK_OUTPUT_VAM:
+        break;
+      case TRACK_OUTPUT_MP4:
+      case TRACK_OUTPUT_3GP:
+      case TRACK_OUTPUT_MPEGTS:
+      {
+        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
+        if (NO_ERROR == ret) {
+          return_buffer = false;
+        } else {
+          ALOGE("%s: Unable to queue buffers in muxer: %d!", __func__,
+                ret);
+        }
+      }
+        break;
+      default:
+        ALOGE("%s: Unsupported track output: %d\n", __func__,
+              status.output);
     }
   }
+
+  if (return_buffer) {
+    auto ret = recorder_.ReturnTrackBuffer(session_id, track_id, buffers);
+    if(ret != 0) {
+      ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
+    }
+  }
+}
+
+int32_t HTTPInterface::ReturnTrackBuffer(uint32_t track_id,
+                                         uint32_t session_id,
+                                         BufferDescriptor &buffer) {
+  std::vector<BufferDescriptor> buffers;
+  buffers.push_back(buffer);
 
   auto ret = recorder_.ReturnTrackBuffer(session_id, track_id, buffers);
   if(ret != 0) {
     ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
   }
+  return NO_ERROR;
 }
 
-void HTTPInterface::SnapshotCb(void *buffer, uint32_t buffer_size) {
+void HTTPInterface::SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
+                               BufferDescriptor buffer,  void *meta_param,
+                               MetaParamType meta_type, size_t meta_size) {
   String8 file_path;
   size_t written_len;
   static uint32_t snapshot_count = 0;
@@ -707,8 +1173,8 @@ void HTTPInterface::SnapshotCb(void *buffer, uint32_t buffer_size) {
     goto FAIL;
   }
 
-  written_len = fwrite(buffer, sizeof(uint8_t), buffer_size, file);
-  if (buffer_size != written_len) {
+  written_len = fwrite(buffer.data, sizeof(uint8_t), buffer.size, file);
+  if (buffer.size != written_len) {
     ALOGE("%s: Bad Write error (%d):(%s)\n", __func__, errno,
           strerror(errno));
     goto FAIL;
@@ -720,6 +1186,8 @@ FAIL:
   if (file != NULL) {
     fclose(file);
   }
+
+  recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
 }
 
 void HTTPInterface::RecorderEventCb(EventType event_type, void *event_data,

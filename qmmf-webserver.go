@@ -141,31 +141,24 @@ int32_t qmmf_disconnect(qmmf_handle *handle) {
     return handle->qmmf_mod.disconnect(&handle->qmmf_mod);
 }
 
-int32_t qmmf_start_camera(qmmf_handle *handle, uint32_t *cameras,
-                          uint32_t num_cameras,
+int32_t qmmf_start_camera(qmmf_handle *handle, uint32_t camera_id,
                           struct qmmf_camera_start_param_t start_parm) {
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
 
-    return handle->qmmf_mod.start_camera(&handle->qmmf_mod, cameras,
-            num_cameras, start_parm);
+    return handle->qmmf_mod.start_camera(&handle->qmmf_mod, camera_id,
+                                         start_parm);
 }
 
-int32_t qmmf_stop_camera(qmmf_handle *handle, uint32_t *cameras,
-                         uint32_t num_cameras) {
+int32_t qmmf_stop_camera(qmmf_handle *handle, uint32_t camera_id) {
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
 
-    return handle->qmmf_mod.stop_camera(&handle->qmmf_mod, cameras,
-            num_cameras);
-}
-
-uint32_t *alloc_uint32_array(uint32_t elements) {
-    return malloc(sizeof(uint32_t)*elements);
+    return handle->qmmf_mod.stop_camera(&handle->qmmf_mod, camera_id);
 }
 
 int32_t qmmf_create_session(qmmf_handle *handle, uint32_t *session_id) {
@@ -236,12 +229,20 @@ int32_t qmmf_capture_image(qmmf_handle *handle,
     return handle->qmmf_mod.capture_image(&handle->qmmf_mod, image_param);
 }
 
+struct qmmf_status_t *qmmf_get_status(qmmf_handle *handle) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return NULL;
+    }
+
+    return handle->qmmf_mod.get_status(&handle->qmmf_mod);
+}
+
 */
 import "C"
 import "log"
 import "fmt"
 import "unsafe"
-import "strings"
 import "strconv"
 import "net/http"
 import "encoding/json"
@@ -261,10 +262,6 @@ var StatusUnknown = "Unknown"
 var ErrorTrue = "true"
 var ErrorNone = "none"
 
-//TODO: This needs to come from number of detected cameras
-//      once API and support for it is present.
-var MaxCameras = 4
-
 type Result struct {
     Status string
     Error string
@@ -276,17 +273,19 @@ type SessionId struct {
 
 type InputParameters struct {
     SessionId string
-    CameraList string
+    CameraId string
     ZSLWidth string
     ZSLHeight string
     ZSLMode string
     ZSLQueueDepth string
     Flags string
     Framerate string
+    Bitrate string
     TrackId string
     TrackWidth string
     TrackHeight string
     TrackCodec string
+    TrackOutput string
     ImageWidth string
     ImageHeight string
     ImageQuality string
@@ -295,17 +294,19 @@ type InputParameters struct {
 
 var input_params = InputParameters {
     "session_id",
-    "cameras",
+    "camera_id",
     "zsl_width",
     "zsl_height",
     "zsl_mode",
     "zsl_queue_depth",
     "flags",
     "framerate",
+    "bitrate",
     "track_id",
     "track_width",
     "track_height",
     "track_codec",
+    "track_output",
     "image_width",
     "image_height",
     "image_quality",
@@ -405,52 +406,14 @@ func queryUintParam(r *http.Request, param string) (ret C.uint32_t,
     return
 }
 
-func ParseCameraList(r *http.Request) (camera_array *C.uint32_t,
-    camera_count C.uint32_t, res Result, err int) {
-    res = Result{StatusSuccess, ErrorNone}
-    err = 0;
-    var cam_native *C.uint32_t = nil
-    var elements C.uint32_t = C.uint32_t(0)
-    var value = r.PostFormValue(input_params.CameraList)
-    if 0 < len(value) {
-        var cameras = strings.Split(value, ",")
-        if (len(cameras) <= MaxCameras) {
-            elements = C.uint32_t(len(cameras))
-            cam_native = C.alloc_uint32_array(elements)
-            slice := (*[1 << 10]C.uint32_t)(unsafe.Pointer(cam_native))[:elements:elements]
-            for i, v := range cameras {
-                var uintValue, status = strconv.ParseUint(v, 10, 32)
-                if nil != status {
-                    res = Result {"Error converting string to integer",
-                            ErrorTrue}
-                    err = -1
-                    break
-                } else {
-                    slice[i] = C.uint32_t(uintValue)
-                }
-            }
-        } else {
-            res = Result {"Number of cameras bigger than max supported",
-                    ErrorTrue}
-            err = -1
-        }
-    } else {
-        res = Result {"Parameter missing", ErrorTrue}
-        err = -1
-    }
-
-    return cam_native, elements, res, err
-}
-
 func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
-    var cam_native *C.uint32_t = nil
     var err = 0
     var params = C.struct_qmmf_camera_start_param_t {0, 0, 0, 0, 0, 0}
-    var elements C.uint32_t = C.uint32_t(0)
-    cam_native, elements, res, err = ParseCameraList(r)
-    defer C.free(unsafe.Pointer(cam_native))
+    var camera_id = C.uint32_t(0)
+
+    camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -499,7 +462,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    var stat = C.qmmf_start_camera(qmmf_handle, cam_native, elements, params)
+    var stat = C.qmmf_start_camera(qmmf_handle, camera_id, params)
     if (0 == stat) {
         res = Result{StatusSuccess, ErrorNone}
     } else {
@@ -514,18 +477,17 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
 func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
-    var cam_native *C.uint32_t = nil
     var err = 0
-    var elements C.uint32_t = C.uint32_t(0)
-    cam_native, elements, res, err = ParseCameraList(r)
-    defer C.free(unsafe.Pointer(cam_native))
+    var camera_id = C.uint32_t(0)
+
+    camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
         return
     }
 
-    var stat = C.qmmf_stop_camera(qmmf_handle, cam_native, elements)
+    var stat = C.qmmf_stop_camera(qmmf_handle, camera_id)
     if (0 == stat) {
         res = Result{StatusSuccess, ErrorNone}
     } else {
@@ -541,9 +503,9 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
-    var params = C.struct_qmmf_image_param_t{0, 0, 0, 0, nil}
-    params.camera_ids, params.num_cameras, res, err = ParseCameraList(r)
-    defer C.free(unsafe.Pointer(params.camera_ids))
+    var params = C.struct_qmmf_image_param_t{0, 0, 0, 0}
+
+    params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -587,14 +549,13 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
-    var params = C.struct_qmmf_video_track_param_t {num_cameras: 0,
-                                                    camera_ids: nil, width:0,
+    var params = C.struct_qmmf_video_track_param_t {camera_id: 0, width:0,
                                                     height: 0, framerate: 0,
-                                                    codec: C.CODEC_MAX,
+                                                    codec:C.CODEC_MAX,
+                                                    output:C.TRACK_OUTPUT_RTSP,
                                                     track_id: 0, session_id: 0}
 
-    params.camera_ids, params.num_cameras, res, err = ParseCameraList(r)
-    defer C.free(unsafe.Pointer(params.camera_ids))
+    params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -624,6 +585,28 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if C.CODEC_MAX <= params.codec {
         var status = fmt.Sprintf("Invalid codec value: %d max: %d",
                                  params.codec, C.CODEC_MAX)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    } else if (C.CODEC_HEVC == params.codec) || (C.CODEC_AVC == params.codec) {
+        params.bitrate, err, res = queryUintParam(r, input_params.Bitrate)
+        if 0 != err {
+            j, _ := json.Marshal(res)
+            w.Write(j)
+            return
+        }
+    }
+
+    params.output, err, res = queryUintParam(r, input_params.TrackOutput)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.TRACK_OUTPUT_MAX <= params.output {
+        var status = fmt.Sprintf("Invalid output value: %d max: %d",
+                                 params.output, C.TRACK_OUTPUT_MAX)
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -758,10 +741,49 @@ func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
+    var tracks []map[string]interface{} = nil
+    var track_count = int(s.num_tracks)
+    if 0 < track_count {
+        var track_slice = (*[1 << 10]C.struct_qmmf_video_track_status_t) (unsafe.Pointer(s.tracks))[:track_count:track_count]
+        for i := 0; i < track_count; i++ {
+            var st = map[string]interface{} {
+                "camera_id"      : track_slice[i].camera_id,
+                "track_id"       : track_slice[i].track_id,
+                "session_id"     : track_slice[i].session_id,
+                "rtsp_url"       : C.GoString(track_slice[i].rtsp_url),
+                "width"          : track_slice[i].width,
+                "height"         : track_slice[i].height,
+                "framerate"      : track_slice[i].framerate,
+                "bitrate"        : track_slice[i].bitrate,
+                "codec"          : track_slice[i].codec,
+                "output"         : track_slice[i].output,
+            }
+            tracks = append(tracks, st)
+        }
+    }
+
+    return json.Marshal(tracks)
+}
+
 func RootHandler(w http.ResponseWriter, r *http.Request) {
-    const s = "QMMF web server"
-    var j, _ = json.Marshal(s)
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var status = C.qmmf_get_status(qmmf_handle)
+    if nil == status {
+        var err = fmt.Sprintf("Error during status query!")
+        var res = Result{err, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    j, _ := json.Marshal(status)
     w.Write(j)
+
+    if 0 < status.num_tracks {
+        C.free(unsafe.Pointer(status.tracks))
+    }
+    C.free(unsafe.Pointer(status))
 }
 
 func main() {

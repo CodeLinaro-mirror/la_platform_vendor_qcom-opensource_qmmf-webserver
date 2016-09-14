@@ -38,7 +38,3 @@ echo "===Deleting track $trackId==="
 ./phantomjs deletevideotrack.js http://$serverIP:4000 $sessionId $trackId
 echo "===Deleting sesion $sessionId==="
 ./phantomjs deletesession.js http://$serverIP:4000 $sessionId
-echo "===Stopping camera==="
-./phantomjs stopcamera.js http://$serverIP:4000 0
-echo "===Disconnect==="
-./phantomjs disconnect.js http://$serverIP:4000 0

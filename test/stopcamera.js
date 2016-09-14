@@ -39,7 +39,7 @@ function stopcamera(args) {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Connection": "keep-alive",
         },
-        data: "cameras=",
+        data: "camera_id=",
     };
     stop_camera_args.data += args[2];
     var stop_camera_page = require('webpage').create();
@@ -53,7 +53,7 @@ function stopcamera(args) {
 }
 
 if (system.args.length < 3) {
-    console.log("Usage: <server-url> <camera-list>");
+    console.log("Usage: <server-url> <camera_id>");
     phantom.exit(1);
 } else {
     stopcamera(system.args);

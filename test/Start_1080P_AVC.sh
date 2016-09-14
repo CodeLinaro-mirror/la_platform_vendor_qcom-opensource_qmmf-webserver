@@ -29,13 +29,9 @@ echo -n "Server IP? ->"
 read serverIP
 echo -n "TrackId? ->"
 read trackId
-echo "===Connecting==="
-./phantomjs connect.js http://$serverIP:4000
-echo "===Starting Camera==="
-./phantomjs startcamera.js http://$serverIP:4000 0 0 1920 1080 8 30 0
 echo "===Creating Session==="
 sessionId="$(./phantomjs createsession.js http://$serverIP:4000)"
 echo "===Creating video track $trackId==="
-./phantomjs createvideotrack.js http://$serverIP:4000 0 $trackId $sessionId 1920 1080 30 1
+./phantomjs createvideotrack.js http://$serverIP:4000 0 $trackId $sessionId 1920 1080 30 1 0 10000000
 echo "===Starting session $sessionId==="
 ./phantomjs startsession.js http://$serverIP:4000 $sessionId

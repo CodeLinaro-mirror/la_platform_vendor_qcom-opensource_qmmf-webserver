@@ -39,7 +39,7 @@ function createvideotrack(args) {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Connection": "keep-alive",
         },
-        data: "cameras="
+        data: "camera_id="
     };
     create_args.data += args[2];
     create_args.data += "&track_id=" + args[3];
@@ -48,6 +48,8 @@ function createvideotrack(args) {
     create_args.data += "&track_height=" + args[6];
     create_args.data += "&framerate=" + args[7];
     create_args.data += "&track_codec=" + args[8];
+    create_args.data += "&track_output=" + args[9];
+    create_args.data += "&bitrate=" + args[10];
     var create_page = require('webpage').create();
     var url = args[1] + create_url;
     create_page.open(url, create_args, function(status) {
@@ -58,8 +60,8 @@ function createvideotrack(args) {
     });
 }
 
-if (system.args.length < 9) {
-    console.log("Usage: <server-url> <camera-list> <track_id> <session_id> <width> <height> <framerate> <track_codec>");
+if (system.args.length < 11) {
+    console.log("Usage: <server-url> <camera_id> <track_id> <session_id> <width> <height> <framerate> <track_codec> <track_output> <bitrate>");
     phantom.exit(1);
 } else {
     createvideotrack(system.args);
