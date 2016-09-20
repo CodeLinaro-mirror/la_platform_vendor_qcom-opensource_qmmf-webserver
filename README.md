@@ -40,7 +40,29 @@
 
 #API summary
 'GET' requests to the server root will return a JSON response containing information about the server, camera capabilities, created streams, active RTSP urls etc. The JSON reply will have the following example structure:
-
+```json
+{
+    "Tracks":[{
+        "bitrate":10000000,
+        "camera_id":0,
+        "codec":1,
+        "framerate":30,
+        "height":1080,
+        "output":0,
+        "rtsp_url":"rtsp://<device-ip>:8900/live",
+        "session_id":1,
+        "track_id":1,
+        "width":1920}],
+    "Cameras":[{
+        "camera_id":0,
+        "flags":0,
+        "framerate":30,
+        "zsl_height":1080,
+        "zsl_mode":0,
+        "zsl_q_depth":8,
+        "zsl_width":1920}]
+}
+```
 * __connect__ - Connects to the QMMF recorder service.
  * Arguments - None.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.

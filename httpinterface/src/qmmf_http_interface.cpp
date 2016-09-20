@@ -152,6 +152,7 @@ class HTTPInterface {
   Mutex lock_;
   KeyedVector<uint32_t, uint32_t> session_map_;
   Recorder recorder_;
+  KeyedVector<uint32_t, qmmf_camera_start_param> cameras_;
   KeyedVector<uint32_t, RTSPContext> rtsp_servers_;
   KeyedVector<uint32_t, qmmf_video_track_status> video_tracks_;
   KeyedVector<uint32_t, MuxInterface *> muxers_;
@@ -459,11 +460,34 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
   params.zsl_mode = start_parms.zsl_mode;
   params.zsl_queue_depth = start_parms.zsl_queue_depth;
 
-  return recorder_.StartCamera(camera_id, params);
+  auto ret = recorder_.StartCamera(camera_id, params);
+  if (NO_ERROR == ret) {
+    Mutex::Autolock l(lock_);
+    ssize_t idx = cameras_.indexOfKey(camera_id);
+    if (NAME_NOT_FOUND == idx) {
+      cameras_.add(camera_id, start_parms);
+    } else {
+      cameras_.replaceValueAt(camera_id, start_parms);
+    }
+  }
+
+  return ret;
 }
 
 int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
-  return recorder_.StopCamera(camera_id);
+  auto ret = recorder_.StopCamera(camera_id);
+  if (NO_ERROR == ret) {
+    Mutex::Autolock l(lock_);
+    ssize_t idx = cameras_.indexOfKey(camera_id);
+    if (NAME_NOT_FOUND == idx) {
+      ALOGE("%s: Camera with id: %d not found in status!\n",
+            __func__, camera_id);
+    } else {
+      cameras_.removeItemsAt(camera_id, 1);
+    }
+  }
+
+  return ret;
 }
 
 int32_t HTTPInterface::CreateSession(uint32_t *session_id) {
@@ -747,30 +771,63 @@ int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
 qmmf_status * HTTPInterface::GetStatus() {
   Mutex::Autolock l(lock_);
   qmmf_status *ret = NULL;
+  qmmf_camera_status camera_status;
+  size_t camera_count;
+  size_t track_count;
 
   ret = (qmmf_status *) malloc(sizeof(*ret));
   if (NULL == ret) {
     ALOGE("%s: Unable to allocate status structure!\n", __func__);
-    return ret;
+    goto EXIT;
   }
 
-  size_t track_count = video_tracks_.size();
+  track_count = video_tracks_.size();
   ret->tracks = (qmmf_video_track_status *) malloc(
       sizeof(qmmf_video_track_status)*track_count);
   if (NULL == ret->tracks) {
     ALOGE("%s: Unable to allocate track status!\n", __func__);
-    free(ret);
-    ret = NULL;
-    return ret;
+    goto EXIT;
   }
 
   ret->num_tracks = track_count;
   for (size_t i = 0; i < track_count; i++) {
-    qmmf_video_track_status status = video_tracks_.valueAt(i);
-    ret->tracks[i] = status;
+    ret->tracks[i] = video_tracks_.valueAt(i);
+  }
+
+  camera_count = cameras_.size();
+  ret->cameras = (qmmf_camera_status *) malloc(
+      sizeof(qmmf_camera_status) * camera_count);
+  if (NULL == ret->cameras) {
+    ALOGE("%s: Unable to allocate camera status!\n", __func__);
+    goto EXIT;
+  }
+
+  ret->num_cameras = camera_count;
+  for (size_t i = 0; i < camera_count; i++) {
+    memset(&camera_status, 0, sizeof(camera_status));
+    camera_status.camera_id = cameras_.keyAt(i);
+    camera_status.param = cameras_.valueAt(i);
+    ret->cameras[i] = camera_status;
   }
 
   return ret;
+
+EXIT:
+
+  if (NULL != ret) {
+
+    if (NULL != ret->tracks) {
+      free(ret->tracks);
+    }
+
+    if (NULL != ret->cameras) {
+      free(ret->cameras);
+    }
+
+    free(ret);
+  }
+
+  return NULL;
 }
 
 int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,

@@ -741,6 +741,11 @@ func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+type ServerStatus struct{
+    Tracks []map[string]interface{}
+    Cameras []map[string]interface{}
+}
+
 func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
     var tracks []map[string]interface{} = nil
     var track_count = int(s.num_tracks)
@@ -763,7 +768,30 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
         }
     }
 
-    return json.Marshal(tracks)
+    var cameras []map[string]interface{} = nil
+    var camera_count = int(s.num_cameras)
+    if 0 < camera_count {
+        var camera_slice = (*[1 << 10]C.struct_qmmf_camera_status_t) (unsafe.Pointer(s.cameras))[:camera_count:camera_count]
+        for i := 0; i < camera_count; i++ {
+            var c = map[string]interface{} {
+                "camera_id"     : camera_slice[i].camera_id,
+                "zsl_mode"      : camera_slice[i].param.zsl_mode,
+                "zsl_q_depth"   : camera_slice[i].param.zsl_queue_depth,
+                "zsl_width"     : camera_slice[i].param.zsl_width,
+                "zsl_height"    : camera_slice[i].param.zsl_height,
+                "framerate"     : camera_slice[i].param.frame_rate,
+                "flags"         : camera_slice[i].param.flags,
+            }
+            cameras = append(cameras, c)
+        }
+    }
+
+    var status = ServerStatus {
+        tracks,
+        cameras,
+    }
+
+    return json.Marshal(status)
 }
 
 func RootHandler(w http.ResponseWriter, r *http.Request) {

@@ -83,9 +83,16 @@ typedef struct qmmf_video_track_status_t {
   const char *rtsp_url;
 } qmmf_video_track_status;
 
+typedef struct qmmf_camera_status_t {
+  uint32_t camera_id;
+  qmmf_camera_start_param param;
+} qmmf_camera_status;
+
 typedef struct qmmf_status_t {
   uint32_t num_tracks;
   qmmf_video_track_status *tracks;
+  uint32_t num_cameras;
+  qmmf_camera_status *cameras;
 } qmmf_status;
 
 typedef struct qmmf_image_param_t {
