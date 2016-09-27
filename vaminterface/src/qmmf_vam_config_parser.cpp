@@ -191,21 +191,19 @@ int32_t VAMConfigParser::ParseConfig(const char *json_config,
   }
 
   if ((NULL != config_clear_) && (NULL != config_parse_)) {
-    JSONVAStatus status = config_clear_(&parser_handle_);
+    JSONVAStatus status = config_clear_(parser_handle_);
     if (JSON_VA_OK != status) {
       ALOGE("%s: Failed to clear parser!\n", __func__);
       ret = UNKNOWN_ERROR;
       goto exit;
     }
 
-#if ENABLE_PARSE
-    status = config_parse_(&parser_handle_, json_config, &config);
+    status = config_parse_(parser_handle_, json_config, &config);
     if (JSON_VA_OK != status) {
       ALOGE("%s: Failed to parse configuration!\n", __func__);
       ret = UNKNOWN_ERROR;
       goto exit;
     }
-#endif
   } else {
     ALOGE("%s: Parser not initialized!\n", __func__);
     ret = NO_INIT;
