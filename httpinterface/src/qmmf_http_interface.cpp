@@ -127,6 +127,10 @@ class HTTPInterface {
   static qmmf_status * GetStatusOp(struct qmmf_module_t *module);
   static int32_t VAMConfigOp(struct qmmf_module_t *module,
                              const char *json_config);
+  static int32_t VAMEnrollOp(struct qmmf_module_t *module,
+                             const char *enroll_data,
+                             void *enroll_info,
+                             uint32_t event_type);
 
  private:
   HTTPInterface();
@@ -146,6 +150,9 @@ class HTTPInterface {
   qmmf_image_result CaptureImage(qmmf_image_param image_param);
   qmmf_status * GetStatus();
   int32_t VAMConfig(const char *json_config);
+  int32_t VAMEnroll(const char *enroll_data,
+                    vaapi_enrollment_info *enroll_info,
+                    vaapi_event_type event_type);
 
   int32_t InitRTSPServerLocked(uint32_t track_id,
                                const VideoTrackCreateParam &param);
@@ -292,6 +299,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->create_audio_track = HTTPInterface::CreateAudioTrackOp;
   module->delete_audio_track = HTTPInterface::DeleteAudioTrackOp;
   module->vam_config = HTTPInterface::VAMConfigOp;
+  module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
 
   return NO_ERROR;
 }
@@ -541,6 +549,27 @@ int32_t HTTPInterface::VAMConfigOp(struct qmmf_module_t *module,
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
   return httpIntf->VAMConfig(json_config);
+}
+
+int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
+                                   const char *enroll_data,
+                                   void *enroll_info,
+                                   uint32_t event_type) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+  vaapi_enrollment_info *eInfo = (vaapi_enrollment_info *)enroll_info;
+  vaapi_event_type eType = (vaapi_event_type)event_type;
+
+  return httpIntf->VAMEnroll(enroll_data, eInfo, eType);
 }
 
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
@@ -1938,6 +1967,31 @@ int32_t HTTPInterface::VAMConfig(const char *json_config) {
           __func__, ret);
   }
 
+  return ret;
+}
+
+int32_t HTTPInterface::VAMEnroll(const char *enroll_data,
+                                 vaapi_enrollment_info *enroll_info,
+                                 vaapi_event_type event_type) {
+  int32_t ret = NO_ERROR;
+  if (NULL == enroll_data) {
+    ALOGE("%s: Invalid enroll data pointer!\n", __func__);
+    return BAD_VALUE;
+  }
+  if (NULL == enroll_info) {
+    ALOGE("%s: Invalid enroll info pointer!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  Mutex::Autolock l(lock_);
+  if (vam_context_.active) {
+    //TODO: based on format, assign proper pointer values.
+    enroll_info->img_data[0] = (uint8_t *)enroll_data;
+    ret = vaapi_enroll_obj(event_type, enroll_info);
+    if (VAM_OK != ret) {
+      ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
+    }
+  }
   return ret;
 }
 
