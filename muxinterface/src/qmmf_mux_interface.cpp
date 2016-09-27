@@ -65,15 +65,6 @@
                                          OPTIMAL_CHUNK_DURATION(bitrate)
 #define  GET_SAMPLE_DELTA(x,y,z) ((((x) - (y)) * (z) + (1000000 >> 1))/1000000)
 
-struct __attribute__((packed)) AACEncoderMetaData {
-  uint32_t offset_to_frame;
-  uint32_t frame_size;
-  uint32_t encoded_pcm_samples;
-  uint32_t msw_ts;
-  uint32_t lsw_ts;
-  uint32_t nflags;
-};
-
 namespace qmmf {
 
 namespace muxinterface {
@@ -273,68 +264,50 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
   MUX_STATUS status = MUX_FAIL;
   qmmf_muxer_client_data *client_data;
   int64_t start_time;
-  uint8_t *src = reinterpret_cast<uint8_t *>(buffer.data);
-  uint8_t num_of_frames = src[0];
-  ++src;
+  size_t length = buffer.size;
+  uint64_t ts = buffer.timestamp;
 
-  while (num_of_frames > 0) {
-    AACEncoderMetaData* meta = reinterpret_cast<AACEncoderMetaData*>(src);
-    size_t length = meta->frame_size;
-    uint64_t ts = meta->msw_ts;
-    ts <<= 32;
-    ts |= meta->lsw_ts;
+  client_data = (qmmf_muxer_client_data *) malloc(sizeof(*client_data));
+  if (NULL == client_data) {
+    ALOGE("%s: Unable to allocate client data!", __func__);
+    return NO_MEMORY;
+  }
+  memset(client_data, 0, sizeof(*client_data));
 
-    client_data = (qmmf_muxer_client_data *) malloc(sizeof(*client_data));
-    if (NULL == client_data) {
-      ALOGE("%s: Unable to allocate client data!", __func__);
-      return NO_MEMORY;
-    }
-    memset(client_data, 0, sizeof(*client_data));
-
-    sample_info = (MUX_sample_info_type *) malloc(sizeof(*sample_info));
-    if (NULL == sample_info) {
-      ALOGE("%s: Unable to allocate sample info!", __func__);
-      if (NULL != client_data) {
-        free(client_data);
-      }
-      return NO_MEMORY;
-    }
-    memset(sample_info, 0, sizeof(*sample_info));
-
-    if (0 > audio_start_time_) {
-      audio_start_time_ = ts;
-    }
-    start_time = audio_start_time_;
-
-    if (1 == num_of_frames) {
-      client_data->track_id = track_id;
-      client_data->session_id = session_id;
-      client_data->buffer = buffer;
-    } else {
-      client_data->track_id = -1;
-      client_data->session_id = -1;
-    }
-    sample_info->delta = streams_[idx].sample_delta;
-    sample_info->time  = (uint32)
-        (GET_SAMPLE_DELTA(ts, start_time,
-                          streams_[idx].media_timescale));
-    sample_info->is_time_valid = true;
-    sample_info->size = length;
-
-    uint8_t *data_ptr = reinterpret_cast<uint8_t *>(buffer.data) + 1
-        + meta->offset_to_frame;
-
-    status = mux_->MUX_Process_Sample(idx, 1, sample_info,
-                                      data_ptr, client_data);
-    if (MUX_SUCCESS != status) {
-      ALOGE("%s: Failed to process audio buffer: %d\n", __func__, status);
-      free(sample_info);
+  sample_info = (MUX_sample_info_type *) malloc(sizeof(*sample_info));
+  if (NULL == sample_info) {
+    ALOGE("%s: Unable to allocate sample info!", __func__);
+    if (NULL != client_data) {
       free(client_data);
-      return ConvertStatus(status);
     }
+    return NO_MEMORY;
+  }
+  memset(sample_info, 0, sizeof(*sample_info));
 
-    src += sizeof(meta);
-    --num_of_frames;
+  if (0 > audio_start_time_) {
+    audio_start_time_ = ts;
+  }
+  start_time = audio_start_time_;
+
+  client_data->track_id = track_id;
+  client_data->session_id = session_id;
+  client_data->buffer = buffer;
+  sample_info->delta = streams_[idx].sample_delta;
+  sample_info->time  = (uint32)
+      (GET_SAMPLE_DELTA(ts, start_time,
+                        streams_[idx].media_timescale));
+  sample_info->is_time_valid = true;
+  sample_info->size = length;
+
+  uint8_t *data_ptr = reinterpret_cast<uint8_t *>(buffer.data);
+
+  status = mux_->MUX_Process_Sample(idx, 1, sample_info,
+                                    data_ptr, client_data);
+  if (MUX_SUCCESS != status) {
+    ALOGE("%s: Failed to process audio buffer: %d\n", __func__, status);
+    free(sample_info);
+    free(client_data);
+    return ConvertStatus(status);
   }
 
   return ConvertStatus(status);
