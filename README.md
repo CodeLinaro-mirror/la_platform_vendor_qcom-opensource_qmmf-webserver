@@ -89,7 +89,7 @@
    * image_width - Width of the captured image.
    * image_height - Height of the captured image.
    * image_quality - Jpeg compression. Maximum value is 100.
- * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+ * Returns JSON structure containing the Base64 encoded snapshot in the "Data" key and timestamp in "Timestamp". If an error occurs a status and error JSON structure will get sent back.
 * __createsession__ - Creates a new recording session.
  * Arguments - None
  * In case of success it returns the session id in json structure. The field which contains the value will be called "SessionId" and the value will be non-negative. In case of error it will return a JSON status and error.

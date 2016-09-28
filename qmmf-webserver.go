@@ -38,6 +38,7 @@ package main
 #include <sys/types.h>
 #include <stdint.h>
 #include <errno.h>
+#include <string.h>
 
 #include "qmmf_http_interface.h"
 
@@ -240,11 +241,13 @@ int32_t qmmf_start_session(qmmf_handle *handle, uint32_t session_id) {
     return handle->qmmf_mod.start_session(&handle->qmmf_mod, session_id);
 }
 
-int32_t qmmf_capture_image(qmmf_handle *handle,
+struct qmmf_image_result_t qmmf_capture_image(qmmf_handle *handle,
                            struct qmmf_image_param_t image_param) {
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
-        return -EINVAL;
+        struct qmmf_image_result_t ret;
+        memset(&ret, 0, sizeof(ret));
+        return ret;
     }
 
     return handle->qmmf_mod.capture_image(&handle->qmmf_mod, image_param);
@@ -296,6 +299,11 @@ var ErrorNone = "none"
 type Result struct {
     Status string
     Error string
+}
+
+type SnapshotResult struct {
+    Timestamp C.int64_t
+    Data string
 }
 
 type SessionId struct {
@@ -573,15 +581,21 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     var stat = C.qmmf_capture_image(qmmf_handle, params)
-    if (0 == stat) {
-        res = Result{StatusSuccess, ErrorNone}
+    if nil != stat.snapshot_base64 {
+        var snapshot = SnapshotResult {Timestamp: stat.timestamp,
+                                       Data: C.GoString(stat.snapshot_base64)}
+        j,_ := json.Marshal(snapshot)
+        w.Write(j)
     } else {
         var status = fmt.Sprintf("image capture failed: %d", stat)
         res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
     }
-    j, _ := json.Marshal(res)
 
-    w.Write(j)
+    if nil != stat.snapshot_base64 {
+        C.free(unsafe.Pointer(stat.snapshot_base64))
+    }
 }
 
 func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {

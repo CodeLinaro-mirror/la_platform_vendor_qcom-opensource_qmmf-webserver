@@ -131,6 +131,11 @@ typedef struct qmmf_image_param_t {
   uint32_t camera_id;
 } qmmf_image_param;
 
+typedef struct qmmf_image_result_t {
+  char *snapshot_base64;
+  int64_t timestamp;
+} qmmf_image_result;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -152,8 +157,8 @@ typedef struct qmmf_module_t {
   int32_t (*start_session) (struct qmmf_module_t *module, uint32_t session_id);
   int32_t (*stop_session) (struct qmmf_module_t *module, uint32_t session_id,
                            uint32_t flush);
-  int32_t (*capture_image) (struct qmmf_module_t *module,
-                            qmmf_image_param image_param);
+  qmmf_image_result (*capture_image) (struct qmmf_module_t *module,
+                                      qmmf_image_param image_param);
   struct qmmf_status_t * (*get_status) (struct qmmf_module_t *module);
   int32_t (*vam_config) (struct qmmf_module_t *module,
                          const char *json_config);

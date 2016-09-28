@@ -27,5 +27,10 @@
 #!/bin/bash
 echo -n "Server IP? ->"
 read serverIP
-echo "===Connecting==="
-./phantomjs captureimage.js http://$serverIP:4000 0 4000 3000 95
+echo -n "Snapshot filename? ->"
+read fileName
+echo "===Capture==="
+./phantomjs captureimage.js http://$serverIP:4000 0 4000 3000 95 ${fileName}.base64
+echo "===Decoding=="
+base64 -d ${fileName}.base64 > ${fileName}.jpg
+rm ${fileName}.base64

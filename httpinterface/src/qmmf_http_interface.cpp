@@ -38,6 +38,10 @@
 #include <utils/Errors.h>
 #include <VAM/vaapi.h>
 #include <json.h>
+extern "C" {
+#include <libavutil/base64.h>
+}
+
 #include "qmmf_http_interface.h"
 
 #ifndef MIN
@@ -118,14 +122,15 @@ class HTTPInterface {
                                 uint32_t session_id);
   static int32_t StopSessionOp(struct qmmf_module_t *module,
                                uint32_t session_id, uint32_t flush);
-  static int32_t CaptureImageOp(struct qmmf_module_t *module,
-                                qmmf_image_param image_param);
+  static qmmf_image_result CaptureImageOp(struct qmmf_module_t *module,
+                                          qmmf_image_param image_param);
   static qmmf_status * GetStatusOp(struct qmmf_module_t *module);
   static int32_t VAMConfigOp(struct qmmf_module_t *module,
                              const char *json_config);
 
  private:
   HTTPInterface();
+  ~HTTPInterface();
   int32_t Connect();
   int32_t Disconnect();
   int32_t StartCamera(uint32_t camera_id, qmmf_camera_start_param start_parms);
@@ -138,7 +143,7 @@ class HTTPInterface {
   int32_t DeleteAudioTrack(uint32_t session_id, uint32_t track_id);
   int32_t StartSession(uint32_t session_id);
   int32_t StopSession(uint32_t session_id, uint32_t flush);
-  int32_t CaptureImage(qmmf_image_param image_param);
+  qmmf_image_result CaptureImage(qmmf_image_param image_param);
   qmmf_status * GetStatus();
   int32_t VAMConfig(const char *json_config);
 
@@ -206,8 +211,11 @@ class HTTPInterface {
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
-
   struct vaapi_configuration vam_config_;
+  pthread_mutex_t snapshot_lock_;
+  qmmf_image_result snapshot_result_;
+  bool snapshot_completed_;
+  pthread_cond_t snapshot_cond_;
 
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
@@ -242,9 +250,18 @@ qmmf_http_interface QMMF_MODULE = {
 const char HTTPInterface::kVAMDynamicPath[] = "/data/misc/camera"; //TODO: Add valid paths
 const char HTTPInterface::kVAMDataPath[] = "/data/misc/camera";
 
-HTTPInterface::HTTPInterface() {
+HTTPInterface::HTTPInterface() :
+    snapshot_completed_(false) {
   memset(&vam_context_, 0, sizeof(vam_context_));
   memset(&vam_config_, 0, sizeof(vam_config_));
+  memset(&snapshot_result_, 0, sizeof(snapshot_result_));
+  pthread_mutex_init(&snapshot_lock_, NULL);
+  pthread_cond_init(&snapshot_cond_, NULL);
+}
+
+HTTPInterface::~HTTPInterface() {
+  pthread_mutex_destroy(&snapshot_lock_);
+  pthread_cond_destroy(&snapshot_cond_);
 }
 
 int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
@@ -489,16 +506,19 @@ int32_t HTTPInterface::StopSessionOp(struct qmmf_module_t *module,
   return httpIntf->StopSession(session_id, flush);
 }
 
-int32_t HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
-                                      qmmf_image_param image_param) {
+qmmf_image_result HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
+                                                qmmf_image_param image_param) {
+  qmmf_image_result ret;
+  memset(&ret, 0, sizeof(ret));
+
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
+    return ret;
   }
 
   if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
+    return ret;
   }
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
@@ -1022,11 +1042,12 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   return ret | status;
 }
 
-int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
+qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   std::vector<CameraMetadata> meta;
   ImageParam image_param;
   memset(&image_param, 0x0, sizeof image_param);
   meta.clear();
+  memset(&snapshot_result_, 0, sizeof(snapshot_result_));
 
   image_param.width = image_args.width;
   image_param.height = image_args.height;
@@ -1039,9 +1060,26 @@ int32_t HTTPInterface::CaptureImage(qmmf_image_param image_args) {
       SnapshotCb(camera_id, image_sequence_count, buffer, meta_param,
                  meta_type, meta_size); };
 
+  pthread_mutex_lock(&snapshot_lock_);
+  snapshot_completed_ = false;
+
   // Only 1 image at a time is supported for now.
-  return recorder_.CaptureImage(image_args.camera_id, image_param,
-                                1, meta, cb);
+  auto status = recorder_.CaptureImage(image_args.camera_id, image_param,
+                                       1, meta, cb);
+  if (NO_ERROR != status) {
+    ALOGE("%s: Capture image failed: %d\n", __func__, status);
+    goto exit;
+  }
+
+  while(!snapshot_completed_) {
+    pthread_cond_wait(&snapshot_cond_, &snapshot_lock_);
+  }
+
+exit:
+
+  pthread_mutex_unlock(&snapshot_lock_);
+
+  return snapshot_result_;
 }
 
 qmmf_status * HTTPInterface::GetStatus() {
@@ -2076,6 +2114,9 @@ int32_t HTTPInterface::ReturnTrackBuffer(uint32_t track_id,
 void HTTPInterface::SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
                                BufferDescriptor buffer,  void *meta_param,
                                MetaParamType meta_type, size_t meta_size) {
+  char *res = NULL;
+  size_t base64_size;
+#if STORE_SNAPSHOT
   String8 file_path;
   size_t written_len;
   static uint32_t snapshot_count = 0;
@@ -2101,6 +2142,35 @@ FAIL:
   if (file != NULL) {
     fclose(file);
   }
+#endif
+
+  base64_size = AV_BASE64_SIZE(buffer.size);
+  if (0 == base64_size) {
+    ALOGE("%s: Invalid snapshot size!\n", __func__);
+    goto exit;
+  }
+
+  snapshot_result_.snapshot_base64 = (char *) malloc(base64_size);
+  if (NULL == snapshot_result_.snapshot_base64) {
+    ALOGE("%s: Unable to allocate Base64 buffer!\n", __func__);
+    goto exit;
+  }
+
+  res = av_base64_encode(snapshot_result_.snapshot_base64, base64_size,
+                         (const unsigned char *) buffer.data, buffer.size);
+  if (NULL == res) {
+    ALOGE("%s: Base64 encoding failed!\n", __func__);
+    free(snapshot_result_.snapshot_base64);
+    memset(&snapshot_result_, 0, sizeof(snapshot_result_));
+  }
+  snapshot_result_.timestamp = buffer.timestamp;
+
+exit:
+
+  pthread_mutex_lock(&snapshot_lock_);
+  snapshot_completed_ = true;
+  pthread_cond_signal(&snapshot_cond_);
+  pthread_mutex_unlock(&snapshot_lock_);
 
   recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
 }

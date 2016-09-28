@@ -49,14 +49,21 @@ function captureimage(args) {
     var url = args[1] + capture_image_url;
     capture_image_page.open(url, capture_image_args, function(status) {
         var reply = JSON.parse(capture_image_page.plainText);
-        console.log("request status: " + reply.Status);
-        console.log("request error: " + reply.Error);
+        if (reply.hasOwnProperty('Status')) {
+            console.log("request status: " + reply.Status);
+            console.log("request error: " + reply.Error);
+        } else {
+            var fs = require('fs');
+            var stream = fs.open(args[6], 'w+');
+            stream.write(reply.Data);
+            stream.close();
+        }
         phantom.exit();
     });
 }
 
-if (system.args.length < 6) {
-    console.log("Usage: <server-url> <camera_id> <image_width> <image_height> <image_quality>");
+if (system.args.length < 7) {
+    console.log("Usage: <server-url> <camera_id> <image_width> <image_height> <image_quality> <data_path>");
     phantom.exit(1);
 } else {
     captureimage(system.args);
