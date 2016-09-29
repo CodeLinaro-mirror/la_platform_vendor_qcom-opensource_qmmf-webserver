@@ -136,6 +136,18 @@ typedef struct qmmf_image_result_t {
   int64_t timestamp;
 } qmmf_image_result;
 
+typedef struct qmmf_vam_enrollment_info_t {
+    char *id;
+    char *display_name;
+    char *img_id;
+    uint8_t *data;
+    uint32_t object_type;
+    uint32_t event_type;
+    uint32_t image_format;
+    uint32_t image_width;
+    uint32_t image_height;
+} qmmf_vam_enrollment_info;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -163,9 +175,7 @@ typedef struct qmmf_module_t {
   int32_t (*vam_config) (struct qmmf_module_t *module,
                          const char *json_config);
   int32_t (*vam_enroll_data) (struct qmmf_module_t *module,
-                              const char *enroll_data,
-                              void *enroll_info,
-                              uint32_t event_type);
+                              qmmf_vam_enrollment_info enroll_info);
   void *priv;
 } qmmf_module;
 

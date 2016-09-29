@@ -11,6 +11,9 @@
 - Configure VAM
 >curl 'http://device-ip:4000/vamconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b58","event_type":10,"name":"Object detected rule","sensitivity":80,"status":1}]}' -i
 
+- Enroll image to VAM
+>(echo -n "vam_enroll_object_type=3&vam_enroll_event_type=8&vam_enroll_format=7&vam_enroll_width=320&vam_enroll_height=400&vam_enroll_id=1&vam_enroll_name=testface&vam_enroll_image_id=1&vam_enroll_data="; cat <path-to-base64-url-encoded_grayscale_face>) | curl --data @- 'http://device-ip:4000/vamenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' -i
+
 - Start camera
 >curl 'http://device-ip:4000/startcamera' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'zsl_mode=0&zsl_queue_depth=10&zsl_width=1920&zsl_height=1080&framerate=30&flags=0&camera_id=0' -i
 
@@ -72,6 +75,18 @@
 * __vamconfig__ - Set VAM configuration. The configuration will get applied immediately in VAM is active otherwise it will get applied after VAM gets initialized.
  * Arguments
    * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamenroll__ - VAM image enroll. This should get called only after a session with YUV track and VAM output gets started.
+ * Arguments
+   * vam_enroll_object_type - Enroll object type.
+   * vam_enroll_event_type - Enroll event type.
+   * vam_enroll_format - Format of the enrolled image.
+   * vam_enroll_width - Width of the enrolled image.
+   * vam_enroll_height - Height of the enrolled image.
+   * vam_enroll_id - Enroll id.
+   * vam_enroll_name - Name of the enrolled frame.
+   * vam_enroll_image_id - Id of the enrolled image.
+   * vam_enroll_data - Base64 url encoded data of the enrolled image.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startcamera__ - Starts a speficic camera.
  * Arguments

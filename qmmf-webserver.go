@@ -272,6 +272,16 @@ int32_t qmmf_vam_config(qmmf_handle *handle,
     return handle->qmmf_mod.vam_config(&handle->qmmf_mod, json_config);
 }
 
+int32_t qmmf_vam_enroll(qmmf_handle *handle,
+                        struct qmmf_vam_enrollment_info_t enroll_info) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_enroll_data(&handle->qmmf_mod, enroll_info);
+}
+
 */
 import "C"
 import "log"
@@ -280,6 +290,7 @@ import "unsafe"
 import "strconv"
 import "net/http"
 import "encoding/json"
+import "encoding/base64"
 import "github.com/gorilla/mux"
 
 type HttpHeaderContent struct {
@@ -333,6 +344,15 @@ type InputParameters struct {
     NumChannels string
     BitDepth string
     VAMConfig string
+    VAMEnrollObjectType string
+    VAMEnrollEventType string
+    VAMEnrollFormat string
+    VAMEnrollWidth string
+    VAMEnrollHeight string
+    VAMEnrollId string
+    VAMEnrollName string
+    VAMEnrollImageId string
+    VAMEnrollData string
 }
 
 var input_params = InputParameters {
@@ -358,6 +378,15 @@ var input_params = InputParameters {
     "num_channels",
     "bit_depth",
     "vam_config",
+    "vam_enroll_object_type",
+    "vam_enroll_event_type",
+    "vam_enroll_format",
+    "vam_enroll_width",
+    "vam_enroll_height",
+    "vam_enroll_id",
+    "vam_enroll_name",
+    "vam_enroll_image_id",
+    "vam_enroll_data",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -940,6 +969,77 @@ func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_vam_enrollment_info_t{nil, nil, nil, nil, 0,
+                                                     0, 0, 0, 0}
+
+    params.object_type, err, res = queryUintParam(r, input_params.VAMEnrollObjectType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.event_type, err, res = queryUintParam(r, input_params.VAMEnrollEventType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.image_format, err, res = queryUintParam(r, input_params.VAMEnrollFormat)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.image_width, err, res = queryUintParam(r, input_params.VAMEnrollWidth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.image_height, err, res = queryUintParam(r, input_params.VAMEnrollHeight)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    data, stat := base64.StdEncoding.DecodeString(r.PostFormValue(input_params.VAMEnrollData))
+    if nil != stat {
+        fmt.Println("error:", err)
+        res = Result {"Failed to decode base64 data", ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    params.data = (*C.uint8_t)(unsafe.Pointer(&data[0]))
+
+    params.id = C.CString(r.PostFormValue(input_params.VAMEnrollId))
+    params.display_name = C.CString(r.PostFormValue(input_params.VAMEnrollName))
+    params.img_id = C.CString(r.PostFormValue(input_params.VAMEnrollImageId))
+
+    var rc = C.qmmf_vam_enroll(qmmf_handle, params)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM enrollment failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(params.id))
+    C.free(unsafe.Pointer(params.display_name))
+    C.free(unsafe.Pointer(params.img_id))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnsupported, ErrorTrue}
@@ -1080,6 +1180,8 @@ func main() {
     r.HandleFunc("/deleteaudiotrack", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/vamconfig", PostVamConfigHandler).Methods("POST")
     r.HandleFunc("/vamconfig", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamenroll", PostVamEnrollHandler).Methods("POST")
+    r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

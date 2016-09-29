@@ -128,9 +128,7 @@ class HTTPInterface {
   static int32_t VAMConfigOp(struct qmmf_module_t *module,
                              const char *json_config);
   static int32_t VAMEnrollOp(struct qmmf_module_t *module,
-                             const char *enroll_data,
-                             void *enroll_info,
-                             uint32_t event_type);
+                             qmmf_vam_enrollment_info enroll_info);
 
  private:
   HTTPInterface();
@@ -150,9 +148,7 @@ class HTTPInterface {
   qmmf_image_result CaptureImage(qmmf_image_param image_param);
   qmmf_status * GetStatus();
   int32_t VAMConfig(const char *json_config);
-  int32_t VAMEnroll(const char *enroll_data,
-                    vaapi_enrollment_info *enroll_info,
-                    vaapi_event_type event_type);
+  int32_t VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info);
 
   int32_t InitRTSPServerLocked(uint32_t track_id,
                                const VideoTrackCreateParam &param);
@@ -552,9 +548,7 @@ int32_t HTTPInterface::VAMConfigOp(struct qmmf_module_t *module,
 }
 
 int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
-                                   const char *enroll_data,
-                                   void *enroll_info,
-                                   uint32_t event_type) {
+                                   qmmf_vam_enrollment_info enroll_info) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
@@ -566,10 +560,8 @@ int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
   }
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-  vaapi_enrollment_info *eInfo = (vaapi_enrollment_info *)enroll_info;
-  vaapi_event_type eType = (vaapi_event_type)event_type;
 
-  return httpIntf->VAMEnroll(enroll_data, eInfo, eType);
+  return httpIntf->VAMEnroll(&enroll_info);
 }
 
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
@@ -1970,28 +1962,65 @@ int32_t HTTPInterface::VAMConfig(const char *json_config) {
   return ret;
 }
 
-int32_t HTTPInterface::VAMEnroll(const char *enroll_data,
-                                 vaapi_enrollment_info *enroll_info,
-                                 vaapi_event_type event_type) {
+int32_t HTTPInterface::VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info) {
   int32_t ret = NO_ERROR;
-  if (NULL == enroll_data) {
-    ALOGE("%s: Invalid enroll data pointer!\n", __func__);
-    return BAD_VALUE;
-  }
   if (NULL == enroll_info) {
     ALOGE("%s: Invalid enroll info pointer!\n", __func__);
     return BAD_VALUE;
   }
 
+  if (NULL == enroll_info->data) {
+    ALOGE("%s: Enroll data is missing!\n", __func__);
+    return BAD_VALUE;
+  }
+
   Mutex::Autolock l(lock_);
   if (vam_context_.active) {
-    //TODO: based on format, assign proper pointer values.
-    enroll_info->img_data[0] = (uint8_t *)enroll_data;
-    ret = vaapi_enroll_obj(event_type, enroll_info);
+    vaapi_enrollment_info eInfo = { 0 };
+
+    if (enroll_info->id) {
+      strncpy(eInfo.id, enroll_info->id, sizeof(eInfo.id) - 1);
+      eInfo.id[sizeof(eInfo.id) - 1] = '\0';
+    }
+    if (enroll_info->display_name) {
+      strncpy(eInfo.display_name, enroll_info->display_name,
+              sizeof(eInfo.display_name)-1);
+      eInfo.display_name[sizeof(eInfo.display_name)-1] = '\0';
+    }
+    if (enroll_info->img_id) {
+      strncpy(eInfo.img_id, enroll_info->img_id, sizeof(eInfo.img_id)-1);
+      eInfo.img_id[sizeof(eInfo.img_id)-1] = '\0';
+    }
+
+    eInfo.type = (vaapi_object_type)enroll_info->object_type;
+    eInfo.img_format = (vaapi_img_format)enroll_info->image_format;
+
+    switch (eInfo.img_format) {
+      case vaapi_format_GRAY8:
+        eInfo.img_width[0] = enroll_info->image_width;
+        eInfo.img_height[0] = enroll_info->image_height;
+        eInfo.img_pitch[0] = enroll_info->image_width;
+        eInfo.img_data[0] = enroll_info->data;
+        break;
+      case vaapi_format_nv12:
+      case vaapi_format_nv21:
+      case vaapi_format_yv12:
+        //TODO: Add support for additional pixelformats
+      default:
+        ALOGE("%s: Unsupported format: %d\n", __func__, eInfo.img_format);
+        return BAD_VALUE;
+    }
+
+    ret = vaapi_enroll_obj((vaapi_event_type)enroll_info->event_type, &eInfo);
     if (VAM_OK != ret) {
       ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
     }
+
+  } else {
+    ALOGE("%s: VAM is not active!\n", __func__);
+    return NO_INIT;
   }
+
   return ret;
 }
 
