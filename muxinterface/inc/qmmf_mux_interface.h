@@ -35,11 +35,13 @@
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <filemux.h>
 #include <filemuxtypes.h>
+#include <qmmf_http_interface.h>
 #include <utils/String8.h>
 
 #define  MAX_STREAMS                     2
 #define  VIDEO_STREAM_INDEX              0
 #define  AUDIO_STREAM_INDEX              1
+#define  ADTS_HEADER_SIZE                7
 
 class FileMux;
 
@@ -59,20 +61,15 @@ typedef struct qmmf_muxer_video_stream_t {
   size_t framerate;
   uint8_t codec_profile;
   uint8_t codec_level;
+  uint32_t track_id;
 } qmmf_muxer_video_stream;
-
-typedef struct qmmf_muxer_audio_stream_t {
-  size_t bitrate;
-  size_t samplerate;
-  //TODO: additional parameters
-} qmmf_muxer_audio_stream;
 
 typedef std::function<void(uint32_t session_id, uint32_t track_id,
                            BufferDescriptor &buffer)> ReleaseCb;
 
 typedef struct qmmf_muxer_init_t {
   bool audio_stream_present;
-  qmmf_muxer_audio_stream audio_stream;
+  qmmf_audio_track_param audio_stream;
   bool video_stream_present;
   qmmf_muxer_video_stream video_stream;
   ReleaseCb release_cb;
@@ -95,22 +92,27 @@ class MuxInterface {
   int32_t WriteBuffer(uint32_t track_id, uint32_t session_id,
                       BufferDescriptor &buffer);
   int32_t Stop();
-  int32_t Pause();
-  int32_t Resume();
 
  private:
 
+  int32_t Flush();
   int32_t SetMainMuxerParams(MUX_create_params_type &params,
                              const qmmf_muxer_init &init_params);
   int32_t SetAudioMuxerParams(MUX_create_params_type &params,
                               const qmmf_muxer_init &init_params);
   int32_t SetVideoMuxerParams(MUX_create_params_type &params,
                               const qmmf_muxer_init &init_params);
-  int32_t MapError(MUX_STATUS err);
+  int32_t ConvertStatus(MUX_STATUS status);
   static void FileMuxCb(int status, void *client_data,
                         void *sample_info, void *buffer);
   void ReleaseBuffer(uint32_t track_id, uint32_t session_id,
                      BufferDescriptor &buffer);
+  int32_t WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
+                           BufferDescriptor &buffer,  int32_t idx);
+  int32_t WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
+                           BufferDescriptor &buffer,  int32_t idx);
+
+  void UpdateADTSHeader(size_t adtsPacketSize);
 
   FileMux *mux_;
   ReleaseCb release_cb_;
@@ -122,11 +124,20 @@ class MuxInterface {
   MUX_handle_type mux_file_handle_;
   int64_t audio_start_time_;
   int64_t video_start_time_;
+  uint32_t video_track_id_;
+  uint32_t audio_track_id_;
+  qmmf_audio_track_param audio_track_parms_;
 
   pthread_mutex_t stop_lock_;
+  pthread_mutex_t flush_lock_;
   bool close_completed_;
+  bool flush_completed_;
   int32_t close_status_;
+  int32_t flush_status_;
   pthread_cond_t stop_cond_;
+  pthread_cond_t flush_cond_;
+
+  uint8_t adts_header_[ADTS_HEADER_SIZE];
 
   static const char kLibPath[];
   static const char kLibInstantiate[];

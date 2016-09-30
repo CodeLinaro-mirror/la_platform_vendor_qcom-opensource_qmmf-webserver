@@ -31,19 +31,30 @@
 #include <utils/Errors.h>
 #include "qmmf_mux_interface.h"
 
-#define  LIMIT_NEAR_THRESHOLD_HIGH       40
-#define  LIMIT_IMMINENT_THRESHOLD_HIGH   12
+#define  LIMIT_NEAR_THRESHOLD_HIGH      40
+#define  LIMIT_IMMINENT_THRESHOLD_HIGH  12
+#define  OPTIMAL_STREAM_BUF_SIZE_FACTOR 2
+#define  FRAGMENT_TABLE_SIZE_FACTOR     110
+#define  DEFAULT_SAMPLES_TABLE_SIZE     16000
+#define  DEFAULT_CHUNKS_TABLE_SIZE      600
+#define  MAX_HEADER_SIZE                1024
+#define  MAX_FOOTER_SIZE                1024
+#define  MMI_MAX_SAMPLES_PER_STORE      16000
+#define  MMI_MAX_STREAM_DURATION        (3600 * 3)
+#define  STSC_ALGO_RESET_RATE           5
+#define  AVC_L1b_PROFILE_COM            0x90
+#define  VOCODER_SAMPLING_RATE          8000
+#define  DEAFULT_INTERLACE_PERIOD_MS    3000
+#define  MIN_AUDIO_MUX_BUFFER_SIZE      24000
+#define  QCP_FILE_HEADER_SIZE           162
+#define  VOCODER_PACKET_RATE            50
+#define  AAC_SAMPLES_PER_FRAME          1024
 
 #define  OPTIMAL_CHUNK_DURATION(bitrate) (bitrate >  8000000 ? 1  :\
                                        bitrate >  4000000 ? 2  :\
                                        bitrate >  2000000 ? 3  :\
                                        3)
 #define  DESIRED_INTERLACE_RATE(bitrate) (OPTIMAL_CHUNK_DURATION(bitrate)*1000)
-#define  OPTIMAL_STREAM_BUF_SIZE_FACTOR 2
-#define  FRAGMENT_TABLE_SIZE_FACTOR     110
-#define  DEFAULT_SAMPLES_TABLE_SIZE     16000
-#define  DEFAULT_CHUNKS_TABLE_SIZE      600
-
 #define  GET_VIDEO_CHUNKS_TABLE_SIZE(space_limit_threshold)               \
          (                                                                \
              MAX (DEFAULT_CHUNKS_TABLE_SIZE,                              \
@@ -52,13 +63,6 @@
          )
 #define  OPTIMAL_CHUNK_SIZE(bitrate)    ((bitrate + 4) / 8) *           \
                                          OPTIMAL_CHUNK_DURATION(bitrate)
-#define  MAX_HEADER_SIZE                1024
-#define  MAX_FOOTER_SIZE                1024
-#define  MMI_MAX_SAMPLES_PER_STORE      16000
-#define  MMI_MAX_STREAM_DURATION        (3600 * 3)
-#define  STSC_ALGO_RESET_RATE           5
-#define  AVC_L1b_PROFILE_COM            0x90
-
 #define  GET_SAMPLE_DELTA(x,y,z) ((((x) - (y)) * (z) + (1000000 >> 1))/1000000)
 
 namespace qmmf {
@@ -79,8 +83,12 @@ MuxInterface::MuxInterface(MUX_brand_type brand, const char *file_name) :
     file_name_(file_name),
     audio_start_time_(-1),
     video_start_time_(-1),
+    video_track_id_(0),
+    audio_track_id_(0),
     close_completed_(false),
-    close_status_(NO_ERROR) {
+    flush_completed_(false),
+    close_status_(NO_ERROR),
+    flush_status_(NO_ERROR) {
   switch(brand_type_) {
     case MUX_BRAND_MP4:
     case MUX_BRAND_3GP:
@@ -116,6 +124,8 @@ MuxInterface::MuxInterface(MUX_brand_type brand, const char *file_name) :
 
   pthread_mutex_init(&stop_lock_, NULL);
   pthread_cond_init(&stop_cond_, NULL);
+  pthread_mutex_init(&flush_lock_, NULL);
+  pthread_cond_init(&flush_cond_, NULL);
 }
 
 MuxInterface::~MuxInterface() {
@@ -126,6 +136,8 @@ MuxInterface::~MuxInterface() {
 
   pthread_mutex_destroy(&stop_lock_);
   pthread_cond_destroy(&stop_cond_);
+  pthread_mutex_destroy(&flush_lock_);
+  pthread_cond_destroy(&flush_cond_);
 }
 
 int32_t MuxInterface::Init(const qmmf_muxer_init & init_params) {
@@ -182,10 +194,31 @@ int32_t MuxInterface::Init(const qmmf_muxer_init & init_params) {
     ALOGE("%s: Muxer status invalid!", __func__);
     delete mux_;
     mux_ = NULL;
-    ret = MapError(mux_->MUX_get_Status());
+    ret = ConvertStatus(mux_->MUX_get_Status());
   }
 
   release_cb_ = init_params.release_cb;
+
+  return ret;
+}
+
+int32_t MuxInterface::Flush() {
+  int32_t ret;
+  if (NULL == mux_) {
+    ALOGE("%s: Muxer not initialized!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  flush_completed_ = false;
+  mux_->MUX_Flush();
+
+  pthread_mutex_lock(&flush_lock_);
+  while(!flush_completed_) {
+    pthread_cond_wait(&flush_cond_, &flush_lock_);
+  }
+
+  ret = flush_status_;
+  pthread_mutex_unlock(&flush_lock_);
 
   return ret;
 }
@@ -197,12 +230,18 @@ int32_t MuxInterface::Stop() {
     return INVALID_OPERATION;
   }
 
+  ret = Flush();
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Muxer flush failed!\n", __func__);
+    return ret;
+  }
+
   pthread_mutex_lock(&stop_lock_);
   close_completed_ = false;
 
   auto stat = mux_->MUX_end_Processing(this);
   if (MUX_SUCCESS != stat) {
-    ret = MapError(stat);
+    ret = ConvertStatus(stat);
     ALOGE("%s: Failed to stop processing: %d\n", __func__, ret);
     pthread_mutex_unlock(&stop_lock_);
 
@@ -219,34 +258,14 @@ int32_t MuxInterface::Stop() {
   return ret;
 }
 
-int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
-                                  BufferDescriptor &buffer) {
-  int32_t ret;
+int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
+                                       BufferDescriptor &buffer, int32_t idx) {
   MUX_sample_info_type *sample_info;
-  MUX_STATUS status;
+  MUX_STATUS status = MUX_FAIL;
   qmmf_muxer_client_data *client_data;
-  bool first_frame = false;
-  if (NULL == mux_) {
-    ALOGE("%s: Muxer not initialized!\n", __func__);
-    return INVALID_OPERATION;
-  }
-
-  // TODO: Set depending on Audio or Video track_id
-  int32_t idx = VIDEO_STREAM_INDEX;
-
   int64_t start_time;
-  if (VIDEO_STREAM_INDEX == idx) {
-    if (0 > video_start_time_) {
-      video_start_time_ = buffer.timestamp;
-      first_frame = true;
-    }
-    start_time = video_start_time_;
-  } else {
-    if (0 > audio_start_time_) {
-      audio_start_time_ = buffer.timestamp;
-    }
-    start_time = audio_start_time_;
-  }
+  size_t length = buffer.size;
+  uint64_t ts = buffer.timestamp;
 
   client_data = (qmmf_muxer_client_data *) malloc(sizeof(*client_data));
   if (NULL == client_data) {
@@ -255,6 +274,64 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
   }
   memset(client_data, 0, sizeof(*client_data));
 
+  sample_info = (MUX_sample_info_type *) malloc(sizeof(*sample_info));
+  if (NULL == sample_info) {
+    ALOGE("%s: Unable to allocate sample info!", __func__);
+    if (NULL != client_data) {
+      free(client_data);
+    }
+    return NO_MEMORY;
+  }
+  memset(sample_info, 0, sizeof(*sample_info));
+
+  if (0 > audio_start_time_) {
+    audio_start_time_ = ts;
+  }
+  start_time = audio_start_time_;
+
+  client_data->track_id = track_id;
+  client_data->session_id = session_id;
+  client_data->buffer = buffer;
+  sample_info->delta = streams_[idx].sample_delta;
+  sample_info->time  = (uint32)
+      (GET_SAMPLE_DELTA(ts, start_time,
+                        streams_[idx].media_timescale));
+  sample_info->is_time_valid = true;
+  sample_info->size = length;
+
+  uint8_t *data_ptr = reinterpret_cast<uint8_t *>(buffer.data);
+
+  status = mux_->MUX_Process_Sample(idx, 1, sample_info,
+                                    data_ptr, client_data);
+  if (MUX_SUCCESS != status) {
+    ALOGE("%s: Failed to process audio buffer: %d\n", __func__, status);
+    free(sample_info);
+    free(client_data);
+    return ConvertStatus(status);
+  }
+
+  return ConvertStatus(status);
+}
+
+int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
+                                       BufferDescriptor &buffer, int32_t idx) {
+  int64_t start_time;
+  MUX_STATUS status = MUX_FAIL;
+  MUX_sample_info_type *sample_info;
+  qmmf_muxer_client_data *client_data;
+  bool first_frame = false;
+  if (0 > video_start_time_) {
+    video_start_time_ = buffer.timestamp;
+    first_frame = true;
+  }
+  start_time = video_start_time_;
+
+  client_data = (qmmf_muxer_client_data *) malloc(sizeof(*client_data));
+  if (NULL == client_data) {
+    ALOGE("%s: Unable to allocate client data!", __func__);
+    return NO_MEMORY;
+  }
+  memset(client_data, 0, sizeof(*client_data));
   client_data->buffer = buffer;
   client_data->track_id = track_id;
   client_data->session_id = session_id;
@@ -262,6 +339,10 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
   if (first_frame) {
     status = mux_->MUX_write_header(idx, true, buffer.size,
                                     (uint8_t *)buffer.data, client_data);
+    if (MUX_SUCCESS != status) {
+      ALOGE("%s: Failed to writer header : %d\n", __func__, status);
+      free(client_data);
+    }
   } else {
     sample_info = (MUX_sample_info_type *) malloc(sizeof(*sample_info));
     if (NULL == sample_info) {
@@ -273,60 +354,64 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
     }
     memset(sample_info, 0, sizeof(*sample_info));
 
-    sample_info->size = buffer.size;
-    sample_info->time  = (uint32)(GET_SAMPLE_DELTA(buffer.timestamp, start_time,
-                                                   streams_[idx].media_timescale));
+    sample_info->time  = (uint32)
+        GET_SAMPLE_DELTA(buffer.timestamp,
+                         start_time,
+                         streams_[idx].media_timescale);
     sample_info->is_time_valid = true;
-    // TODO: Calculate delta based on previous frames
+
+    sample_info->size = buffer.size;
     sample_info->delta = streams_[idx].media_timescale /
         streams_[idx].subinfo.video.frame_rate;
-
-    status = mux_->MUX_Process_Sample(idx, 1, sample_info,
-                                      (uint8_t *) buffer.data, client_data);
+    status = mux_->MUX_Process_Sample(idx, 1,
+                                      sample_info,
+                                      (uint8_t *) buffer.data,
+                                      client_data);
+    if (MUX_SUCCESS != status) {
+      ALOGE("%s: Failed to process buffer: %d\n", __func__, status);
+      free(sample_info);
+      free(client_data);
+    }
   }
-  if (MUX_SUCCESS != status) {
-    ret = MapError(status);
-    ALOGE("%s: Failed to process buffer: %d\n", __func__, ret);
-  }
 
-  return ret;
+  return ConvertStatus(status);
 }
 
-int32_t MuxInterface::Pause() {
+int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
+                                  BufferDescriptor &buffer) {
   int32_t ret;
+  int32_t idx;
   if (NULL == mux_) {
     ALOGE("%s: Muxer not initialized!\n", __func__);
     return INVALID_OPERATION;
   }
 
-  auto stat = mux_->MUX_pause_Processing(this);
-  if (MUX_SUCCESS != stat) {
-    ret = MapError(stat);
-    ALOGE("%s: Failed to pause processing: %d\n", __func__, ret);
+  if (close_completed_ || flush_completed_) {
+    return DEAD_OBJECT;
   }
 
-  //TODO: Wait for pause to complete
-
-  return ret;
-}
-int32_t MuxInterface::Resume() {
-  int32_t ret;
-  if (NULL == mux_) {
-    ALOGE("%s: Muxer not initialized!\n", __func__);
-    return INVALID_OPERATION;
+  if (video_track_id_ == track_id) {
+    idx = VIDEO_STREAM_INDEX;
+  } else if (audio_track_id_ == track_id) {
+    idx = AUDIO_STREAM_INDEX;
+  } else {
+    ALOGE("%s: Unknown track_id: %d\n", __func__, track_id);
+    return BAD_VALUE;
   }
 
-  auto stat = mux_->MUX_resume_Processing(this);
-  if (MUX_SUCCESS != stat) {
-    ret = MapError(stat);
-    ALOGE("%s: Failed to resume processing: %d\n", __func__, ret);
+  if (AUDIO_STREAM_INDEX == idx) {
+    ret = WriteAudioBuffer(track_id, session_id, buffer, idx);
+  } else {
+    ret = WriteVideoBuffer(track_id, session_id, buffer, idx);
   }
 
   return ret;
 }
 
-int32_t MuxInterface::MapError(MUX_STATUS err) {
-  switch (err) {
+int32_t MuxInterface::ConvertStatus(MUX_STATUS status) {
+  switch (status) {
+    case MUX_SUCCESS:
+      return NO_ERROR;
     case MUX_FAIL:
       return UNKNOWN_ERROR;
     case MUX_NOTAVAILABLE:
@@ -344,7 +429,7 @@ int32_t MuxInterface::MapError(MUX_STATUS err) {
     case MUX_SECURITY_FAULT:
       return UNKNOWN_ERROR;
     default:
-      ALOGE("%s: Unknown error: %d\n", __func__, err);
+      ALOGE("%s: Unknown status: %d\n", __func__, status);
       return BAD_VALUE;
   }
 
@@ -402,21 +487,139 @@ int32_t MuxInterface::SetMainMuxerParams(MUX_create_params_type &params,
   return ret;
 }
 
+void MuxInterface::UpdateADTSHeader(size_t adtsPacketSize) {
+  uint32_t sampling_idx_;
+
+  switch (audio_track_parms_.sample_rate) {
+    case 96000:
+       sampling_idx_ =  0;
+       break;
+    case 88200:
+      sampling_idx_ =  1;
+      break;
+    case 64000:
+      sampling_idx_ =  2;
+      break;
+    case 48000:
+      sampling_idx_ =  3;
+      break;
+    case 44100:
+      sampling_idx_ =  4;
+      break;
+    case 32000:
+      sampling_idx_ =  5;
+      break;
+    case 24000:
+      sampling_idx_ =  6;
+      break;
+    case 22050:
+      sampling_idx_ =  7;
+      break;
+    case 16000:
+      sampling_idx_ =  8;
+      break;
+    case 12000:
+      sampling_idx_ =  9;
+      break;
+    case 11025:
+      sampling_idx_ = 10;
+      break;
+    case 8000:
+      sampling_idx_ = 11;
+      break;
+    case 7350:
+      sampling_idx_ = 12;
+      break;
+    default:
+      sampling_idx_ =  4;
+      break;
+  }
+  adts_header_[0] = 0xff;
+  adts_header_[1] = 0xf1; /* b11110001, ID=0, layer=0, protection_absent=1 */
+  adts_header_[2] = 1 << 6 | sampling_idx_ << 2 |
+           ((audio_track_parms_.num_channels >> 2) & 1);  // private_bit=0
+
+  // original_copy=0, home=0, copyright_id_bit=0, copyright_id_start=0
+  adts_header_[3] = ((audio_track_parms_.num_channels & 3) << 6) |
+      (adtsPacketSize >> 11);
+  adts_header_[4] = (adtsPacketSize >> 3) & 0xff;
+  adts_header_[5] = (adtsPacketSize & 7) << 5;
+
+  // adts_buffer_fullness=0, number_of_raw_data_blocks_in_frame=0
+  adts_header_[6]= 0;
+}
+
 int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
-                                          const qmmf_muxer_init & init_params) {
+                                          const qmmf_muxer_init &init_params) {
   if (!init_params.audio_stream_present) {
     return NO_ERROR;
   }
 
-  //TODO: Set audio parameters
+  size_t  space_limit_threshold = params.movie_size_warning_near_threshold;
+  size_t idx = AUDIO_STREAM_INDEX;
+  size_t bitrate = init_params.audio_stream.bitrate;
+  streams_[idx].interlace = AUDIO_STREAM_INDEX;
+  streams_[idx].type = MUX_STREAM_AUDIO;
+  streams_[idx].handler = "soun";
+  streams_[idx].media_timescale =  VOCODER_SAMPLING_RATE;
+  size_t buffer_size = 3 * MIN(DEAFULT_INTERLACE_PERIOD_MS,
+                               OPTIMAL_CHUNK_DURATION(bitrate)) * bitrate/8;
+  streams_[idx].buffer_size = (uint32)
+                           MAX(buffer_size , MIN_AUDIO_MUX_BUFFER_SIZE);
+  streams_[idx].max_header = QCP_FILE_HEADER_SIZE;
+  streams_[idx].sample_delta = VOCODER_SAMPLING_RATE / VOCODER_PACKET_RATE;
+  streams_[idx].max_samples = MMI_MAX_SAMPLES_PER_STORE;
+  streams_[idx].chunk_size = (uint32) (bitrate/8) *
+      MIN(DEAFULT_INTERLACE_PERIOD_MS,
+          OPTIMAL_CHUNK_DURATION(bitrate));
+  streams_[idx].max_chunks = MAX(DEFAULT_CHUNKS_TABLE_SIZE,
+                                 (space_limit_threshold * 1000) /
+                                 OPTIMAL_CHUNK_DURATION(bitrate) * 1000 + 1);
+  streams_[idx].max_samples_rate = 50;
+  streams_[idx].max_table_stores = ((MMI_MAX_STREAM_DURATION * 1000) /
+      OPTIMAL_CHUNK_DURATION(bitrate) * 1000) / streams_[idx].max_chunks +
+      MMI_MAX_STREAM_DURATION *
+      streams_[idx].max_samples_rate / streams_[idx].max_samples ;
+  streams_[idx].stsc_reset_rate = STSC_ALGO_RESET_RATE;
+  streams_[idx].frames_per_sample = 1;
+
+  switch (init_params.audio_stream.codec) {
+    case CODEC_AAC:
+      streams_[idx].subinfo.audio.format = MUX_STREAM_AUDIO_MPEG4_AAC;
+      streams_[idx].subinfo.audio.num_channels =
+          init_params.audio_stream.num_channels;
+      streams_[idx].media_timescale = init_params.audio_stream.sample_rate;
+      streams_[idx].max_header = 2;
+      streams_[idx].sample_delta = AAC_SAMPLES_PER_FRAME;
+      streams_[idx].sample_size = 0;
+      streams_[idx].subinfo.audio.sampling_frequency =
+          init_params.audio_stream.sample_rate;
+      break;
+    case CODEC_AMR:
+    case CODEC_G711:
+    case CODEC_PCM:
+      //TODO: Add support for more formats
+    default:
+      ALOGE("%s: Unsupported audio codec: %d\n", __func__,
+            init_params.audio_stream.codec);
+      return BAD_VALUE;
+  }
+
+  audio_track_parms_ = init_params.audio_stream;
+  audio_track_id_ = init_params.audio_stream.track_id;
 
   return NO_ERROR;
 }
 
 int32_t MuxInterface::SetVideoMuxerParams(MUX_create_params_type &params,
-                                          const qmmf_muxer_init & init_params) {
+                                          const qmmf_muxer_init &init_params) {
   if (!init_params.video_stream_present) {
     return NO_ERROR;
+  }
+
+  if (0 == init_params.video_stream.framerate) {
+    ALOGE("%s: Video frame rate invalid!\n", __func__);
+    return BAD_VALUE;
   }
 
   size_t idx = VIDEO_STREAM_INDEX;
@@ -469,6 +672,7 @@ int32_t MuxInterface::SetVideoMuxerParams(MUX_create_params_type &params,
   streams_[idx].subinfo.video.profile_comp = AVC_L1b_PROFILE_COM;
   streams_[idx].subinfo.video.profile = init_params.video_stream.codec_profile;
   streams_[idx].subinfo.video.level = init_params.video_stream.codec_level;
+  video_track_id_ = init_params.video_stream.track_id;
 
   return NO_ERROR;
 }
@@ -502,7 +706,8 @@ void MuxInterface::FileMuxCb(int status, void *client_data, void *sample_info,
     case PROCESS_SAMPLE_OUTDATED:
     case SPACE_LIMIT_REACHED:
     case WRITE_FAILED:
-      if ((SPACE_LIMIT_REACHED == status) || (WRITE_FAILED)) {
+    case PROCESS_SAMPLE_FLUSH:
+      if ((SPACE_LIMIT_REACHED == status) || (WRITE_FAILED == status)) {
         ALOGE("%s: Failed writing samples: %d!\n", __func__, status);
       }
 
@@ -512,21 +717,33 @@ void MuxInterface::FileMuxCb(int status, void *client_data, void *sample_info,
 
       if (NULL == sample_info) {
         ALOGE("%s: invalid sample info\n", __func__);
-        return;
+      } else {
+        free(sample_info);
       }
 
       if (NULL == buffer) {
         ALOGE("%s: invalid buffer\n", __func__);
         return;
       }
-      data = static_cast<qmmf_muxer_client_data*> (buffer);
-      sample = static_cast<MUX_sample_info_type*> (sample_info);
 
-      muxer_intf->ReleaseBuffer(data->track_id, data->session_id,
-                                data->buffer);
+      data = static_cast<qmmf_muxer_client_data*> (buffer);
+      if ((0 < data->track_id) && (0 < data->session_id)) {
+        muxer_intf->ReleaseBuffer(data->track_id, data->session_id,
+                                  data->buffer);
+      }
 
       free(data);
-      free(sample);
+      break;
+    case FLUSH_FAILED:
+    case FLUSH_COMPLETED:
+      pthread_mutex_lock(&muxer_intf->flush_lock_);
+
+      muxer_intf->close_status_ = (FLUSH_COMPLETED == status) ?
+          NO_ERROR : UNKNOWN_ERROR;
+      muxer_intf->flush_completed_ = true;
+      pthread_cond_signal(&muxer_intf->flush_cond_);
+
+      pthread_mutex_unlock(&muxer_intf->flush_lock_);
       break;
     case CLOSE_MUX_COMPLETE:
     case CLOSE_MUX_FAIL:
@@ -538,11 +755,6 @@ void MuxInterface::FileMuxCb(int status, void *client_data, void *sample_info,
       pthread_cond_signal(&muxer_intf->stop_cond_);
 
       pthread_mutex_unlock(&muxer_intf->stop_lock_);
-      break;
-      break;
-    case PAUSE_COMPLETED:
-    case PAUSE_FAILED:
-      //TODO:
       break;
     default:
       ALOGE("%s: Status: %d received!\n", __func__);

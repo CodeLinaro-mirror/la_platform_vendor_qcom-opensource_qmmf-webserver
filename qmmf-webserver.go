@@ -38,6 +38,7 @@ package main
 #include <sys/types.h>
 #include <stdint.h>
 #include <errno.h>
+#include <string.h>
 
 #include "qmmf_http_interface.h"
 
@@ -180,7 +181,7 @@ int32_t qmmf_delete_session(qmmf_handle *handle, uint32_t session_id) {
 }
 
 int32_t qmmf_create_video_track(qmmf_handle *handle,
-        struct qmmf_video_track_param_t params) {
+                                struct qmmf_video_track_param_t params) {
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
@@ -197,6 +198,27 @@ int32_t qmmf_delete_video_track(qmmf_handle *handle, uint32_t session_id,
     }
 
     return handle->qmmf_mod.delete_video_track(&handle->qmmf_mod, session_id,
+                                               track_id);
+}
+
+int32_t qmmf_create_audio_track(qmmf_handle *handle,
+        struct qmmf_audio_track_param_t params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.create_audio_track(&handle->qmmf_mod, params);
+}
+
+int32_t qmmf_delete_audio_track(qmmf_handle *handle, uint32_t session_id,
+                                uint32_t track_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.delete_audio_track(&handle->qmmf_mod, session_id,
                                                track_id);
 }
 
@@ -219,11 +241,13 @@ int32_t qmmf_start_session(qmmf_handle *handle, uint32_t session_id) {
     return handle->qmmf_mod.start_session(&handle->qmmf_mod, session_id);
 }
 
-int32_t qmmf_capture_image(qmmf_handle *handle,
+struct qmmf_image_result_t qmmf_capture_image(qmmf_handle *handle,
                            struct qmmf_image_param_t image_param) {
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
-        return -EINVAL;
+        struct qmmf_image_result_t ret;
+        memset(&ret, 0, sizeof(ret));
+        return ret;
     }
 
     return handle->qmmf_mod.capture_image(&handle->qmmf_mod, image_param);
@@ -238,6 +262,26 @@ struct qmmf_status_t *qmmf_get_status(qmmf_handle *handle) {
     return handle->qmmf_mod.get_status(&handle->qmmf_mod);
 }
 
+int32_t qmmf_vam_config(qmmf_handle *handle,
+                        const char *json_config) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_config(&handle->qmmf_mod, json_config);
+}
+
+int32_t qmmf_vam_enroll(qmmf_handle *handle,
+                        struct qmmf_vam_enrollment_info_t enroll_info) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_enroll_data(&handle->qmmf_mod, enroll_info);
+}
+
 */
 import "C"
 import "log"
@@ -246,6 +290,7 @@ import "unsafe"
 import "strconv"
 import "net/http"
 import "encoding/json"
+import "encoding/base64"
 import "github.com/gorilla/mux"
 
 type HttpHeaderContent struct {
@@ -265,6 +310,11 @@ var ErrorNone = "none"
 type Result struct {
     Status string
     Error string
+}
+
+type SnapshotResult struct {
+    Timestamp C.int64_t
+    Data string
 }
 
 type SessionId struct {
@@ -290,6 +340,19 @@ type InputParameters struct {
     ImageHeight string
     ImageQuality string
     Flush string
+    SampleRate string
+    NumChannels string
+    BitDepth string
+    VAMConfig string
+    VAMEnrollObjectType string
+    VAMEnrollEventType string
+    VAMEnrollFormat string
+    VAMEnrollWidth string
+    VAMEnrollHeight string
+    VAMEnrollId string
+    VAMEnrollName string
+    VAMEnrollImageId string
+    VAMEnrollData string
 }
 
 var input_params = InputParameters {
@@ -311,6 +374,19 @@ var input_params = InputParameters {
     "image_height",
     "image_quality",
     "flush",
+    "sample_rate",
+    "num_channels",
+    "bit_depth",
+    "vam_config",
+    "vam_enroll_object_type",
+    "vam_enroll_event_type",
+    "vam_enroll_format",
+    "vam_enroll_width",
+    "vam_enroll_height",
+    "vam_enroll_id",
+    "vam_enroll_name",
+    "vam_enroll_image_id",
+    "vam_enroll_data",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -534,14 +610,148 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     var stat = C.qmmf_capture_image(qmmf_handle, params)
+    if nil != stat.snapshot_base64 {
+        var snapshot = SnapshotResult {Timestamp: stat.timestamp,
+                                       Data: C.GoString(stat.snapshot_base64)}
+        j,_ := json.Marshal(snapshot)
+        w.Write(j)
+    } else {
+        var status = fmt.Sprintf("image capture failed: %d", stat)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+    }
+
+    if nil != stat.snapshot_base64 {
+        C.free(unsafe.Pointer(stat.snapshot_base64))
+    }
+}
+
+func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_audio_track_param_t {sample_rate: 0,
+                                                    num_channels: 0,
+                                                    bit_depth: 0,
+                                                    bitrate: 0,
+                                                    codec:C.CODEC_MAX_AUDIO,
+                                                    output:C.AUDIO_TRACK_OUTPUT_MAX,
+                                                    track_id: 0, session_id: 0}
+
+    params.codec, err, res = queryUintParam(r, input_params.TrackCodec)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.CODEC_MAX_AUDIO <= params.codec {
+        var status = fmt.Sprintf("Invalid codec value: %d max: %d",
+                                 params.codec, C.CODEC_MAX_AUDIO-1)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    } else if (C.CODEC_PCM != params.codec) {
+        params.bitrate, err, res = queryUintParam(r, input_params.Bitrate)
+        if 0 != err {
+            j, _ := json.Marshal(res)
+            w.Write(j)
+            return
+        }
+    }
+
+    params.output, err, res = queryUintParam(r, input_params.TrackOutput)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    if C.AUDIO_TRACK_OUTPUT_MAX <= params.output {
+        var status = fmt.Sprintf("Invalid output value: %d max: %d",
+                                 params.output, C.AUDIO_TRACK_OUTPUT_MAX-1)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.sample_rate, err, res = queryUintParam(r, input_params.SampleRate)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.num_channels, err, res = queryUintParam(r, input_params.NumChannels)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.bit_depth, err, res = queryUintParam(r, input_params.BitDepth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var stat = C.qmmf_create_audio_track(qmmf_handle, params)
     if (0 == stat) {
         res = Result{StatusSuccess, ErrorNone}
     } else {
-        var status = fmt.Sprintf("image capture failed: %d", stat)
+        var status = fmt.Sprintf("audio track create failed: %d", stat)
         res = Result{status, ErrorTrue}
     }
     j, _ := json.Marshal(res)
 
+    w.Write(j)
+}
+
+func PostDeleteAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var session_id = C.uint32_t(0)
+    session_id, err, res = queryUintParam(r, input_params.SessionId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_delete_audio_track(qmmf_handle, session_id, track_id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("audio track delete failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
     w.Write(j)
 }
 
@@ -584,7 +794,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     }
     if C.CODEC_MAX <= params.codec {
         var status = fmt.Sprintf("Invalid codec value: %d max: %d",
-                                 params.codec, C.CODEC_MAX)
+                                 params.codec, C.CODEC_MAX-1)
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -734,11 +944,113 @@ func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var value = r.PostFormValue(input_params.VAMConfig)
+    if 0 >= len(value) {
+        res = Result {"JSON config parameter missing", ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var json_config = C.CString(value)
+    var rc = C.qmmf_vam_config(qmmf_handle, json_config)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM configuration failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(json_config))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_vam_enrollment_info_t{nil, nil, nil, nil, 0,
+                                                     0, 0, 0, 0}
+
+    params.object_type, err, res = queryUintParam(r, input_params.VAMEnrollObjectType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.event_type, err, res = queryUintParam(r, input_params.VAMEnrollEventType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.image_format, err, res = queryUintParam(r, input_params.VAMEnrollFormat)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.image_width, err, res = queryUintParam(r, input_params.VAMEnrollWidth)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.image_height, err, res = queryUintParam(r, input_params.VAMEnrollHeight)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    data, stat := base64.StdEncoding.DecodeString(r.PostFormValue(input_params.VAMEnrollData))
+    if nil != stat {
+        fmt.Println("error:", err)
+        res = Result {"Failed to decode base64 data", ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    params.data = (*C.uint8_t)(unsafe.Pointer(&data[0]))
+
+    params.id = C.CString(r.PostFormValue(input_params.VAMEnrollId))
+    params.display_name = C.CString(r.PostFormValue(input_params.VAMEnrollName))
+    params.img_id = C.CString(r.PostFormValue(input_params.VAMEnrollImageId))
+
+    var rc = C.qmmf_vam_enroll(qmmf_handle, params)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM enrollment failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(params.id))
+    C.free(unsafe.Pointer(params.display_name))
+    C.free(unsafe.Pointer(params.img_id))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnsupported, ErrorTrue}
     j, _ := json.Marshal(res)
     w.Write(j)
+}
+
+type ServerStatus struct{
+    Tracks []map[string]interface{}
+    AudioTracks []map[string]interface{}
+    Cameras []map[string]interface{}
 }
 
 func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
@@ -763,7 +1075,50 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
         }
     }
 
-    return json.Marshal(tracks)
+    var audio_tracks []map[string]interface{} = nil
+    track_count = int(s.num_audio_tracks)
+    if 0 < track_count {
+        var track_slice = (*[1 << 10]C.struct_qmmf_audio_track_param_t) (unsafe.Pointer(s.audio_tracks))[:track_count:track_count]
+        for i := 0; i < track_count; i++ {
+            var st = map[string]interface{} {
+                "sample_rate"    : track_slice[i].sample_rate,
+                "track_id"       : track_slice[i].track_id,
+                "session_id"     : track_slice[i].session_id,
+                "num_channels"   : track_slice[i].num_channels,
+                "bit_depth"      : track_slice[i].bit_depth,
+                "bitrate"        : track_slice[i].bitrate,
+                "codec"          : track_slice[i].codec,
+                "output"         : track_slice[i].output,
+            }
+            audio_tracks = append(audio_tracks, st)
+        }
+    }
+
+    var cameras []map[string]interface{} = nil
+    var camera_count = int(s.num_cameras)
+    if 0 < camera_count {
+        var camera_slice = (*[1 << 10]C.struct_qmmf_camera_status_t) (unsafe.Pointer(s.cameras))[:camera_count:camera_count]
+        for i := 0; i < camera_count; i++ {
+            var c = map[string]interface{} {
+                "camera_id"     : camera_slice[i].camera_id,
+                "zsl_mode"      : camera_slice[i].param.zsl_mode,
+                "zsl_q_depth"   : camera_slice[i].param.zsl_queue_depth,
+                "zsl_width"     : camera_slice[i].param.zsl_width,
+                "zsl_height"    : camera_slice[i].param.zsl_height,
+                "framerate"     : camera_slice[i].param.frame_rate,
+                "flags"         : camera_slice[i].param.flags,
+            }
+            cameras = append(cameras, c)
+        }
+    }
+
+    var status = ServerStatus {
+        tracks,
+        audio_tracks,
+        cameras,
+    }
+
+    return json.Marshal(status)
 }
 
 func RootHandler(w http.ResponseWriter, r *http.Request) {
@@ -782,6 +1137,12 @@ func RootHandler(w http.ResponseWriter, r *http.Request) {
 
     if 0 < status.num_tracks {
         C.free(unsafe.Pointer(status.tracks))
+    }
+    if 0 < status.num_cameras {
+        C.free(unsafe.Pointer(status.cameras))
+    }
+    if 0 < status.num_audio_tracks {
+        C.free(unsafe.Pointer(status.audio_tracks))
     }
     C.free(unsafe.Pointer(status))
 }
@@ -813,6 +1174,14 @@ func main() {
     r.HandleFunc("/stopsession", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/captureimage", PostCaptureImageHandler).Methods("POST")
     r.HandleFunc("/captureimage", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/createaudiotrack", PostCreateAudiotrackHandler).Methods("POST")
+    r.HandleFunc("/createaudiotrack", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/deleteaudiotrack", PostDeleteAudiotrackHandler).Methods("POST")
+    r.HandleFunc("/deleteaudiotrack", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamconfig", PostVamConfigHandler).Methods("POST")
+    r.HandleFunc("/vamconfig", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamenroll", PostVamEnrollHandler).Methods("POST")
+    r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

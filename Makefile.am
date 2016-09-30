@@ -1,6 +1,7 @@
 BUILD_COMPONENTS :=
 BUILD_COMPONENTS += rtspinterface
 BUILD_COMPONENTS += muxinterface
+BUILD_COMPONENTS += vaminterface
 BUILD_COMPONENTS += httpinterface
 
 SUBDIRS := $(BUILD_COMPONENTS)

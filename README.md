@@ -8,6 +8,12 @@
 - Connect to QMMF recorder
 >curl 'http://device-ip:4000/connect' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
+- Configure VAM
+>curl 'http://device-ip:4000/vamconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b58","event_type":10,"name":"Object detected rule","sensitivity":80,"status":1}]}' -i
+
+- Enroll image to VAM
+>(echo -n "vam_enroll_object_type=3&vam_enroll_event_type=8&vam_enroll_format=7&vam_enroll_width=320&vam_enroll_height=400&vam_enroll_id=1&vam_enroll_name=testface&vam_enroll_image_id=1&vam_enroll_data="; cat <path-to-base64-url-encoded_grayscale_face>) | curl --data @- 'http://device-ip:4000/vamenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' -i
+
 - Start camera
 >curl 'http://device-ip:4000/startcamera' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'zsl_mode=0&zsl_queue_depth=10&zsl_width=1920&zsl_height=1080&framerate=30&flags=0&camera_id=0' -i
 
@@ -18,7 +24,7 @@
 >curl 'http://device-ip:4000/createsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
 - Create a video track
->curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30' -i
+>curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30&track_output=0' -i
 
 - Start a session
 >curl 'http://device-ip:4000/startsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1' -i
@@ -40,9 +46,47 @@
 
 #API summary
 'GET' requests to the server root will return a JSON response containing information about the server, camera capabilities, created streams, active RTSP urls etc. The JSON reply will have the following example structure:
-
+```json
+{
+    "Tracks":[{
+        "bitrate":10000000,
+        "camera_id":0,
+        "codec":1,
+        "framerate":30,
+        "height":1080,
+        "output":0,
+        "rtsp_url":"rtsp://<device-ip>:8900/live",
+        "session_id":1,
+        "track_id":1,
+        "width":1920}],
+    "Cameras":[{
+        "camera_id":0,
+        "flags":0,
+        "framerate":30,
+        "zsl_height":1080,
+        "zsl_mode":0,
+        "zsl_q_depth":8,
+        "zsl_width":1920}]
+}
+```
 * __connect__ - Connects to the QMMF recorder service.
  * Arguments - None.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamconfig__ - Set VAM configuration. The configuration will get applied immediately in VAM is active otherwise it will get applied after VAM gets initialized.
+ * Arguments
+   * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamenroll__ - VAM image enroll. This should get called only after a session with YUV track and VAM output gets started.
+ * Arguments
+   * vam_enroll_object_type - Enroll object type.
+   * vam_enroll_event_type - Enroll event type.
+   * vam_enroll_format - Format of the enrolled image.
+   * vam_enroll_width - Width of the enrolled image.
+   * vam_enroll_height - Height of the enrolled image.
+   * vam_enroll_id - Enroll id.
+   * vam_enroll_name - Name of the enrolled frame.
+   * vam_enroll_image_id - Id of the enrolled image.
+   * vam_enroll_data - Base64 url encoded data of the enrolled image.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startcamera__ - Starts a speficic camera.
  * Arguments
@@ -60,10 +104,25 @@
    * image_width - Width of the captured image.
    * image_height - Height of the captured image.
    * image_quality - Jpeg compression. Maximum value is 100.
- * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+ * Returns JSON structure containing the Base64 encoded snapshot in the "Data" key and timestamp in "Timestamp". If an error occurs a status and error JSON structure will get sent back.
 * __createsession__ - Creates a new recording session.
  * Arguments - None
  * In case of success it returns the session id in json structure. The field which contains the value will be called "SessionId" and the value will be non-negative. In case of error it will return a JSON status and error.
+* __createaudiotrack__ - Creates a new audio track within a give recording session.
+ * Arguments
+   * sample_rate - Audio stream sample rate.
+    * track_id - A unique positive track_id.
+    * session_id - The session id in which the track will run. The session id should match a valid session created by a previous call to "createsession".
+    * num_channels - The audio channel count.
+    * bit_depth - Bits per sample.
+    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR), 3 (->G711) }.
+    * bitrate - In case of codecs different from PCM.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __deleteaudiotrack__ - Deletes a given audio track within a recording session.
+ * Arguments
+   * session_id - Session id received during a previous call to "createsession".
+   * track_id - The id of track that needs to be removed.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __createvideotrack__ - Creates a new video track within a give recording session.
  * Arguments
    * camera_id - Index of the camera that should be used as input for the track.
@@ -74,6 +133,7 @@
     * track_codec - Codec to be used for this video track. Values should be within this range {0 (->HEVC), 1 (->AVC), 2 (->YUV), 3 (->RDI), 4 (->RAWIDEAL)}.
     * bitrate - In case of HEVC or AVC
     * framerate - Framerate with which the track will run.
+    * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data' directory), 3 (->3GP muxing, stored in the local device '/data' directory), 4 (->MpegTs muxing, stored in the local device '/data' directory), 5 (->RTMP streaming)}
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.
  * Arguments
@@ -84,7 +144,7 @@
    * session_id - Session id received during a previous call to "createsession".
     * flush - Valid values are in the range of {0 (->Don't discard any pending buffers in the pipeline), 1 (->Discard all buffers in the pipeline)}.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
-* __deletevideotrack__ - Deletes a given track within a recording session.
+* __deletevideotrack__ - Deletes a given video track within a recording session.
  * Arguments
    * session_id - Session id received during a previous call to "createsession".
    * track_id - The id of track that needs to be removed.
