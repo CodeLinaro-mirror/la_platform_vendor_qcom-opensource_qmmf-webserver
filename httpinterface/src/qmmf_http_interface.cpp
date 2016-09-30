@@ -1596,7 +1596,7 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
 int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
   vaapi_source_info info;
   struct vaapi_configuration config;
-  struct vaapi_rule rule;
+  struct vaapi_rule rule[2];
   struct vaapi_zone zone;
   struct vaapi_point points[2];
   if (NULL == meta_data) {
@@ -1672,18 +1672,23 @@ int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
     VAMConfigParser::FreeConfig(vam_config_);
     memset(&vam_config_, 0, sizeof(vam_config_));
   } else {
-    //Dummy configuration
+    //FR&FD default rules configuration
     memset(&config, 0, sizeof(config));
     memset(&rule, 0, sizeof(rule));
     memset(&zone, 0, sizeof(zone));
     memset(&points, 0, sizeof(points));
-    config.rule_size = 1;
-    config.rules = &rule;
-    rule.type = vaapi_event_face_detected;
-    rule.sensitivity = 1;
-    rule.minimum_size = 10;
-    rule.zone_size = 1;
-    rule.zones = &zone;
+    config.rule_size = 2;
+    config.rules = &rule[0];
+    rule[0].type = vaapi_event_face_detected;
+    rule[0].sensitivity = 1;
+    rule[0].minimum_size = 10;
+    rule[0].zone_size = 1;
+    rule[0].zones = &zone;
+    rule[1].type = vaapi_event_face_recognized;
+    rule[1].sensitivity = 1;
+    rule[1].minimum_size = 10;
+    rule[1].zone_size = 1;
+    rule[1].zones = &zone;
     memset(zone.id, '1', VAAPI_UUID_LEN);
     zone.id[VAAPI_UUID_LEN-1] = '\0';
     zone.zone_type = vaapi_line;
