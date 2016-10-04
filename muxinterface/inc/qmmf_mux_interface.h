@@ -59,6 +59,7 @@ typedef struct qmmf_muxer_video_stream_t {
   size_t height;
   size_t bitrate;
   size_t framerate;
+  MUX_stream_video_type format;
   uint8_t codec_profile;
   uint8_t codec_level;
   uint32_t track_id;

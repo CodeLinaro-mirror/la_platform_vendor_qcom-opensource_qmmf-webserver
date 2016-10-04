@@ -192,9 +192,9 @@ int32_t MuxInterface::Init(const qmmf_muxer_init & init_params) {
       ret = NO_MEMORY;
   } else if (MUX_SUCCESS != mux_->MUX_get_Status()) {
     ALOGE("%s: Muxer status invalid!", __func__);
+    ret = ConvertStatus(mux_->MUX_get_Status());
     delete mux_;
     mux_ = NULL;
-    ret = ConvertStatus(mux_->MUX_get_Status());
   }
 
   release_cb_ = init_params.release_cb;
@@ -668,7 +668,7 @@ int32_t MuxInterface::SetVideoMuxerParams(MUX_create_params_type &params,
           streams_[idx].max_samples) *3);
   streams_[idx].stsc_reset_rate = STSC_ALGO_RESET_RATE;
 
-  streams_[idx].subinfo.video.format = MUX_STREAM_VIDEO_H264;
+  streams_[idx].subinfo.video.format = init_params.video_stream.format;
   streams_[idx].subinfo.video.profile_comp = AVC_L1b_PROFILE_COM;
   streams_[idx].subinfo.video.profile = init_params.video_stream.codec_profile;
   streams_[idx].subinfo.video.level = init_params.video_stream.codec_level;
@@ -688,7 +688,6 @@ void MuxInterface::ReleaseBuffer(uint32_t track_id, uint32_t session_id,
 
 void MuxInterface::FileMuxCb(int status, void *client_data, void *sample_info,
                              void *buffer) {
-  MUX_sample_info_type *sample;
   qmmf_muxer_client_data *data;
   MuxInterface *muxer_intf;
 

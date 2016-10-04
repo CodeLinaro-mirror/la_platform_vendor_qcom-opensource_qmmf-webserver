@@ -76,6 +76,16 @@ typedef struct AVCLevelMap_t {
   uint8_t value;
 } AVCLevelMap;
 
+typedef struct HEVCProfileMap_t {
+  HEVCProfileType profile;
+  uint8_t value;
+} HEVCProfileMap;
+
+typedef struct HEVCLevelMap_t {
+  HEVCLevelType level;
+  uint8_t value;
+} HEVCLevelMap;
+
 typedef struct VAMContext_t {
   bool present;
   bool active;
@@ -157,6 +167,10 @@ class HTTPInterface {
                           qmmf_muxer_init &init_params);
   int32_t AddAudMuxParmsLocked(const qmmf_audio_track_param &audio);
   int32_t RemoveAudMuxParmsLocked(uint32_t session_id);
+  int32_t getAVCProfileLevel(const VideoTrackCreateParam &video,
+                             uint8_t &level, uint8_t &profile);
+  int32_t getHEVCProfileLevel(const VideoTrackCreateParam &video,
+                              uint8_t &level, uint8_t &profile);
   int32_t AddVidMuxParmsLocked(uint32_t session_id,
                                uint32_t track_id,
                                const VideoTrackCreateParam &video,
@@ -220,6 +234,8 @@ class HTTPInterface {
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
+  static const HEVCProfileMap kHEVCMuxerProfiles[];
+  static const HEVCLevelMap kHEVCMuxerLevels[];
   static const char kVAMDynamicPath[];
   static const char kVAMDataPath[];
 };
@@ -238,6 +254,18 @@ const AVCLevelMap HTTPInterface::kAVCMuxerLevels[] = {
     {AVCLevelType::kLevel5, 50},
     {AVCLevelType::kLevel5_1, 51},
     {AVCLevelType::kLevel5_2, 52},
+};
+
+const HEVCProfileMap HTTPInterface::kHEVCMuxerProfiles[] = {
+    {HEVCProfileType::kMain, 77},
+};
+
+const HEVCLevelMap HTTPInterface::kHEVCMuxerLevels[] = {
+    {HEVCLevelType::kLevel3, 30},
+    {HEVCLevelType::kLevel4, 40},
+    {HEVCLevelType::kLevel5, 50},
+    {HEVCLevelType::kLevel5_1, 51},
+    {HEVCLevelType::kLevel5_2, 52},
 };
 
 extern "C" {
@@ -1336,16 +1364,8 @@ int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
-                                            uint32_t track_id,
-                                            const VideoTrackCreateParam &video,
-                                            qmmf_video_track_output output) {
-  qmmf_muxer_init params;
-  MUX_brand_type brand;
-  if (VideoFormat::kAVC != video.format_type) { //Muxer supports AVC for now
-    return BAD_VALUE;
-  }
-
+int32_t HTTPInterface::getAVCProfileLevel(const VideoTrackCreateParam &video,
+                                          uint8_t &level, uint8_t &profile) {
   size_t profile_count = sizeof(kAVCMuxerProfiles) /
       sizeof(kAVCMuxerProfiles[0]);
   size_t profile_idx, level_idx;
@@ -1374,6 +1394,84 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
   if (!found) {
     ALOGE("%s: AVC level not found!\n", __func__);
     return INVALID_OPERATION;
+  }
+
+  profile = kAVCMuxerProfiles[profile_idx].value;
+  level = kAVCMuxerLevels[level_idx].value;
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
+                                          uint8_t &level, uint8_t &profile) {
+  size_t profile_count = sizeof(kHEVCMuxerProfiles) /
+      sizeof(kHEVCMuxerProfiles[0]);
+  size_t profile_idx, level_idx;
+  bool found = false;
+  for (profile_idx = 0; profile_idx < profile_count; profile_idx++) {
+    if (kHEVCMuxerProfiles[profile_idx].profile ==
+        video.codec_param.hevc.profile) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    ALOGE("%s: HEVC profile not found!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  size_t level_count = sizeof(kHEVCMuxerLevels) /
+      sizeof(kHEVCMuxerLevels[0]);
+  found = false;
+  for (level_idx = 0; level_idx < level_count; level_idx++) {
+    if (kHEVCMuxerLevels[level_idx].level == video.codec_param.hevc.level) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    ALOGE("%s: HEVC level not found!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  profile = kHEVCMuxerProfiles[profile_idx].value;
+  level = kHEVCMuxerLevels[level_idx].value;
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
+                                            uint32_t track_id,
+                                            const VideoTrackCreateParam &video,
+                                            qmmf_video_track_output output) {
+  qmmf_muxer_init params;
+  MUX_brand_type brand;
+  int32_t ret;
+  uint8_t codec_level, codec_profile;
+  MUX_stream_video_type format;
+
+  switch (video.format_type) {
+    case VideoFormat::kAVC:
+      ret = getAVCProfileLevel(video, codec_level, codec_profile);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to during codec profile/level query!: %d\n",
+              __func__, ret);
+        return ret;
+      }
+      format = MUX_STREAM_VIDEO_H264;
+      break;
+    case VideoFormat::kHEVC:
+      ret = getHEVCProfileLevel(video, codec_level, codec_profile);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to during codec profile/level query!: %d\n",
+              __func__, ret);
+        return ret;
+      }
+      format = MUX_STREAM_VIDEO_HEVC;
+      break;
+    default:
+      ALOGE("%s: Unsupported video format: %d\n", __func__, video.format_type);
+      return BAD_VALUE;
   }
 
   switch(output) {
@@ -1411,8 +1509,9 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
   }
 
   params.brand = brand;
-  params.video_stream.codec_profile = kAVCMuxerProfiles[profile_idx].value;
-  params.video_stream.codec_level = kAVCMuxerLevels[level_idx].value;
+  params.video_stream.codec_profile = codec_profile;
+  params.video_stream.codec_level = codec_level;
+  params.video_stream.format = format;
   params.video_stream_present = true;
   params.video_stream.width = video.width;
   params.video_stream.height = video.height;
