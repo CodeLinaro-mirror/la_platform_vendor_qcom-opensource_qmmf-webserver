@@ -361,6 +361,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
     sample_info->is_time_valid = true;
 
     sample_info->size = buffer.size;
+    //TODO: Calculate depending on previous frames
     sample_info->delta = streams_[idx].media_timescale /
         streams_[idx].subinfo.video.frame_rate;
     status = mux_->MUX_Process_Sample(idx, 1,
