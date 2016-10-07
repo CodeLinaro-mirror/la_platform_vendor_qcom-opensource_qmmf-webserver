@@ -39,6 +39,7 @@
 #include <VAM/vaapi.h>
 #include <json.h>
 
+#include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
 
 #ifndef MIN
@@ -154,6 +155,8 @@ class HTTPInterface {
                              const char *json_config);
   static int32_t VAMEnrollOp(struct qmmf_module_t *module,
                              qmmf_vam_enrollment_info enroll_info);
+  static int32_t SetCameraParamsOp(struct qmmf_module_t *mode,
+                                   qmmf_camera_parameters params);
 
  private:
   HTTPInterface();
@@ -174,6 +177,7 @@ class HTTPInterface {
   qmmf_status * GetStatus();
   int32_t VAMConfig(const char *json_config);
   int32_t VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info);
+  int32_t SetCameraParams(qmmf_camera_parameters params);
 
   int32_t InitRTSPServerLocked(uint32_t session_id);
   int32_t QueueRTSPBuffersLocked(uint32_t session_id,
@@ -246,12 +250,13 @@ class HTTPInterface {
   KeyedVector<uint32_t, uint32_t> session_map_;
   Recorder recorder_;
   KeyedVector<uint32_t, qmmf_camera_start_param> cameras_;
-  VAMContext vam_context_;
+  KeyedVector<uint32_t, CameraConfiguration*> camera_configs_;
   KeyedVector<uint32_t, RTSPContext> rtsp_servers_;
   KeyedVector<uint32_t, qmmf_video_track_status> video_tracks_;
   KeyedVector<uint32_t, qmmf_audio_track_param> audio_tracks_;
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
+  VAMContext vam_context_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
   struct vaapi_configuration vam_config_;
   pthread_mutex_t snapshot_lock_;
@@ -367,6 +372,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->delete_audio_track = HTTPInterface::DeleteAudioTrackOp;
   module->vam_config = HTTPInterface::VAMConfigOp;
   module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
+  module->set_camera_params = HTTPInterface::SetCameraParamsOp;
 
   return NO_ERROR;
 }
@@ -635,6 +641,23 @@ int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
   return httpIntf->VAMEnroll(&enroll_info);
 }
 
+int32_t HTTPInterface::SetCameraParamsOp(struct qmmf_module_t *module,
+                                         qmmf_camera_parameters params) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->SetCameraParams(params);
+}
+
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -698,6 +721,25 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
     }
   }
 
+  CameraMetadata static_info;
+  ret = recorder_.GetDefaultCaptureParam(camera_id, static_info);
+  if (NO_ERROR != ret) {
+    ALOGE("%s Unable to query static camera parameters!\n",
+          __func__);
+    return ret;
+  } else {
+    Mutex::Autolock l(lock_);
+    ssize_t idx = camera_configs_.indexOfKey(camera_id);
+    if (NAME_NOT_FOUND == idx) {
+      CameraConfiguration *config = new CameraConfiguration(static_info);
+      if (NULL == config) {
+        ALOGE("%s: Unable to instantiate camera configuration!\n", __func__);
+        return NO_MEMORY;
+      }
+      camera_configs_.add(camera_id, config);
+    }
+  }
+
   return ret;
 }
 
@@ -711,6 +753,16 @@ int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
             __func__, camera_id);
     } else {
       cameras_.removeItemsAt(camera_id, 1);
+    }
+
+    idx = camera_configs_.indexOfKey(camera_id);
+    if (NAME_NOT_FOUND == idx) {
+      ALOGE("%s: Camera with id: %d doesn't have configuration!\n",
+            __func__, camera_id);
+    } else {
+      CameraConfiguration *config = camera_configs_.valueAt(idx);
+      delete config;
+      camera_configs_.removeItemsAt(camera_id, 1);
     }
   }
 
@@ -1249,6 +1301,13 @@ qmmf_status * HTTPInterface::GetStatus() {
       memset(&camera_status, 0, sizeof(camera_status));
       camera_status.camera_id = cameras_.keyAt(i);
       camera_status.param = cameras_.valueAt(i);
+      ssize_t idx = camera_configs_.indexOfKey(i);
+      if (NAME_NOT_FOUND != idx) {
+        CameraConfiguration *config = camera_configs_.valueAt(idx);
+        camera_status.supported_nr_modes = config->GetSupportedNRModes();
+        camera_status.supported_hdr_modes = config->GetSupportedHDRModes();
+        camera_status.supported_ir_modes = config->GetSupportedIRModes();
+      }
       ret->cameras[i] = camera_status;
     }
   }
@@ -2470,6 +2529,56 @@ int32_t HTTPInterface::CloseVAMLocked(uint32_t track_id) {
       }
     }
     memset(&vam_context_, 0, sizeof(vam_context_));
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::SetCameraParams(qmmf_camera_parameters params) {
+  Mutex::Autolock l(lock_);
+
+  ssize_t idx = camera_configs_.indexOfKey(params.camera_id);
+  if (NAME_NOT_FOUND == idx) {
+    ALOGE("%s: No camera configuration present for camera: %d\n", __func__);
+    return NO_INIT;
+  }
+  CameraConfiguration *config = camera_configs_.valueAt(idx);
+
+  CameraMetadata meta;
+  auto ret = recorder_.GetCameraParam(params.camera_id, meta);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Failed to query camera parameters!\n", __func__);
+    return ret;
+  }
+
+  if (params.nr_mode_set) {
+    ret = config->SetNRMode(params.nr_mode, meta);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Failed to update NR camera parameters!\n", __func__);
+      return ret;
+    }
+  }
+
+  if (params.hdr_mode_set) {
+    ret = config->SetHDRMode(params.hdr_mode, meta);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Failed to update HDR camera parameters!\n", __func__);
+      return ret;
+    }
+  }
+
+  if (params.ir_mode_set) {
+    ret = config->SetIRMode(params.ir_mode, meta);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Failed to update IR camera parameters!\n", __func__);
+      return ret;
+    }
+  }
+
+  ret = recorder_.SetCameraParam(params.camera_id, meta);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Failed to set camera parameters!\n", __func__);
+    return ret;
   }
 
   return ret;

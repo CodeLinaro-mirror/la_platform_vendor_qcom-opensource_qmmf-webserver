@@ -29,6 +29,9 @@
 - Start a session
 >curl 'http://device-ip:4000/startsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1' -i
 
+- Configure camera parameters
+>curl 'http://<device-ip>:4000/setcameraparam' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&ir_mode=on' -i
+
 - Stop a session
 >curl 'http://device-ip:4000/stopsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1&flush=1' -i
 
@@ -48,7 +51,7 @@
 'GET' requests to the server root will return a JSON response containing information about the server, camera capabilities, created streams, active RTSP urls etc. The JSON reply will have the following example structure:
 ```json
 {
-    "Tracks":[{
+    "Tracks": [{
         "bitrate":10000000,
         "camera_id":0,
         "codec":1,
@@ -58,15 +61,21 @@
         "rtsp_url":"rtsp://<device-ip>:8900/live",
         "session_id":1,
         "track_id":1,
-        "width":1920}],
+        "width":1920
+    }],
+    "AudioTracks":null,
     "Cameras":[{
         "camera_id":0,
         "flags":0,
         "framerate":30,
+        "hdr_modes":" off on",
+        "ir_modes":" off on",
+        "nr_modes":" off fast high-quality minimal zsl",
         "zsl_height":1080,
         "zsl_mode":0,
         "zsl_q_depth":8,
-        "zsl_width":1920}]
+        "zsl_width":1920
+    }]
 }
 ```
 * __connect__ - Connects to the QMMF recorder service.
@@ -138,6 +147,13 @@
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.
  * Arguments
    * session_id - Session id received during a previous call to "createsession".
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __setcameraparam__ - Sets specific camera parameters. This specific request can be made after a session with at least one video track get started.
+ * Arguments
+   * camera_id - Index of the camera on which the parameters should get applied.
+   *ir_mode - Infra red mode one of {off, on}. Please query camera status for supported values.
+   *hdr_mode - HDR mode one of {off, on}. Please query camera status for supported values.
+   *nr_mode - Noise reduction mode one of {off, fast, high-quality, minimal, zsl}. Please query camera status for supported values.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __stopsession__ - Stops a particular recording session and all tracks contained within.
  * Arguments

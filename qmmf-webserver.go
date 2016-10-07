@@ -282,6 +282,15 @@ int32_t qmmf_vam_enroll(qmmf_handle *handle,
     return handle->qmmf_mod.vam_enroll_data(&handle->qmmf_mod, enroll_info);
 }
 
+int32_t qmmf_set_camera_params(qmmf_handle *handle,
+                               struct qmmf_camera_parameters_t params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.set_camera_params(&handle->qmmf_mod, params);
+}
 */
 import "C"
 import "log"
@@ -353,6 +362,9 @@ type InputParameters struct {
     VAMEnrollName string
     VAMEnrollImageId string
     VAMEnrollData string
+    NRMode string
+    HDRMode string
+    IRMode string
 }
 
 var input_params = InputParameters {
@@ -387,6 +399,9 @@ var input_params = InputParameters {
     "vam_enroll_name",
     "vam_enroll_image_id",
     "vam_enroll_data",
+    "nr_mode",
+    "hdr_mode",
+    "ir_mode",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -1041,6 +1056,64 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func queryStringParameter (r *http.Request, query string) (res *C.char,
+                                                           present C.uint8_t) {
+    present = 0
+    res = nil
+    var value = r.PostFormValue(query)
+    if 0 < len(value) {
+        res = C.CString(value)
+        present = 1;
+    }
+
+    return
+}
+
+func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_camera_parameters_t{camera_id:0,
+                                                   nr_mode: nil,
+                                                   nr_mode_set: 0,
+                                                   hdr_mode: nil,
+                                                   hdr_mode_set: 0,
+                                                   ir_mode: nil,
+                                                   ir_mode_set: 0}
+
+    params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.nr_mode, params.nr_mode_set = queryStringParameter(r, input_params.NRMode)
+    params.hdr_mode, params.hdr_mode_set = queryStringParameter(r, input_params.HDRMode)
+    params.ir_mode, params.ir_mode_set = queryStringParameter(r, input_params.IRMode)
+    var rc = C.qmmf_set_camera_params(qmmf_handle, params);
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Camera configuration failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+
+    if nil != params.nr_mode {
+        C.free(unsafe.Pointer(params.nr_mode))
+    }
+    if nil != params.hdr_mode {
+        C.free(unsafe.Pointer(params.hdr_mode))
+    }
+    if nil != params.ir_mode {
+        C.free(unsafe.Pointer(params.ir_mode))
+    }
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnsupported, ErrorTrue}
@@ -1108,6 +1181,9 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "zsl_height"    : camera_slice[i].param.zsl_height,
                 "framerate"     : camera_slice[i].param.frame_rate,
                 "flags"         : camera_slice[i].param.flags,
+                "nr_modes"      : C.GoString(camera_slice[i].supported_nr_modes),
+                "hdr_modes"     : C.GoString(camera_slice[i].supported_hdr_modes),
+                "ir_modes"     : C.GoString(camera_slice[i].supported_ir_modes),
             }
             cameras = append(cameras, c)
         }
@@ -1183,6 +1259,8 @@ func main() {
     r.HandleFunc("/vamconfig", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/vamenroll", PostVamEnrollHandler).Methods("POST")
     r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/setcameraparam", PostSetCameraParamHandler).Methods("POST")
+    r.HandleFunc("/setcameraparam", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

@@ -102,6 +102,9 @@ typedef struct qmmf_video_track_status_t {
 typedef struct qmmf_camera_status_t {
   uint32_t camera_id;
   qmmf_camera_start_param param;
+  char *supported_nr_modes;
+  char *supported_hdr_modes;
+  char *supported_ir_modes;
 } qmmf_camera_status;
 
 typedef struct qmmf_audio_track_param_t {
@@ -149,6 +152,16 @@ typedef struct qmmf_vam_enrollment_info_t {
     uint32_t image_height;
 } qmmf_vam_enrollment_info;
 
+typedef struct qmmf_camera_parameters_t {
+  uint32_t camera_id;
+  char *nr_mode;
+  uint8_t nr_mode_set;
+  char *hdr_mode;
+  uint8_t hdr_mode_set;
+  char *ir_mode;
+  uint8_t ir_mode_set;
+} qmmf_camera_parameters;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -177,6 +190,8 @@ typedef struct qmmf_module_t {
                          const char *json_config);
   int32_t (*vam_enroll_data) (struct qmmf_module_t *module,
                               qmmf_vam_enrollment_info enroll_info);
+  int32_t (*set_camera_params) (struct qmmf_module_t *mode,
+                                qmmf_camera_parameters params);
   void *priv;
 } qmmf_module;
 
