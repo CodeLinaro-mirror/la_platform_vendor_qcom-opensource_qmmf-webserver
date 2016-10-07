@@ -38,9 +38,6 @@
 #include <utils/Errors.h>
 #include <VAM/vaapi.h>
 #include <json.h>
-extern "C" {
-#include <libavutil/base64.h>
-}
 
 #include "qmmf_http_interface.h"
 
@@ -2232,26 +2229,15 @@ FAIL:
   }
 #endif
 
-  base64_size = AV_BASE64_SIZE(buffer.size);
-  if (0 == base64_size) {
-    ALOGE("%s: Invalid snapshot size!\n", __func__);
+  snapshot_result_.snapshot_buffer = (uint8_t *) malloc(buffer.size);
+  if (NULL == snapshot_result_.snapshot_buffer) {
+    ALOGE("%s: Unable to allocate snapshot buffer!\n", __func__);
     goto exit;
   }
 
-  snapshot_result_.snapshot_base64 = (char *) malloc(base64_size);
-  if (NULL == snapshot_result_.snapshot_base64) {
-    ALOGE("%s: Unable to allocate Base64 buffer!\n", __func__);
-    goto exit;
-  }
-
-  res = av_base64_encode(snapshot_result_.snapshot_base64, base64_size,
-                         (const unsigned char *) buffer.data, buffer.size);
-  if (NULL == res) {
-    ALOGE("%s: Base64 encoding failed!\n", __func__);
-    free(snapshot_result_.snapshot_base64);
-    memset(&snapshot_result_, 0, sizeof(snapshot_result_));
-  }
+  memcpy(snapshot_result_.snapshot_buffer, buffer.data, buffer.size);
   snapshot_result_.timestamp = buffer.timestamp;
+  snapshot_result_.snapshot_size = buffer.size;
 
 exit:
 

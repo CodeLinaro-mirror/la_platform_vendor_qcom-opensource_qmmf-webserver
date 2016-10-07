@@ -610,9 +610,10 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     var stat = C.qmmf_capture_image(qmmf_handle, params)
-    if nil != stat.snapshot_base64 {
+    if nil != stat.snapshot_buffer {
+        var buffer = (*[1<<30]byte)(unsafe.Pointer(stat.snapshot_buffer))[0:stat.snapshot_size]
         var snapshot = SnapshotResult {Timestamp: stat.timestamp,
-                                       Data: C.GoString(stat.snapshot_base64)}
+                                       Data: base64.StdEncoding.EncodeToString(buffer)}
         j,_ := json.Marshal(snapshot)
         w.Write(j)
     } else {
@@ -622,8 +623,8 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
         w.Write(j)
     }
 
-    if nil != stat.snapshot_base64 {
-        C.free(unsafe.Pointer(stat.snapshot_base64))
+    if nil != stat.snapshot_buffer {
+        C.free(unsafe.Pointer(stat.snapshot_buffer))
     }
 }
 
