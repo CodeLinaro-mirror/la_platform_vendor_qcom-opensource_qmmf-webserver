@@ -46,6 +46,8 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #endif
 
+#define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
+
 namespace qmmf {
 
 namespace httpinterface {
@@ -107,16 +109,36 @@ typedef struct VAMPendingBuffer_t {
   BufferDescriptor buffer;
 }VAMPendingBuffer;
 
-typedef struct audio_sampling_es_t {
+typedef struct AudioSamplingES_t {
     FS_IDX_et fs_Idx;
     size_t sampling_rate;
-} audio_sampling_es;
+} AudioSamplingES;
 
-typedef enum rtsp_input_t {
+typedef enum RTSPInput_t {
   RTSP_VIDEO = 0,
   RTSP_AUDIO,
   RTSP_META,
-} rtsp_input;
+} RTSPInput;
+
+typedef struct OverlayTypeEntry_t {
+  OverlayType qmmf_entry;
+  qmmf_overlay_type entry;
+} OverlayTypeEntry;
+
+typedef struct OverlayPositionEntry_t {
+  OverlayLocationType qmmf_entry;
+  qmmf_overlay_position entry;
+} OverlayPositionEntry;
+
+typedef struct OverlayDateEntry_t {
+  OverlayDateFormatType qmmf_entry;
+  qmmf_overlay_date entry;
+} OverlayDateEntry;
+
+typedef struct OverlayTimeEntry_t {
+  OverlayTimeFormatType qmmf_entry;
+  qmmf_overlay_time entry;
+} OverlayTimeEntry;
 
 class HTTPInterface {
  public:
@@ -157,6 +179,21 @@ class HTTPInterface {
                              qmmf_vam_enrollment_info enroll_info);
   static int32_t SetCameraParamsOp(struct qmmf_module_t *mode,
                                    qmmf_camera_parameters params);
+  static int32_t CreateOverlayOp(struct qmmf_module_t *module,
+                                 uint32_t track_id, uint32_t *overlay_id,
+                                 struct qmmf_overlay_param_t *params);
+  static int32_t DeleteOverlayOp(struct qmmf_module_t *module,
+                                 uint32_t track_id, uint32_t overlay_id);
+  static int32_t SetOverlayOp(struct qmmf_module_t *module, uint32_t track_id,
+                              uint32_t overlay_id);
+  static int32_t RemoveOverlayOp(struct qmmf_module_t *module,
+                                 uint32_t track_id, uint32_t overlay_id);
+  static int32_t GetOverlayOp(struct qmmf_module_t *module, uint32_t track_id,
+                              uint32_t overlay_id,
+                              struct qmmf_overlay_param_t *params);
+  static int32_t UpdateOverlayOp(struct qmmf_module_t *module,
+                                 uint32_t track_id, uint32_t overlay_id,
+                                 struct qmmf_overlay_param_t *params);
 
  private:
   HTTPInterface();
@@ -178,12 +215,26 @@ class HTTPInterface {
   int32_t VAMConfig(const char *json_config);
   int32_t VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info);
   int32_t SetCameraParams(qmmf_camera_parameters params);
+  int32_t CreateOverlay(uint32_t track_id, uint32_t *overlay_id,
+                        struct qmmf_overlay_param_t *params);
+  int32_t DeleteOverlay(uint32_t track_id, uint32_t overlay_id);
+  int32_t SetOverlay(uint32_t track_id, uint32_t overlay_id);
+  int32_t RemoveOverlay(uint32_t track_id, uint32_t overlay_id);
+  int32_t GetOverlay(uint32_t track_id, uint32_t overlay_id,
+                     struct qmmf_overlay_param_t *params);
+  int32_t UpdateOverlay(uint32_t track_id, uint32_t overlay_id,
+                        struct qmmf_overlay_param_t *params);
+
+  int32_t convertOvParams2QMMF(qmmf_overlay_param &ovParams,
+                                    OverlayParam &params);
+  int32_t convertQMMF2OvParams(qmmf_overlay_param &ovParams,
+                               OverlayParam &params);
 
   int32_t InitRTSPServerLocked(uint32_t session_id);
   int32_t QueueRTSPBuffersLocked(uint32_t session_id,
                                  std::vector<BufferDescriptor> &buffers,
-                                 rtsp_input input);
-  int32_t CloseRTSPServerLocked(uint32_t session_id);
+                                 RTSPInput input);
+  int32_t CloseRTSPServerLocked(uint32_t session_id, bool remove = true);
   int32_t AddRTSPVideoLocked(uint32_t session_id,
                              uint32_t track_id,
                              const VideoTrackCreateParam &video,
@@ -271,7 +322,11 @@ class HTTPInterface {
   static const HEVCLevelMap kHEVCMuxerLevels[];
   static const char kVAMDynamicPath[];
   static const char kVAMDataPath[];
-  static const audio_sampling_es kAudioSamplingIndices[];
+  static const AudioSamplingES kAudioSamplingIndices[];
+  static const OverlayTypeEntry kOverlayTypeTable[];
+  static const OverlayPositionEntry kOverlayPositionTable[];
+  static const OverlayDateEntry kOverlayDateTable[];
+  static const OverlayTimeEntry kOverlayTimeTable[];
 };
 
 const char HTTPInterface::kMuxedFileName[] = "/data/session_%d.%s";
@@ -302,7 +357,7 @@ const HEVCLevelMap HTTPInterface::kHEVCMuxerLevels[] = {
     {HEVCLevelType::kLevel5_2, 52},
 };
 
-const audio_sampling_es HTTPInterface::kAudioSamplingIndices [] = {
+const AudioSamplingES HTTPInterface::kAudioSamplingIndices [] = {
         {FS_IDX_96, 96000},
         {FS_IDX_88, 88200},
         {FS_IDX_64, 64000},
@@ -317,6 +372,35 @@ const audio_sampling_es HTTPInterface::kAudioSamplingIndices [] = {
         {FS_IDX_08, 8000},
         {FS_IDX_07, 7350},
         {FS_IDX_MAX, 0}
+};
+
+const OverlayTypeEntry HTTPInterface::kOverlayTypeTable [] = {
+        {OverlayType::kDateType, DATE_TIME},
+        {OverlayType::kUserText, USERTEXT},
+        {OverlayType::kStaticImage, STATICIMAGE},
+        {OverlayType::kBoundingBox, BOUNDINGBOX},
+        {OverlayType::kPrivacyMask, PRIVACYMASK},
+};
+
+const OverlayPositionEntry HTTPInterface::kOverlayPositionTable [] = {
+        {OverlayLocationType::kTopLeft, TOPLEFT},
+        {OverlayLocationType::kTopRight, TOPRIGHT},
+        {OverlayLocationType::kCenter, CENTER},
+        {OverlayLocationType::kBottomLeft, BOTTOMLEFT},
+        {OverlayLocationType::kBottomRight, BOTTOMRIGHT},
+        {OverlayLocationType::kNone, NONE},
+};
+
+const OverlayDateEntry HTTPInterface::kOverlayDateTable [] = {
+        {OverlayDateFormatType::kMMDDYYYY, MMDDYYYY},
+        {OverlayDateFormatType::kYYYYMMDD, YYYYMMDD},
+};
+
+const OverlayTimeEntry HTTPInterface::kOverlayTimeTable [] = {
+        {OverlayTimeFormatType::kHHMMSS_24HR, HHMMSS_24HR},
+        {OverlayTimeFormatType::kHHMMSS_AMPM, HHMMSS_AMPM},
+        {OverlayTimeFormatType::kHHMM_24HR, HHMM_24HR},
+        {OverlayTimeFormatType::kHHMM_AMPM, HHMM_AMPM},
 };
 
 extern "C" {
@@ -341,6 +425,31 @@ HTTPInterface::HTTPInterface() :
 HTTPInterface::~HTTPInterface() {
   pthread_mutex_destroy(&snapshot_lock_);
   pthread_cond_destroy(&snapshot_cond_);
+
+  if (!muxers_.isEmpty()) {
+    for (size_t i = 0; i < muxers_.size(); i++) {
+      MuxInterface *mux = muxers_.valueAt(i);
+      delete mux;
+    }
+    muxers_.clear();
+  }
+
+  if (!rtsp_servers_.isEmpty()) {
+    size_t rtsp_server_count = rtsp_servers_.size();
+    for (size_t i = 0; i< rtsp_server_count; i++) {
+      uint32_t session_id = rtsp_servers_.keyAt(i);
+      CloseRTSPServerLocked(session_id, false);
+    }
+    rtsp_servers_.clear();
+  }
+
+  if (!camera_configs_.isEmpty()) {
+    for (size_t i = 0; i < camera_configs_.size(); i++) {
+      CameraConfiguration *config = camera_configs_.valueAt(i);
+      delete config;
+    }
+    camera_configs_.clear();
+  }
 }
 
 int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
@@ -373,6 +482,12 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->vam_config = HTTPInterface::VAMConfigOp;
   module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
   module->set_camera_params = HTTPInterface::SetCameraParamsOp;
+  module->create_overlay = HTTPInterface::CreateOverlayOp;
+  module->delete_overlay = HTTPInterface::DeleteOverlayOp;
+  module->set_overlay = HTTPInterface::SetOverlayOp;
+  module->remove_overlay = HTTPInterface::RemoveOverlayOp;
+  module->get_overlay = HTTPInterface::GetOverlayOp;
+  module->update_overlay = HTTPInterface::UpdateOverlayOp;
 
   return NO_ERROR;
 }
@@ -658,6 +773,115 @@ int32_t HTTPInterface::SetCameraParamsOp(struct qmmf_module_t *module,
   return httpIntf->SetCameraParams(params);
 }
 
+int32_t HTTPInterface::CreateOverlayOp(struct qmmf_module_t *module,
+                                       uint32_t track_id,
+                                       uint32_t *overlay_id,
+                                       struct qmmf_overlay_param_t *params) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->CreateOverlay(track_id, overlay_id, params);
+}
+
+int32_t HTTPInterface::DeleteOverlayOp (struct qmmf_module_t *module,
+                                        uint32_t track_id,
+                                        uint32_t overlay_id) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->DeleteOverlay(track_id, overlay_id);
+}
+
+int32_t HTTPInterface::SetOverlayOp(struct qmmf_module_t *module,
+                                    uint32_t track_id,
+                                    uint32_t overlay_id) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->SetOverlay(track_id, overlay_id);
+}
+
+int32_t HTTPInterface::RemoveOverlayOp(struct qmmf_module_t *module,
+                                       uint32_t track_id,
+                                       uint32_t overlay_id) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->RemoveOverlay(track_id, overlay_id);
+}
+
+int32_t HTTPInterface::GetOverlayOp(struct qmmf_module_t *module, uint32_t track_id,
+                                    uint32_t overlay_id,
+                                    struct qmmf_overlay_param_t *params) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->GetOverlay(track_id, overlay_id, params);
+}
+
+int32_t HTTPInterface::UpdateOverlayOp(struct qmmf_module_t *module,
+                                       uint32_t track_id, uint32_t overlay_id,
+                                       struct qmmf_overlay_param_t *params) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->UpdateOverlay(track_id, overlay_id, params);
+}
+
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -785,7 +1009,6 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   ssize_t idx = muxers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     MuxInterface *mux = muxers_.valueAt(idx);
-    muxers_.removeItemsAt(idx, 1);
     delete mux;
     muxer_params_.removeItem(session_id);
   }
@@ -1450,7 +1673,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id)
+int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id, bool remove)
 {
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (0 <= idx) {
@@ -1475,7 +1698,9 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id)
     }
 
     delete rtsp_ctx.rtsp_server;
-    rtsp_servers_.removeItem(session_id);
+    if (remove) {
+      rtsp_servers_.removeItem(session_id);
+    }
   } else {
     ALOGE("%s: No RTSP server present for session id: %d", __func__,
           session_id);
@@ -1555,8 +1780,7 @@ int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
 
 int32_t HTTPInterface::getAVCProfileLevel(const VideoTrackCreateParam &video,
                                           uint8_t &level, uint8_t &profile) {
-  size_t profile_count = sizeof(kAVCMuxerProfiles) /
-      sizeof(kAVCMuxerProfiles[0]);
+  size_t profile_count = TABLE_SIZE(kAVCMuxerProfiles);
   size_t profile_idx, level_idx;
   bool found = false;
   for (profile_idx = 0; profile_idx < profile_count; profile_idx++) {
@@ -1571,8 +1795,7 @@ int32_t HTTPInterface::getAVCProfileLevel(const VideoTrackCreateParam &video,
     return INVALID_OPERATION;
   }
 
-  size_t level_count = sizeof(kAVCMuxerLevels) /
-      sizeof(kAVCMuxerLevels[0]);
+  size_t level_count = TABLE_SIZE(kAVCMuxerLevels);
   found = false;
   for (level_idx = 0; level_idx < level_count; level_idx++) {
     if (kAVCMuxerLevels[level_idx].level == video.codec_param.avc.level) {
@@ -1593,8 +1816,7 @@ int32_t HTTPInterface::getAVCProfileLevel(const VideoTrackCreateParam &video,
 
 int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
                                           uint8_t &level, uint8_t &profile) {
-  size_t profile_count = sizeof(kHEVCMuxerProfiles) /
-      sizeof(kHEVCMuxerProfiles[0]);
+  size_t profile_count = TABLE_SIZE(kHEVCMuxerProfiles);
   size_t profile_idx, level_idx;
   bool found = false;
   for (profile_idx = 0; profile_idx < profile_count; profile_idx++) {
@@ -1609,8 +1831,7 @@ int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
     return INVALID_OPERATION;
   }
 
-  size_t level_count = sizeof(kHEVCMuxerLevels) /
-      sizeof(kHEVCMuxerLevels[0]);
+  size_t level_count = TABLE_SIZE(kHEVCMuxerLevels);
   found = false;
   for (level_idx = 0; level_idx < level_count; level_idx++) {
     if (kHEVCMuxerLevels[level_idx].level == video.codec_param.hevc.level) {
@@ -1704,7 +1925,7 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
       rtsp_ctx.rtsp_video_queue = NULL;
     }
 
-    if (NULL != NULL == rtsp_ctx.rtsp_meta_queue) {
+    if (NULL != rtsp_ctx.rtsp_meta_queue) {
       RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
       rtsp_ctx.rtsp_meta_queue = NULL;
     }
@@ -1758,8 +1979,7 @@ int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
 FS_IDX_et HTTPInterface::FindAudioSampleIndex(size_t audio_rate)
 {
   FS_IDX_et ret = FS_IDX_MAX;
-  size_t idxCount = sizeof(kAudioSamplingIndices) /
-      sizeof(kAudioSamplingIndices[0]);
+  size_t idxCount = TABLE_SIZE(kAudioSamplingIndices);
   size_t i = 0;
   for (; i < idxCount; i++) {
     if (kAudioSamplingIndices[i].sampling_rate == audio_rate) {
@@ -2004,7 +2224,7 @@ int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session
 
 int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t session_id,
                                               std::vector<BufferDescriptor> &buffers,
-                                              rtsp_input input) {
+                                              RTSPInput input) {
   if (!rtsp_servers_.isEmpty()) {
     ssize_t idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
@@ -2155,7 +2375,7 @@ int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
     memset(&rule, 0, sizeof(rule));
     memset(&zone, 0, sizeof(zone));
     memset(&points, 0, sizeof(points));
-    config.rule_size = sizeof(rule) / sizeof(rule[0]);
+    config.rule_size = TABLE_SIZE(rule);
     config.rules = &rule[0];
     rule[0].type = vaapi_event_face_detected;
     rule[0].sensitivity = 1;
@@ -2584,6 +2804,315 @@ int32_t HTTPInterface::SetCameraParams(qmmf_camera_parameters params) {
   return ret;
 }
 
+int32_t HTTPInterface::CreateOverlay(uint32_t track_id, uint32_t *overlay_id,
+                                     struct qmmf_overlay_param_t *ov_params) {
+  if ((NULL == ov_params) || (NULL == overlay_id)) {
+      return BAD_VALUE;
+  }
+
+  OverlayParam params;
+  memset(&params, 0, sizeof(params));
+  auto ret = convertOvParams2QMMF(*ov_params, params);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Error converting qmmf overlay parameters: %d",
+          __func__, ret);
+    return ret;
+  }
+
+  ret = recorder_.CreateOverlayObject(track_id, params, overlay_id);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Overlay create failed: %d", __func__, ret);
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::DeleteOverlay(uint32_t track_id, uint32_t overlay_id) {
+  return recorder_.DeleteOverlayObject(track_id, overlay_id);
+}
+
+int32_t HTTPInterface::SetOverlay(uint32_t track_id, uint32_t overlay_id) {
+  return recorder_.SetOverlay(track_id, overlay_id);
+}
+
+int32_t HTTPInterface::RemoveOverlay(uint32_t track_id, uint32_t overlay_id) {
+  return recorder_.RemoveOverlay(track_id, overlay_id);
+}
+
+int32_t HTTPInterface::GetOverlay(uint32_t track_id, uint32_t overlay_id,
+                                  struct qmmf_overlay_param_t *ov_params) {
+  if (NULL == ov_params) {
+    return BAD_VALUE;
+  }
+
+  OverlayParam params;
+  memset(&params, 0, sizeof(params));
+  auto ret = recorder_.GetOverlayObjectParams(track_id, overlay_id, params);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Overlay query failed: %d", __func__, ret);
+    return ret;
+  }
+
+  memset(ov_params, 0, sizeof(qmmf_overlay_param_t));
+  ret = convertQMMF2OvParams(*ov_params, params);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Error converting overlay parameters: %d",
+          __func__, ret);
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::UpdateOverlay(uint32_t track_id, uint32_t overlay_id,
+                                     struct qmmf_overlay_param_t *ov_params) {
+  if (NULL == ov_params) {
+    return BAD_VALUE;
+  }
+
+  OverlayParam params;
+  memset(&params, 0, sizeof(params));
+  auto ret = convertOvParams2QMMF(*ov_params, params);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Error converting qmmf overlay parameters: %d",
+          __func__, ret);
+    return ret;
+  }
+
+  ret = recorder_.UpdateOverlayObjectParams(track_id, overlay_id, params);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Overlay update failed: %d", __func__, ret);
+  }
+
+  return ret;
+}
+
+template <typename entryType, class qmmfType, class entry> int32_t LookupQMMFValue(
+    entryType *table, size_t entryCount, entry val, qmmfType &found) {
+  int32_t ret = NAME_NOT_FOUND;
+  for (size_t i = 0; i < entryCount; i++) {
+    if (table[i].entry == val) {
+      found = table[i].qmmf_entry;
+      ret = NO_ERROR;
+      break;
+    }
+  }
+
+  return ret;
+}
+
+template <typename entryType, class qmmfType, class entry> int32_t LookupValue(
+    entryType *table, size_t entryCount, qmmfType val, entry &found) {
+  int32_t ret = NAME_NOT_FOUND;
+  for (size_t i = 0; i < entryCount; i++) {
+    if (table[i].qmmf_entry == val) {
+      found = table[i].entry;
+      ret = NO_ERROR;
+      break;
+    }
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
+                                            OverlayParam &params) {
+  auto ret = LookupQMMFValue(kOverlayTypeTable,
+                             TABLE_SIZE(kOverlayTypeTable),
+                             ovParams.ov_type, params.type);
+  if (NO_ERROR != ret) {
+    return ret;
+  }
+
+  switch(params.type) {
+    case OverlayType::kDateType:
+      ret = LookupQMMFValue(kOverlayPositionTable,
+                            TABLE_SIZE(kOverlayPositionTable),
+                            ovParams.position, params.location);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      params.color = ovParams.color;
+      ret = LookupQMMFValue(kOverlayDateTable,
+                            TABLE_SIZE(kOverlayDateTable),
+                            ovParams.date,
+                            params.date_time.date_format);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      ret = LookupQMMFValue(kOverlayTimeTable,
+                            TABLE_SIZE(kOverlayTimeTable),
+                            ovParams.time,
+                            params.date_time.time_format);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+      break;
+    case OverlayType::kUserText:
+      ret = LookupQMMFValue(kOverlayPositionTable,
+                            TABLE_SIZE(kOverlayPositionTable),
+                            ovParams.position, params.location);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      params.color = ovParams.color;
+      memset(params.user_text, '\0', sizeof(params.user_text));
+      strncpy(params.user_text, ovParams.user_text,
+              sizeof(params.user_text)-1);
+      break;
+    case OverlayType::kStaticImage:
+      ret = LookupQMMFValue(kOverlayPositionTable,
+                            TABLE_SIZE(kOverlayPositionTable),
+                            ovParams.position, params.location);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      params.image_info.width = ovParams.width;
+      params.image_info.height = ovParams.height;
+      memset(params.image_info.image_location, '\0',
+             sizeof(params.image_info.image_location));
+      strncpy(params.image_info.image_location, ovParams.image_location,
+              sizeof(params.image_info.image_location) -1);
+      break;
+    case OverlayType::kBoundingBox:
+      params.color = ovParams.color;
+      params.bounding_box.start_x = ovParams.start_x;
+      params.bounding_box.start_y = ovParams.start_y;
+      params.bounding_box.width = ovParams.width;
+      params.bounding_box.height = ovParams.height;
+      memset(params.bounding_box.box_name, '\0',
+             sizeof(params.bounding_box.box_name));
+      strncpy(params.bounding_box.box_name, ovParams.box_name,
+              sizeof(params.bounding_box.box_name)-1);
+      break;
+    case OverlayType::kPrivacyMask:
+      params.color = ovParams.color;
+      params.bounding_box.start_x = ovParams.start_x;
+      params.bounding_box.start_y = ovParams.start_y;
+      params.bounding_box.width = ovParams.width;
+      params.bounding_box.height = ovParams.height;
+      break;
+    default:
+      ALOGE("%s: Unsupported overlay type: %d", __func__, params.type);
+      return BAD_VALUE;
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
+                                            OverlayParam &params) {
+  auto ret = LookupValue(kOverlayTypeTable,
+                         TABLE_SIZE(kOverlayTypeTable),
+                         params.type, ovParams.ov_type);
+  if (NO_ERROR != ret) {
+    return ret;
+  }
+
+
+  switch(params.type) {
+
+    case OverlayType::kDateType:
+      ret = LookupValue(kOverlayPositionTable,
+                        TABLE_SIZE(kOverlayPositionTable),
+                        params.location, ovParams.position);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      ovParams.color = params.color;
+      ret = LookupValue(kOverlayDateTable,
+                        TABLE_SIZE(kOverlayDateTable),
+                        params.date_time.date_format, ovParams.date);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      ret = LookupValue(kOverlayTimeTable,
+                        TABLE_SIZE(kOverlayTimeTable),
+                        params.date_time.time_format, ovParams.time);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+      break;
+    case OverlayType::kUserText:
+      ret = LookupValue(kOverlayPositionTable,
+                        TABLE_SIZE(kOverlayPositionTable),
+                        params.location, ovParams.position);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      ovParams.color = params.color;
+      ovParams.user_text = (char *) malloc(sizeof(params.user_text));
+      if (ovParams.user_text) {
+        memset(ovParams.user_text, '\0', sizeof(params.user_text));
+        strncpy(ovParams.user_text, params.user_text,
+                sizeof(params.user_text) - 1);
+      } else {
+        ALOGE("%s: No memory for overlay user text!", __func__);
+        return NO_MEMORY;
+      }
+      break;
+    case OverlayType::kStaticImage:
+      ret = LookupValue(kOverlayPositionTable,
+                        TABLE_SIZE(kOverlayPositionTable),
+                        params.location, ovParams.position);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
+
+      ovParams.width = params.image_info.width;
+      ovParams.height = params.image_info.height;
+
+      ovParams.image_location = (char *) malloc(
+          sizeof(params.image_info.image_location));
+      if (ovParams.image_location) {
+        memset(ovParams.image_location, '\0',
+               sizeof(params.image_info.image_location));
+        strncpy(ovParams.image_location, params.image_info.image_location,
+                sizeof(params.image_info.image_location) - 1);
+      } else {
+        ALOGE("%s: No memory for overlay image location!", __func__);
+        return NO_MEMORY;
+      }
+      break;
+    case OverlayType::kBoundingBox:
+      ovParams.color = params.color;
+      ovParams.start_x = params.bounding_box.start_x;
+      ovParams.start_y = params.bounding_box.start_y;
+      ovParams.width = params.bounding_box.width;
+      ovParams.height = params.bounding_box.height;
+      ovParams.box_name = (char *) malloc(
+          sizeof(params.bounding_box.box_name));
+      if (ovParams.box_name) {
+        memset(ovParams.box_name, '\0',
+               sizeof(params.bounding_box.box_name));
+        strncpy(ovParams.box_name, params.bounding_box.box_name,
+                sizeof(params.bounding_box.box_name) - 1);
+      } else {
+        ALOGE("%s: No memory for bounding box name!", __func__);
+        return NO_MEMORY;
+      }
+      break;
+    case OverlayType::kPrivacyMask:
+      ovParams.color = params.color;
+      ovParams.start_x = params.bounding_box.start_x;
+      ovParams.start_y = params.bounding_box.start_y;
+      ovParams.width = params.bounding_box.width;
+      ovParams.height = params.bounding_box.height;
+      break;
+    default:
+      ALOGE("%s: Unsupported overlay type: %d", __func__, params.type);
+      return BAD_VALUE;
+  }
+
+    return ret;
+}
+
 void HTTPInterface::AudioTrackCb(uint32_t track_id,
                                  std::vector<BufferDescriptor> buffers,
                                  void *meta_param,
@@ -2742,8 +3271,6 @@ int32_t HTTPInterface::ReturnTrackBuffer(uint32_t track_id,
 void HTTPInterface::SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
                                BufferDescriptor buffer,  void *meta_param,
                                MetaParamType meta_type, size_t meta_size) {
-  char *res = NULL;
-  size_t base64_size;
 #if STORE_SNAPSHOT
   String8 file_path;
   size_t written_len;

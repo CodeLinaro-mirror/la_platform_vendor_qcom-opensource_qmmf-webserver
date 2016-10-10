@@ -291,6 +291,75 @@ int32_t qmmf_set_camera_params(qmmf_handle *handle,
 
     return handle->qmmf_mod.set_camera_params(&handle->qmmf_mod, params);
 }
+
+int32_t qmmf_create_overlay(qmmf_handle *handle, uint32_t track_id,
+                             uint32_t *overlay_id,
+                             struct qmmf_overlay_param_t *params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.create_overlay(&handle->qmmf_mod, track_id,
+                                           overlay_id, params);
+}
+
+int32_t qmmf_delete_overlay(qmmf_handle *handle, uint32_t track_id,
+                            uint32_t overlay_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.delete_overlay(&handle->qmmf_mod, track_id,
+                                           overlay_id);
+}
+
+int32_t qmmf_set_overlay(qmmf_handle *handle, uint32_t track_id,
+                         uint32_t overlay_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.set_overlay(&handle->qmmf_mod, track_id,
+                                        overlay_id);
+}
+
+int32_t qmmf_remove_overlay(qmmf_handle *handle, uint32_t track_id,
+                            uint32_t overlay_id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.remove_overlay(&handle->qmmf_mod, track_id,
+                                           overlay_id);
+}
+
+int32_t qmmf_get_overlay(qmmf_handle *handle, uint32_t track_id,
+                         uint32_t overlay_id,
+                         struct qmmf_overlay_param_t *params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.get_overlay(&handle->qmmf_mod, track_id,
+                                        overlay_id, params);
+}
+
+int32_t qmmf_update_overlay(qmmf_handle *handle, uint32_t track_id,
+                            uint32_t overlay_id,
+                            struct qmmf_overlay_param_t *params) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.update_overlay(&handle->qmmf_mod, track_id,
+                                           overlay_id, params);
+}
 */
 import "C"
 import "log"
@@ -365,6 +434,19 @@ type InputParameters struct {
     NRMode string
     HDRMode string
     IRMode string
+    OverlayId string
+    OverlayType string
+    OverlayPosition string
+    OverlayColor string
+    OverlayUserText string
+    OverlayWidth string
+    OverlayHeight string
+    OverlayStartX string
+    OverlayStartY string
+    OverlayImageLocation string
+    OverlayBoxName string
+    OverlayDate string
+    Overlaytime string
 }
 
 var input_params = InputParameters {
@@ -402,6 +484,19 @@ var input_params = InputParameters {
     "nr_mode",
     "hdr_mode",
     "ir_mode",
+    "ov_id",
+    "ov_type",
+    "ov_position",
+    "ov_color",
+    "ov_user_text",
+    "ov_width",
+    "ov_height",
+    "ov_start_x",
+    "ov_start_y",
+    "ov_image_location",
+    "ov_box_name",
+    "ov_date",
+    "ov_time",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -1114,6 +1209,637 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     }
 }
 
+func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
+                                          err int, res Result) {
+    res = Result{StatusSuccess, ErrorNone}
+    err = 0
+
+    var v = r.PostFormValue(input_params.OverlayType)
+    if 0 < len(v) {
+        ret.ov_type, err = GetOverlayTypeString(v)
+        if 0 != err {
+            res = Result {"Error parsing overlay type", ErrorTrue}
+            return ret, err, res
+        }
+    } else {
+        err = -1
+        res =  Result {"Overlay type is missing!", ErrorTrue}
+        return ret, err, res
+    }
+
+    switch  ret.ov_type {
+    case C.DATE_TIME:
+        v = r.PostFormValue(input_params.OverlayPosition)
+        if 0 < len(v) {
+            ret.position, err = GetOverlayPositionString(v)
+            if 0 != err {
+                res = Result {"Error parsing overlay position", ErrorTrue}
+                return ret, err, res
+            }
+        } else {
+            err = -1
+            res =  Result {"Overlay position is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        ret.color, err, res = queryUintParam(r, input_params.OverlayColor)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        v = r.PostFormValue(input_params.OverlayDate)
+        if 0 < len(v) {
+            ret.date, err = GetOverlayDateString(v)
+            if 0 != err {
+                res = Result {"Error parsing overlay date", ErrorTrue}
+                return ret, err, res
+            }
+        } else {
+            err = -1
+            res =  Result {"Overlay date parameter is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        v = r.PostFormValue(input_params.Overlaytime)
+        if 0 < len(v) {
+            ret.time, err = GetOverlayTimeString(v)
+            if 0 != err {
+                res = Result {"Error parsing overlay time", ErrorTrue}
+                return ret, err, res
+            }
+        } else {
+            err = -1
+            res =  Result {"Overlay time parameter is missing!", ErrorTrue}
+            return ret, err, res
+        }
+    case C.USERTEXT:
+        v = r.PostFormValue(input_params.OverlayPosition)
+        if 0 < len(v) {
+            ret.position, err = GetOverlayPositionString(v)
+            if 0 != err {
+                res = Result {"Error parsing overlay position", ErrorTrue}
+                return ret, err, res
+            }
+        } else {
+            err = -1
+            res =  Result {"Overlay position is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        ret.color, err, res = queryUintParam(r, input_params.OverlayColor)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        v = r.PostFormValue(input_params.OverlayUserText)
+        if 0 < len(v) {
+            ret.user_text = C.CString(v)
+        } else {
+            err = -1
+            res =  Result {"Overlay user text is missing!", ErrorTrue}
+            return ret, err, res
+        }
+    case C.STATICIMAGE:
+        v = r.PostFormValue(input_params.OverlayPosition)
+        if 0 < len(v) {
+            ret.position, err = GetOverlayPositionString(v)
+            if 0 != err {
+                res = Result {"Error parsing overlay position", ErrorTrue}
+                return ret, err, res
+            }
+        } else {
+            err = -1
+            res =  Result {"Overlay position is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        v = r.PostFormValue(input_params.OverlayImageLocation)
+        if 0 < len(v) {
+            ret.image_location = C.CString(v)
+        } else {
+            err = -1
+            res =  Result {"Overlay image location is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        ret.width, err, res = queryUintParam(r, input_params.OverlayWidth)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.height, err, res = queryUintParam(r, input_params.OverlayHeight)
+        if 0 != err {
+            return ret, err, res
+        }
+    case C.BOUNDINGBOX:
+        ret.color, err, res = queryUintParam(r, input_params.OverlayColor)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        v = r.PostFormValue(input_params.OverlayBoxName)
+        if 0 < len(v) {
+            ret.box_name = C.CString(v)
+        } else {
+            err = -1
+            res =  Result {"Overlay bounding box name is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        ret.start_x, err, res = queryUintParam(r, input_params.OverlayStartX)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_y, err, res = queryUintParam(r, input_params.OverlayStartY)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.width, err, res = queryUintParam(r, input_params.OverlayWidth)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.height, err, res = queryUintParam(r, input_params.OverlayHeight)
+        if 0 != err {
+            return ret, err, res
+        }
+    case C.PRIVACYMASK:
+        ret.color, err, res = queryUintParam(r, input_params.OverlayColor)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_x, err, res = queryUintParam(r, input_params.OverlayStartX)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_y, err, res = queryUintParam(r, input_params.OverlayStartY)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.width, err, res = queryUintParam(r, input_params.OverlayWidth)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.height, err, res = queryUintParam(r, input_params.OverlayHeight)
+        if 0 != err {
+            return ret, err, res
+        }
+    default:
+        err = -1
+        res = Result {"Unsupported overlay type!", ErrorTrue}
+        return ret, err, res
+    }
+
+    return ret, err, res
+}
+
+func GetStringOverlayTime(ovtime C.enum_qmmf_overlay_time_t) string {
+    switch ovtime {
+    case C.HHMMSS_24HR:
+        return "hhmmss_24hr"
+    case C.HHMMSS_AMPM:
+        return "hhmmss_ampm"
+    case C.HHMM_24HR:
+        return "hhmm_24hr"
+    case C.HHMM_AMPM:
+        return "hhmm_ampm"
+    }
+
+    return "invalid"
+}
+
+func GetOverlayDateString(ovdate string) (ret C.enum_qmmf_overlay_date_t,
+    err int) {
+    err = 0
+    switch ovdate {
+    case "yyyymmdd":
+        return C.YYYYMMDD, err
+    case "mmddyyyy":
+        return C.MMDDYYYY, err
+    default:
+        err = -1
+    }
+
+    return C.YYYYMMDD, err
+}
+
+func GetStringOverlayDate(ovdate C.enum_qmmf_overlay_date_t) string {
+    switch ovdate {
+    case C.YYYYMMDD:
+        return "yyyymmdd"
+    case C.MMDDYYYY:
+        return "mmddyyyy"
+    }
+
+    return "invalid"
+}
+
+func GetOverlayTimeString(ovtime string) (ret C.enum_qmmf_overlay_time_t,
+                                          err int) {
+    err = 0
+    switch ovtime {
+    case "hhmmss_24hr":
+        return C.HHMMSS_24HR, err
+    case "hhmmss_ampm":
+        return C.HHMMSS_AMPM, err
+    case "hhmm_24hr":
+        return C.HHMM_24HR, err
+    case "hhmm_ampm":
+        return C.HHMM_AMPM, err
+    default:
+        err = -1
+    }
+
+    return C.HHMMSS_24HR, err
+}
+
+func GetStringOverlayPosition(ovpos C.enum_qmmf_overlay_position_t) string {
+    switch ovpos {
+    case C.TOPLEFT:
+        return "topleft"
+    case C.TOPRIGHT:
+        return "topright"
+    case C.CENTER:
+        return "center"
+    case C.BOTTOMLEFT:
+        return "bottomleft"
+    case C.BOTTOMRIGHT:
+        return "bottomright"
+    case C.NONE:
+        return "none"
+    }
+
+    return "invalid"
+}
+
+func GetOverlayPositionString(ovposition string) (ret C.enum_qmmf_overlay_position_t,
+                                                  err int) {
+    err = 0
+    switch ovposition {
+    case "topleft":
+        return C.TOPLEFT, err
+    case "topright":
+        return C.TOPRIGHT, err
+    case "center":
+        return C.CENTER, err
+    case "bottomleft":
+        return C.BOTTOMLEFT, err
+    case "bottomright":
+        return C.BOTTOMRIGHT, err
+    case "none":
+        return C.NONE, err
+    default:
+        err = -1
+    }
+
+    return C.NONE, err
+}
+
+func GetStringOverlayType(ovtype C.enum_qmmf_overlay_type_t) string {
+    switch ovtype {
+    case C.DATE_TIME:
+        return "datetime"
+    case C.USERTEXT:
+        return "usertext"
+    case C.STATICIMAGE:
+        return "staticimage"
+    case C.BOUNDINGBOX:
+        return "boundingbox"
+    case C.PRIVACYMASK:
+        return "privacymask"
+    }
+
+    return "invalid"
+}
+
+func GetOverlayTypeString(ovtype string) (ret C.enum_qmmf_overlay_type_t,
+                                          err int) {
+    err = 0
+    switch ovtype {
+    case "datetime":
+        return C.DATE_TIME, err
+    case "usertext":
+        return C.USERTEXT, err
+    case "staticimage":
+        return C.STATICIMAGE, err
+    case "boundingbox":
+        return C.BOUNDINGBOX, err
+    case "privacymask":
+        return C.PRIVACYMASK, err
+    default:
+        err = -1
+    }
+    return C.DATE_TIME, err
+}
+
+func releaseOverlayParams(params *C.struct_qmmf_overlay_param_t) {
+    if nil != params.box_name {
+        C.free(unsafe.Pointer(params.box_name))
+    }
+
+    if nil != params.user_text {
+        C.free(unsafe.Pointer(params.user_text))
+    }
+
+    if nil != params.image_location {
+        C.free(unsafe.Pointer(params.image_location))
+    }
+}
+
+func PostCreateOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err int = 0
+    var overlayId = C.uint32_t(0)
+    var params = C.struct_qmmf_overlay_param_t {ov_type: C.DATE_TIME,
+                                                position: C.NONE,
+                                                color:0,
+                                                time: C.HHMMSS_24HR,
+                                                date: C.YYYYMMDD,
+                                                start_x:0,
+                                                start_y:0,
+                                                width:0,
+                                                height:0,
+                                                box_name:nil,
+                                                user_text:nil,
+                                                image_location:nil}
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params, err, res = ParseOverlayParams(r)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_create_overlay(qmmf_handle, track_id, &overlayId, &params);
+    if (0 != rc) {
+        var status = fmt.Sprintf("Error during overlay create : %d", rc)
+        res = Result{status, ErrorTrue}
+    } else {
+        var status = fmt.Sprintf("%d", overlayId)
+        res = Result{status, ErrorNone}
+    }
+
+    releaseOverlayParams(&params)
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostDeleteOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err int = 0
+    var overlayId = C.uint32_t(0)
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    overlayId, err, res = queryUintParam(r, input_params.OverlayId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_delete_overlay(qmmf_handle, track_id, overlayId);
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Error during overlay delete : %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostSetOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err int = 0
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var overlayId = C.uint32_t(0)
+    overlayId, err, res = queryUintParam(r, input_params.OverlayId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_set_overlay(qmmf_handle, track_id, overlayId);
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Error during overlay set : %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostRemoveOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err int = 0
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var overlayId = C.uint32_t(0)
+    overlayId, err, res = queryUintParam(r, input_params.OverlayId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_remove_overlay(qmmf_handle, track_id, overlayId);
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("Error during overlay remove : %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+
+    j, _ := json.Marshal(res)
+
+    w.Write(j)
+}
+
+func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err int = 0
+    var params = C.struct_qmmf_overlay_param_t {ov_type: C.DATE_TIME,
+                                                position: C.NONE,
+                                                color:0,
+                                                time: C.HHMMSS_24HR,
+                                                date: C.YYYYMMDD,
+                                                start_x:0,
+                                                start_y:0,
+                                                width:0,
+                                                height:0,
+                                                box_name:nil,
+                                                user_text:nil,
+                                                image_location:nil}
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var overlayId = C.uint32_t(0)
+    overlayId, err, res = queryUintParam(r, input_params.OverlayId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_get_overlay(qmmf_handle, track_id, overlayId, &params);
+    if (0 != rc) {
+        var status = fmt.Sprintf("Error during overlay get : %d", rc)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+    } else {
+        var ov_params = map[string]interface{} {
+            input_params.OverlayType   : GetStringOverlayType(params.ov_type),
+        }
+
+        switch params.ov_type {
+        case C.DATE_TIME:
+            ov_params[input_params.OverlayDate] = GetStringOverlayDate(params.date)
+            ov_params[input_params.Overlaytime] = GetStringOverlayTime(params.time)
+            ov_params[input_params.OverlayColor] = params.color
+            ov_params[input_params.OverlayPosition] =
+                GetStringOverlayPosition(params.position)
+        case C.USERTEXT:
+            ov_params[input_params.OverlayUserText] = C.GoString(params.user_text)
+            ov_params[input_params.OverlayColor] = params.color
+            ov_params[input_params.OverlayPosition] =
+                GetStringOverlayPosition(params.position)
+        case C.STATICIMAGE:
+            ov_params[input_params.OverlayWidth] = params.width
+            ov_params[input_params.OverlayHeight] = params.height
+            ov_params[input_params.OverlayImageLocation] =
+                C.GoString(params.image_location)
+            ov_params[input_params.OverlayPosition] =
+                GetStringOverlayPosition(params.position)
+        case C.BOUNDINGBOX:
+            ov_params[input_params.OverlayStartX] = params.start_x
+            ov_params[input_params.OverlayStartY] = params.start_y
+            ov_params[input_params.OverlayWidth] = params.width
+            ov_params[input_params.OverlayHeight] = params.height
+            ov_params[input_params.OverlayBoxName] = C.GoString(params.box_name)
+            ov_params[input_params.OverlayColor] = params.color
+        case C.PRIVACYMASK:
+            ov_params[input_params.OverlayColor] = params.color
+            ov_params[input_params.OverlayStartX] = params.start_x
+            ov_params[input_params.OverlayStartY] = params.start_y
+            ov_params[input_params.OverlayWidth] = params.width
+            ov_params[input_params.OverlayHeight] = params.height
+        }
+
+        j, _ := json.Marshal(ov_params)
+        w.Write(j)
+    }
+
+    releaseOverlayParams(&params)
+}
+
+func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err int = 0
+    var params = C.struct_qmmf_overlay_param_t {ov_type: C.DATE_TIME,
+                                                position: C.NONE,
+                                                color:0,
+                                                time: C.HHMMSS_24HR,
+                                                date: C.YYYYMMDD,
+                                                start_x:0,
+                                                start_y:0,
+                                                width:0,
+                                                height:0,
+                                                box_name:nil,
+                                                user_text:nil,
+                                                image_location:nil}
+
+    var track_id = C.uint32_t(0)
+    track_id, err, res = queryUintParam(r, input_params.TrackId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var overlayId = C.uint32_t(0)
+    overlayId, err, res = queryUintParam(r, input_params.OverlayId)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params, err, res = ParseOverlayParams(r)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_update_overlay(qmmf_handle, track_id, overlayId, &params);
+    if (0 != rc) {
+        var status = fmt.Sprintf("Error during overlay update : %d", rc)
+        res = Result{status, ErrorTrue}
+    } else {
+        var status = fmt.Sprintf("%d", overlayId)
+        res = Result{status, ErrorNone}
+    }
+
+    releaseOverlayParams(&params)
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnsupported, ErrorTrue}
@@ -1261,6 +1987,18 @@ func main() {
     r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/setcameraparam", PostSetCameraParamHandler).Methods("POST")
     r.HandleFunc("/setcameraparam", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/createoverlay", PostCreateOverlayHandler).Methods("POST")
+    r.HandleFunc("/createoverlay", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/deleteoverlay", PostDeleteOverlayHandler).Methods("POST")
+    r.HandleFunc("/deleteoverlay", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/setoverlay", PostSetOverlayHandler).Methods("POST")
+    r.HandleFunc("/setoverlay", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/removeoverlay", PostRemoveOverlayHandler).Methods("POST")
+    r.HandleFunc("/removeoverlay", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/getoverlay", PostGetOverlayHandler).Methods("POST")
+    r.HandleFunc("/getoverlay", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/updateoverlay", PostUpdateOverlayHandler).Methods("POST")
+    r.HandleFunc("/updateoverlay", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {
