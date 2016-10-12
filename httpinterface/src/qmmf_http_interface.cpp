@@ -42,10 +42,6 @@
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
 
-#ifndef MIN
-#define MIN(a, b) ((a) < (b) ? (a) : (b))
-#endif
-
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
 
 namespace qmmf {
@@ -1224,7 +1220,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         }
 
         if (0 < vam_config_.rule_size) {
-          VAMConfigParser::FreeConfig(vam_config_);
           memset(&vam_config_, 0, sizeof(vam_config_));
         }
 
@@ -2287,9 +2282,6 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
 int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
   vaapi_source_info info;
   struct vaapi_configuration config;
-  struct vaapi_rule rule[3];
-  struct vaapi_zone zone;
-  struct vaapi_point points[2];
   if (NULL == meta_data) {
     return BAD_VALUE;
   }
@@ -2360,40 +2352,32 @@ int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
       ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
       goto exit;
     }
-    VAMConfigParser::FreeConfig(vam_config_);
     memset(&vam_config_, 0, sizeof(vam_config_));
   } else {
     //FR&FD default rules configuration
-    memset(&config, 0, sizeof(config));
-    memset(&rule, 0, sizeof(rule));
-    memset(&zone, 0, sizeof(zone));
-    memset(&points, 0, sizeof(points));
-    config.rule_size = TABLE_SIZE(rule);
-    config.rules = &rule[0];
-    rule[0].type = vaapi_event_face_detected;
-    rule[0].sensitivity = 1;
-    rule[0].minimum_size = 10;
-    rule[0].zone_size = 1;
-    rule[0].zones = &zone;
-    rule[1].type = vaapi_event_face_recognized;
-    rule[1].sensitivity = 1;
-    rule[1].minimum_size = 10;
-    rule[1].zone_size = 1;
-    rule[1].zones = &zone;
-    rule[2].type = vaapi_event_object_detected;
-    rule[2].sensitivity = 20;
-    rule[2].minimum_size = 10;
-    rule[2].zone_size = 1;
-    rule[2].zones = &zone;
-    memset(zone.id, '1', VAAPI_UUID_LEN);
-    zone.id[VAAPI_UUID_LEN-1] = '\0';
-    zone.zone_type = vaapi_line;
-    zone.point_size = 2;
-    zone.points = points;
-    points[0].x = 0;
-    points[0].y = 0;
-    points[1].x = meta_data->plane_info[0].width;
-    points[1].y = meta_data->plane_info[0].height;
+    config.rule_size = 3;
+    config.rules[0].type = vaapi_event_face_detected;
+    config.rules[0].sensitivity = 1;
+    config.rules[0].minimum_size = 10;
+    config.rules[0].zone_size = 1;
+    memset(config.rules[0].zones[0].id, '1', VAAPI_UUID_LEN);
+    config.rules[0].zones[0].id[VAAPI_UUID_LEN-1] = '\0';
+    config.rules[0].zones[0].zone_type = vaapi_line;
+    config.rules[0].zones[0].point_size = 2;
+    config.rules[0].zones[0].points[0].x = 0;
+    config.rules[0].zones[0].points[0].y = 0;
+    config.rules[0].zones[0].points[1].x = meta_data->plane_info[0].width;
+    config.rules[0].zones[0].points[1].y = meta_data->plane_info[0].height;
+    config.rules[1].type = vaapi_event_face_recognized;
+    config.rules[1].sensitivity = 1;
+    config.rules[1].minimum_size = 10;
+    config.rules[1].zone_size = 1;
+    config.rules[1].zones[0] = config.rules[0].zones[0];
+    config.rules[2].type = vaapi_event_object_detected;
+    config.rules[2].sensitivity = 20;
+    config.rules[2].minimum_size = 10;
+    config.rules[2].zone_size = 1;
+    config.rules[2].zones[0] = config.rules[0].zones[0];
     ret = vaapi_set_config(&config);
     if (VAM_OK != ret) {
       ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
@@ -2638,7 +2622,6 @@ int32_t HTTPInterface::VAMConfig(const char *json_config) {
   ret = parser.Init();
   if (NO_ERROR == ret) {
     if (0 < vam_config_.rule_size) {
-      VAMConfigParser::FreeConfig(vam_config_);
       memset(&vam_config_, 0, sizeof(vam_config_));
     }
 
@@ -2652,7 +2635,6 @@ int32_t HTTPInterface::VAMConfig(const char *json_config) {
         if (VAM_OK != ret) {
           ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
         }
-        VAMConfigParser::FreeConfig(vam_config_);
         memset(&vam_config_, 0, sizeof(vam_config_));
       }
     }
