@@ -768,20 +768,20 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.hevc.ratecontrol_type =
           VideoRateControlType::kMaxBitrate;
       video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 51;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 51;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 51;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 27;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 28;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 28;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_QP_mode = 0x7;
       video_track_param.codec_param.hevc.qp_params.enable_qp_range = true;
       video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 44;
       video_track_param.codec_param.hevc.qp_params.enable_qp_IBP_range = true;
       video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 44;
       video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 44;
       video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 44;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
@@ -792,20 +792,20 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.avc.ratecontrol_type =
           VideoRateControlType::kMaxBitrate;
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 51;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 51;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 51;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 28;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 28;
       video_track_param.codec_param.avc.qp_params.init_qp.init_QP_mode = 0x7;
       video_track_param.codec_param.avc.qp_params.enable_qp_range = true;
       video_track_param.codec_param.avc.qp_params.qp_range.min_QP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 51;
+      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 44;
       video_track_param.codec_param.avc.qp_params.enable_qp_IBP_range = true;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_IQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 51;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 44;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_PQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 51;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 44;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 51;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 44;
       break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
