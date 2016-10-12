@@ -133,7 +133,7 @@
     * track_codec - Codec to be used for this video track. Values should be within this range {0 (->HEVC), 1 (->AVC), 2 (->YUV), 3 (->RDI), 4 (->RAWIDEAL)}.
     * bitrate - In case of HEVC or AVC
     * framerate - Framerate with which the track will run.
-    * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data' directory), 3 (->3GP muxing, stored in the local device '/data' directory), 4 (->MpegTs muxing, stored in the local device '/data' directory), 5 (->RTMP streaming)}
+    * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data' directory), 3 (->3GP muxing, stored in the local device '/data' directory), 4 (->MpegTs muxing and streaming over RTSP), 5 (->RTMP streaming)}
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.
  * Arguments

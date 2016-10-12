@@ -132,7 +132,8 @@ typedef struct qmmf_image_param_t {
 } qmmf_image_param;
 
 typedef struct qmmf_image_result_t {
-  char *snapshot_base64;
+  uint8_t *snapshot_buffer;
+  size_t snapshot_size;
   int64_t timestamp;
 } qmmf_image_result;
 

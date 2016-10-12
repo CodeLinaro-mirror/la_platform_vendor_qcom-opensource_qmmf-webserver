@@ -38,9 +38,6 @@
 #include <utils/Errors.h>
 #include <VAM/vaapi.h>
 #include <json.h>
-extern "C" {
-#include <libavutil/base64.h>
-}
 
 #include "qmmf_http_interface.h"
 
@@ -63,7 +60,14 @@ typedef struct RTSPContext_t {
     que_t *rtsp_video_queue;
     que_t *rtsp_audio_queue;
     que_t *rtsp_meta_queue;
-    VideoFormat format_type;
+    uint32_t meta_track_id;
+    tEsFmt audio_codec_id;
+    FS_IDX_et audio_idx;
+    CH_CFG_et audio_channels;
+    PROFILE_et audio_profile;
+    uint32_t video_track_id;
+    tEsFmt video_codec_id;
+    size_t frame_rate;
     bool is_mp2ts;
     uint16_t rtsp_port;
     char *rtsp_url;
@@ -79,6 +83,16 @@ typedef struct AVCLevelMap_t {
   uint8_t value;
 } AVCLevelMap;
 
+typedef struct HEVCProfileMap_t {
+  HEVCProfileType profile;
+  uint8_t value;
+} HEVCProfileMap;
+
+typedef struct HEVCLevelMap_t {
+  HEVCLevelType level;
+  uint8_t value;
+} HEVCLevelMap;
+
 typedef struct VAMContext_t {
   bool present;
   bool active;
@@ -91,6 +105,17 @@ typedef struct VAMPendingBuffer_t {
   uint32_t session_id;
   BufferDescriptor buffer;
 }VAMPendingBuffer;
+
+typedef struct audio_sampling_es_t {
+    FS_IDX_et fs_Idx;
+    size_t sampling_rate;
+} audio_sampling_es;
+
+typedef enum rtsp_input_t {
+  RTSP_VIDEO = 0,
+  RTSP_AUDIO,
+  RTSP_META,
+} rtsp_input;
 
 class HTTPInterface {
  public:
@@ -150,16 +175,30 @@ class HTTPInterface {
   int32_t VAMConfig(const char *json_config);
   int32_t VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info);
 
-  int32_t InitRTSPServerLocked(uint32_t track_id,
-                               const VideoTrackCreateParam &param);
-  int32_t QueueRTSPBuffersLocked(uint32_t track_id,
-                           std::vector<BufferDescriptor> &buffers);
-  int32_t CloseRTSPServerLocked(uint32_t track_id);
+  int32_t InitRTSPServerLocked(uint32_t session_id);
+  int32_t QueueRTSPBuffersLocked(uint32_t session_id,
+                                 std::vector<BufferDescriptor> &buffers,
+                                 rtsp_input input);
+  int32_t CloseRTSPServerLocked(uint32_t session_id);
+  int32_t AddRTSPVideoLocked(uint32_t session_id,
+                             uint32_t track_id,
+                             const VideoTrackCreateParam &video,
+                             qmmf_video_track_output output);
+  int32_t UpdateTrackRTSPURLLocked(uint32_t track_id, const char *url);
+  int32_t RemoveRTSPVideoLocked(uint32_t session_id);
+  FS_IDX_et FindAudioSampleIndex(size_t audio_rate);
+  int32_t AddRTSPAudioLocked(uint32_t session_id,
+                             const qmmf_audio_track_param &audio);
+  int32_t RemoveRTSPAudioLocked(uint32_t session_id);
 
   int32_t InitMuxerLocked(uint32_t session_id,
                           qmmf_muxer_init &init_params);
   int32_t AddAudMuxParmsLocked(const qmmf_audio_track_param &audio);
   int32_t RemoveAudMuxParmsLocked(uint32_t session_id);
+  int32_t getAVCProfileLevel(const VideoTrackCreateParam &video,
+                             uint8_t &level, uint8_t &profile);
+  int32_t getHEVCProfileLevel(const VideoTrackCreateParam &video,
+                              uint8_t &level, uint8_t &profile);
   int32_t AddVidMuxParmsLocked(uint32_t session_id,
                                uint32_t track_id,
                                const VideoTrackCreateParam &video,
@@ -223,8 +262,11 @@ class HTTPInterface {
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
+  static const HEVCProfileMap kHEVCMuxerProfiles[];
+  static const HEVCLevelMap kHEVCMuxerLevels[];
   static const char kVAMDynamicPath[];
   static const char kVAMDataPath[];
+  static const audio_sampling_es kAudioSamplingIndices[];
 };
 
 const char HTTPInterface::kMuxedFileName[] = "/data/session_%d.%s";
@@ -243,6 +285,35 @@ const AVCLevelMap HTTPInterface::kAVCMuxerLevels[] = {
     {AVCLevelType::kLevel5_2, 52},
 };
 
+const HEVCProfileMap HTTPInterface::kHEVCMuxerProfiles[] = {
+    {HEVCProfileType::kMain, 77},
+};
+
+const HEVCLevelMap HTTPInterface::kHEVCMuxerLevels[] = {
+    {HEVCLevelType::kLevel3, 30},
+    {HEVCLevelType::kLevel4, 40},
+    {HEVCLevelType::kLevel5, 50},
+    {HEVCLevelType::kLevel5_1, 51},
+    {HEVCLevelType::kLevel5_2, 52},
+};
+
+const audio_sampling_es HTTPInterface::kAudioSamplingIndices [] = {
+        {FS_IDX_96, 96000},
+        {FS_IDX_88, 88200},
+        {FS_IDX_64, 64000},
+        {FS_IDX_48, 48000},
+        {FS_IDX_44, 44100},
+        {FS_IDX_32, 32000},
+        {FS_IDX_24, 24000},
+        {FS_IDX_22, 22050},
+        {FS_IDX_16, 16000},
+        {FS_IDX_12, 12000},
+        {FS_IDX_11, 11025},
+        {FS_IDX_08, 8000},
+        {FS_IDX_07, 7350},
+        {FS_IDX_MAX, 0}
+};
+
 extern "C" {
 qmmf_http_interface QMMF_MODULE = {
     HTTPInterface::Open,
@@ -250,7 +321,7 @@ qmmf_http_interface QMMF_MODULE = {
 };
 }
 
-const char HTTPInterface::kVAMDynamicPath[] = "/data/misc/camera"; //TODO: Add valid paths
+const char HTTPInterface::kVAMDynamicPath[] = "/data/misc/camera";
 const char HTTPInterface::kVAMDataPath[] = "/data/misc/camera";
 
 HTTPInterface::HTTPInterface() :
@@ -658,12 +729,21 @@ int32_t HTTPInterface::CreateSession(uint32_t *session_id) {
 int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   auto ret = recorder_.DeleteSession(session_id);
 
+  Mutex::Autolock l(lock_);
   ssize_t idx = muxers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     MuxInterface *mux = muxers_.valueAt(idx);
     muxers_.removeItemsAt(idx, 1);
     delete mux;
     muxer_params_.removeItem(session_id);
+  }
+
+  idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    ret = CloseRTSPServerLocked(session_id);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, ret);
+    }
   }
 
   return ret;
@@ -681,51 +761,51 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
-      video_track_param.codec_param.hevc.idr_interval = 1;
+      video_track_param.codec_param.hevc.idr_interval = 4;
       video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
       video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
       video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
       video_track_param.codec_param.hevc.ratecontrol_type =
-          VideoRateControlType::kVariable;
+          VideoRateControlType::kMaxBitrate;
       video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 26;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 26;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 26;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 27;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 28;
+      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 28;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_QP_mode = 0x7;
       video_track_param.codec_param.hevc.qp_params.enable_qp_range = true;
-      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 1;
-      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 26;
+      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 44;
       video_track_param.codec_param.hevc.qp_params.enable_qp_IBP_range = true;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 1;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 51;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 1;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 51;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 1;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 26;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 44;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 26;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 44;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 26;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 44;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
-      video_track_param.codec_param.avc.idr_interval = 1;
+      video_track_param.codec_param.avc.idr_interval = 4;
       video_track_param.codec_param.avc.bitrate  = track_parms.bitrate;
       video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
       video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
       video_track_param.codec_param.avc.ratecontrol_type =
-          VideoRateControlType::kConstant;
+          VideoRateControlType::kMaxBitrate;
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 56;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 56;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 56;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 28;
+      video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 28;
       video_track_param.codec_param.avc.qp_params.init_qp.init_QP_mode = 0x7;
       video_track_param.codec_param.avc.qp_params.enable_qp_range = true;
       video_track_param.codec_param.avc.qp_params.qp_range.min_QP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 56;
+      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 44;
       video_track_param.codec_param.avc.qp_params.enable_qp_IBP_range = true;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_IQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 56;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 44;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_PQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 56;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 44;
       video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 56;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 44;
       break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
@@ -780,17 +860,17 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   int32_t stat;
   switch (track_parms.output) {
     case TRACK_OUTPUT_RTSP:
-      stat = InitRTSPServerLocked(track_parms.track_id, video_track_param);
+    case TRACK_OUTPUT_MPEGTS:
+      stat = AddRTSPVideoLocked(track_parms.session_id, track_parms.track_id,
+                                video_track_param,
+                                (qmmf_video_track_output) track_parms.output);
       if (INVALID_OPERATION == stat) {
         ALOGV("%s: RTSP link not supported!", __func__);
       } else if (NO_ERROR != stat) {
-        ALOGE("%s: Unable to initialize RTSP server: %d", __func__,
+        ALOGE("%s: Unable to add video track to RTSP session: %d", __func__,
               stat);
         ret = stat;
-      }
-      {
-        RTSPContext rtsp_ctx = rtsp_servers_.valueFor(track_parms.track_id);
-        status.rtsp_url = rtsp_ctx.rtsp_url;
+        goto exit;
       }
       break;
     case TRACK_OUTPUT_VAM:
@@ -800,23 +880,20 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
 
-      stat = InitRTSPServerLocked(track_parms.track_id, video_track_param);
+      stat = AddRTSPVideoLocked(track_parms.session_id, track_parms.track_id,
+                                video_track_param,
+                                (qmmf_video_track_output) track_parms.output);
       if (INVALID_OPERATION == stat) {
         ALOGV("%s: RTSP link not supported!", __func__);
       } else if (NO_ERROR != stat) {
-        ALOGE("%s: Unable to initialize RTSP server: %d", __func__,
+        ALOGE("%s: Unable to add video track to RTSP server: %d", __func__,
               stat);
         ret = stat;
         goto exit;
       }
-      {
-        RTSPContext rtsp_ctx = rtsp_servers_.valueFor(track_parms.track_id);
-        status.rtsp_url = rtsp_ctx.rtsp_url;
-      }
       break;
     case TRACK_OUTPUT_MP4:
     case TRACK_OUTPUT_3GP:
-    case TRACK_OUTPUT_MPEGTS:
       ret = AddVidMuxParmsLocked(track_parms.session_id, track_parms.track_id,
                                  video_track_param,
                                  (qmmf_video_track_output) track_parms.output);
@@ -859,10 +936,11 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
 
     switch(status.output) {
       case TRACK_OUTPUT_RTSP:
-        ret = CloseRTSPServerLocked(track_id);
+      case TRACK_OUTPUT_MPEGTS:
+        ret = RemoveRTSPVideoLocked(session_id);
         if (NO_ERROR != ret) {
-          ALOGE("%s: Unable to close RTSP server: %d", __func__,
-                     ret);
+          ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
+                __func__, ret);
         }
 
         break;
@@ -878,15 +956,14 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
           memset(&vam_config_, 0, sizeof(vam_config_));
         }
 
-        ret = CloseRTSPServerLocked(track_id);
+        ret = RemoveRTSPVideoLocked(session_id);
         if (NO_ERROR != ret) {
-          ALOGE("%s: Unable to close RTSP server: %d", __func__,
-                     ret);
+          ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
+                __func__, ret);
         }
         break;
       case TRACK_OUTPUT_MP4:
       case TRACK_OUTPUT_3GP:
-      case TRACK_OUTPUT_MPEGTS:
         ret = RemoveVidMuxParmsLocked(session_id);
         if (NO_ERROR != ret) {
           ALOGE("%s: Failed to remote video track from muxer!\n", __func__);
@@ -968,10 +1045,20 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   Mutex::Autolock l(lock_);
   session_map_.add(track_parms.track_id, track_parms.session_id);
 
+  int32_t stat;
   switch (track_parms.output) {
+    case AUDIO_TRACK_OUTPUT_MPEGTS:
+      stat = AddRTSPAudioLocked(track_parms.session_id, track_parms);
+      if (INVALID_OPERATION == stat) {
+        ALOGV("%s: RTSP link not supported!", __func__);
+      } else if (NO_ERROR != stat) {
+        ALOGE("%s: Unable to add audio track to RTSP session: %d", __func__,
+              stat);
+        ret = stat;
+      }
+      break;
     case AUDIO_TRACK_OUTPUT_MP4:
     case AUDIO_TRACK_OUTPUT_3GP:
-    case AUDIO_TRACK_OUTPUT_MPEGTS:
       ret = AddAudMuxParmsLocked(track_parms);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to setup audio muxer parameters!\n", __func__);
@@ -1003,12 +1090,18 @@ int32_t HTTPInterface::DeleteAudioTrack(uint32_t session_id,
     audio_tracks_.removeItem(track_id);
 
     switch(status.output) {
+      case AUDIO_TRACK_OUTPUT_MPEGTS:
+        ret = RemoveRTSPAudioLocked(session_id);
+        if (NO_ERROR !=ret ) {
+          ALOGE("%s: Failed to remove audio track from RTSP session!\n",
+                __func__);
+        }
+        break;
       case AUDIO_TRACK_OUTPUT_MP4:
       case AUDIO_TRACK_OUTPUT_3GP:
-      case AUDIO_TRACK_OUTPUT_MPEGTS:
         ret = RemoveAudMuxParmsLocked(session_id);
         if (NO_ERROR != ret) {
-          ALOGE("%s: Failed to remote audio track from muxer!\n", __func__);
+          ALOGE("%s: Failed to remove audio track from muxer!\n", __func__);
         }
         break;
       default:
@@ -1038,6 +1131,15 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
       auto ret = InitMuxerLocked(session_id, init_params);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to initialize muxer!\n", __func__);
+        return ret;
+      }
+    }
+
+    ssize_t rtsp_idx = rtsp_servers_.indexOfKey(session_id);
+    if (NAME_NOT_FOUND != rtsp_idx) {
+      auto ret = InitRTSPServerLocked(session_id);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to initialize RTSP server: %d!\n", __func__, ret);
         return ret;
       }
     }
@@ -1190,12 +1292,41 @@ EXIT:
   return NULL;
 }
 
-int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
-                                            const VideoTrackCreateParam &param) {
-  RTSPContext_t rtsp_ctx;
-  memset(&rtsp_ctx, 0, sizeof(rtsp_ctx));
+int32_t HTTPInterface::UpdateTrackRTSPURLLocked(uint32_t track_id,
+                                                const char *url) {
+  ssize_t idx = video_tracks_.indexOfKey(track_id);
+  if (0 <= idx) {
+    qmmf_video_track_status status = video_tracks_.valueAt(idx);
+    status.rtsp_url = url;
+    video_tracks_.replaceValueAt(idx, status);
+  } else {
+    ALOGE("%s: Track with id %d not present!\n", __func__);
+    return BAD_VALUE;
+  }
 
-  rtsp_ctx.rtsp_port = DEFAULT_PORT + track_id;
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
+  RTSPContext rtsp_ctx;
+  ssize_t idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_ctx = rtsp_servers_.valueAt(idx);
+  } else {
+    ALOGE("%s: RTSP server context missing!\n", __func__);
+    return NO_INIT;
+  }
+
+  if (0 == rtsp_ctx.rtsp_port) {
+    ALOGE("%s: Invalid RTSP port!\n", __func__);
+    return NO_INIT;
+  }
+
+  if (NULL != rtsp_ctx.rtsp_server) {
+    ALOGD("%S: RTSP server already initialized!\n", __func__);
+    return NO_ERROR;
+  }
+
   rtsp_ctx.rtsp_server = new RtspServerInterface(rtsp_ctx.rtsp_port);
   if (NULL == rtsp_ctx.rtsp_server) {
     ALOGE("%s: No memory for RTSP server!", __func__);
@@ -1203,30 +1334,33 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
   }
   rtsp_ctx.rtsp_server->CreateSMS();
 
-  switch (param.format_type) {
-    case VideoFormat::kAVC:
-      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
-      rtsp_ctx.rtsp_server->AddVideoSMSSToSMS(VIDEO_FORMAT_H264,
-                                              param.frame_rate,
-                                              rtsp_ctx.rtsp_video_queue);
-      break;
-    case VideoFormat::kYUV:
-      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_meta_queue);
-      rtsp_ctx.rtsp_server->AddMetaSMSSToSMS(rtsp_ctx.rtsp_meta_queue,
-                                             param.frame_rate);
-      break;
-    case VideoFormat::kHEVC:
-      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
-      rtsp_ctx.rtsp_server->AddVideoSMSSToSMS(VIDEO_FORMAT_H265,
-                                              param.frame_rate,
-                                              rtsp_ctx.rtsp_video_queue);
-      break;
-    case VideoFormat::kBayerRDI:
-    case VideoFormat::kBayerIdeal:
-    default:
-      ALOGE("%s: Unsupported codec: %d\n", __func__, param.codec_param);
-      delete rtsp_ctx.rtsp_server;
-      return INVALID_OPERATION;
+  if (rtsp_ctx.is_mp2ts) {
+    rtsp_ctx.rtsp_server->AddESTsSMSSToSMS(rtsp_ctx.video_codec_id,
+                                           rtsp_ctx.frame_rate,
+                                           rtsp_ctx.rtsp_video_queue,
+                                           rtsp_ctx.audio_codec_id,
+                                           rtsp_ctx.audio_channels,
+                                           rtsp_ctx.audio_idx,
+                                           rtsp_ctx.audio_profile,
+                                           rtsp_ctx.rtsp_audio_queue);
+  } else {
+    switch (rtsp_ctx.video_codec_id) {
+      case VIDEO_FORMAT_H264:
+      case VIDEO_FORMAT_H265:
+        rtsp_ctx.rtsp_server->AddVideoSMSSToSMS(rtsp_ctx.video_codec_id,
+                                                rtsp_ctx.frame_rate,
+                                                rtsp_ctx.rtsp_video_queue);
+        break;
+      case VIDEO_FORMAT_YUV:
+        rtsp_ctx.rtsp_server->AddMetaSMSSToSMS(rtsp_ctx.rtsp_meta_queue,
+                                               rtsp_ctx.frame_rate);
+        break;
+      default:
+        ALOGE("%s: Unsupported codec: %d\n",
+              __func__, rtsp_ctx.video_codec_id);
+        delete rtsp_ctx.rtsp_server;
+        return INVALID_OPERATION;
+    }
   }
 
   rtsp_ctx.rtsp_server->StartTaskScheduler();
@@ -1235,33 +1369,57 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t track_id,
       rtsp_ctx.rtsp_url = (char *) malloc(url_size);
       if (rtsp_ctx.rtsp_url) {
           rtsp_ctx.rtsp_server->GetURL(rtsp_ctx.rtsp_url, url_size);
+
+          if (0 < rtsp_ctx.video_track_id) {
+            UpdateTrackRTSPURLLocked(rtsp_ctx.video_track_id,
+                                     rtsp_ctx.rtsp_url);
+          }
+
+          if (0 < rtsp_ctx.meta_track_id) {
+            UpdateTrackRTSPURLLocked(rtsp_ctx.meta_track_id,
+                                     rtsp_ctx.rtsp_url);
+          }
       } else {
         ALOGE("%s: No resources for URL string!", __func__);
       }
   } else {
     ALOGE("%s: RTSP URL size is invalid!", __func__);
   }
-  rtsp_ctx.format_type = param.format_type;
-  rtsp_servers_.add(track_id, rtsp_ctx);
+
+  rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
 
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t track_id)
+int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id)
 {
-  ssize_t idx = rtsp_servers_.indexOfKey(track_id);
+  ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (0 <= idx) {
     RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
     rtsp_ctx.rtsp_server->StopTaskScheduler();
     rtsp_ctx.rtsp_server->ResetRtspServer();
-    RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
-    RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
-    free(rtsp_ctx.rtsp_url);
+
+    if (NULL != rtsp_ctx.rtsp_meta_queue) {
+      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
+    }
+
+    if (NULL != rtsp_ctx.rtsp_video_queue) {
+      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
+    }
+
+    if (NULL != rtsp_ctx.rtsp_audio_queue) {
+      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_audio_queue);
+    }
+
+    if (NULL != rtsp_ctx.rtsp_url) {
+      free(rtsp_ctx.rtsp_url);
+    }
+
     delete rtsp_ctx.rtsp_server;
-    rtsp_servers_.removeItemsAt(idx, 1);
+    rtsp_servers_.removeItem(session_id);
   } else {
-    ALOGE("%s: No RTSP server present for track id: %d", __func__,
-               track_id);
+    ALOGE("%s: No RTSP server present for session id: %d", __func__,
+          session_id);
   }
 
   return NO_ERROR;
@@ -1276,9 +1434,6 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param &audio)
       break;
     case AUDIO_TRACK_OUTPUT_3GP:
       brand = MUX_BRAND_3GP;
-      break;
-    case AUDIO_TRACK_OUTPUT_MPEGTS:
-      brand = MUX_BRAND_MP2TS;
       break;
     default:
       ALOGE("%s: Unsupported output:%d\n", __func__, audio.output);
@@ -1339,16 +1494,8 @@ int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
-                                            uint32_t track_id,
-                                            const VideoTrackCreateParam &video,
-                                            qmmf_video_track_output output) {
-  qmmf_muxer_init params;
-  MUX_brand_type brand;
-  if (VideoFormat::kAVC != video.format_type) { //Muxer supports AVC for now
-    return BAD_VALUE;
-  }
-
+int32_t HTTPInterface::getAVCProfileLevel(const VideoTrackCreateParam &video,
+                                          uint8_t &level, uint8_t &profile) {
   size_t profile_count = sizeof(kAVCMuxerProfiles) /
       sizeof(kAVCMuxerProfiles[0]);
   size_t profile_idx, level_idx;
@@ -1379,6 +1526,277 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
     return INVALID_OPERATION;
   }
 
+  profile = kAVCMuxerProfiles[profile_idx].value;
+  level = kAVCMuxerLevels[level_idx].value;
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
+                                          uint8_t &level, uint8_t &profile) {
+  size_t profile_count = sizeof(kHEVCMuxerProfiles) /
+      sizeof(kHEVCMuxerProfiles[0]);
+  size_t profile_idx, level_idx;
+  bool found = false;
+  for (profile_idx = 0; profile_idx < profile_count; profile_idx++) {
+    if (kHEVCMuxerProfiles[profile_idx].profile ==
+        video.codec_param.hevc.profile) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    ALOGE("%s: HEVC profile not found!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  size_t level_count = sizeof(kHEVCMuxerLevels) /
+      sizeof(kHEVCMuxerLevels[0]);
+  found = false;
+  for (level_idx = 0; level_idx < level_count; level_idx++) {
+    if (kHEVCMuxerLevels[level_idx].level == video.codec_param.hevc.level) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    ALOGE("%s: HEVC level not found!\n", __func__);
+    return INVALID_OPERATION;
+  }
+
+  profile = kHEVCMuxerProfiles[profile_idx].value;
+  level = kHEVCMuxerLevels[level_idx].value;
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
+                                          uint32_t track_id,
+                                          const VideoTrackCreateParam &video,
+                                          qmmf_video_track_output output) {
+  RTSPContext rtsp_ctx;
+  ssize_t idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    if (NULL != rtsp_ctx.rtsp_video_queue) {
+      ALOGE("%s: Video stream already present in the RTSP session!\n",
+            __func__);
+      return ALREADY_EXISTS;
+    }
+  } else {
+    memset(&rtsp_ctx, 0, sizeof(rtsp_ctx));
+  }
+
+  rtsp_ctx.rtsp_port = DEFAULT_PORT + track_id;
+  rtsp_ctx.is_mp2ts = (output == TRACK_OUTPUT_MPEGTS) ? true : false;
+
+  switch (video.format_type) {
+    case VideoFormat::kAVC:
+      rtsp_ctx.video_codec_id = VIDEO_FORMAT_H264;
+      rtsp_ctx.video_track_id = track_id;
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
+      break;
+    case VideoFormat::kHEVC:
+      rtsp_ctx.video_codec_id = VIDEO_FORMAT_H265;
+      rtsp_ctx.video_track_id = track_id;
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_video_queue);
+      break;
+    case VideoFormat::kYUV:
+      if (rtsp_ctx.is_mp2ts) {
+        ALOGE("%s: Mpeg2TS dosn't support YUV tracks!\n", __func__);
+        return INVALID_OPERATION;
+      }
+      rtsp_ctx.meta_track_id = track_id;
+      rtsp_ctx.video_codec_id = VIDEO_FORMAT_YUV;
+      RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_meta_queue);
+      break;
+    case VideoFormat::kBayerRDI:
+    case VideoFormat::kBayerIdeal:
+    default:
+      ALOGE("%s: Unsupported codec: %d\n", __func__, video.codec_param);
+      return INVALID_OPERATION;
+  }
+  rtsp_ctx.frame_rate = video.frame_rate;
+
+
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+  } else {
+    rtsp_servers_.add(session_id, rtsp_ctx);
+  }
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
+  RTSPContext rtsp_ctx;
+  ssize_t idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    if ((NULL == rtsp_ctx.rtsp_video_queue) &&
+        (NULL == rtsp_ctx.rtsp_meta_queue)) {
+      ALOGE("%s: Video stream not present in RTSP session!\n",
+            __func__);
+      return NO_INIT;
+    }
+
+    if (NULL != rtsp_ctx.rtsp_video_queue) {
+      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
+      rtsp_ctx.rtsp_video_queue = NULL;
+    }
+
+    if (NULL != NULL == rtsp_ctx.rtsp_meta_queue) {
+      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
+      rtsp_ctx.rtsp_meta_queue = NULL;
+    }
+
+    rtsp_ctx.video_codec_id = ES_FORMAT_MAX;
+    rtsp_ctx.is_mp2ts = false;
+    rtsp_ctx.rtsp_port = 0;
+    rtsp_ctx.video_track_id = 0;
+    rtsp_ctx.meta_track_id = 0;
+    if (NULL != rtsp_ctx.rtsp_url) {
+      free(rtsp_ctx.rtsp_url);
+      rtsp_ctx.rtsp_url = NULL;
+    }
+
+    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+  } else {
+    ALOGE("%s: No RTSP session found!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
+  RTSPContext rtsp_ctx;
+  ssize_t idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    if (NULL == rtsp_ctx.rtsp_audio_queue) {
+      ALOGE("%s: Audio stream not present in RTSP session!\n",
+            __func__);
+      return NO_INIT;
+    }
+
+    RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_audio_queue);
+    rtsp_ctx.rtsp_audio_queue = NULL;
+    rtsp_ctx.audio_codec_id = ES_FORMAT_MAX;
+    rtsp_ctx.audio_idx = FS_IDX_MAX;
+    rtsp_ctx.audio_channels = CH_CFG_MAX;
+    rtsp_ctx.audio_profile = PROFILE_MAX;
+
+    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+  } else {
+    ALOGE("%s: No RTSP session found!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  return NO_ERROR;
+}
+
+FS_IDX_et HTTPInterface::FindAudioSampleIndex(size_t audio_rate)
+{
+  FS_IDX_et ret = FS_IDX_MAX;
+  size_t idxCount = sizeof(kAudioSamplingIndices) /
+      sizeof(kAudioSamplingIndices[0]);
+  size_t i = 0;
+  for (; i < idxCount; i++) {
+    if (kAudioSamplingIndices[i].sampling_rate == audio_rate) {
+      ret = kAudioSamplingIndices[i].fs_Idx;
+      break;
+    }
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
+                                          const qmmf_audio_track_param &audio) {
+  RTSPContext rtsp_ctx;
+  ssize_t idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    if (NULL != rtsp_ctx.rtsp_audio_queue) {
+      ALOGE("%s: Audio stream already present in the RTSP session!\n",
+            __func__);
+      return ALREADY_EXISTS;
+    }
+  } else {
+    memset(&rtsp_ctx, 0, sizeof(rtsp_ctx));
+  }
+
+  switch (audio.codec) {
+    case CODEC_AAC:
+      rtsp_ctx.audio_codec_id = AUDIO_FORMAT_ADTS;
+      rtsp_ctx.audio_profile = PROFILE_1; //TODO: map audio codec profile
+      break;
+    case CODEC_AMR:
+    case CODEC_G711:
+    case CODEC_PCM:
+    default:
+      ALOGE("%s: Audio codec %d is currently not supported for MP2TS!",
+            __func__, audio.codec);
+      return BAD_VALUE;
+  }
+
+  FS_IDX_et audio_idx = FindAudioSampleIndex(audio.sample_rate);
+  if (FS_IDX_MAX == audio_idx) {
+      ALOGE("%s: Not able to find matching audio sample rate index!",
+              __func__);
+      return BAD_VALUE;
+  }
+  rtsp_ctx.audio_idx = audio_idx;
+  rtsp_ctx.audio_channels = (CH_CFG_et) audio.num_channels;
+
+  RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_audio_queue);
+  rtsp_ctx.is_mp2ts = (audio.output == AUDIO_TRACK_OUTPUT_MPEGTS) ?
+      true : false;
+
+  if (NAME_NOT_FOUND != idx) {
+    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+  } else {
+    rtsp_servers_.add(session_id, rtsp_ctx);
+  }
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
+                                            uint32_t track_id,
+                                            const VideoTrackCreateParam &video,
+                                            qmmf_video_track_output output) {
+  qmmf_muxer_init params;
+  MUX_brand_type brand;
+  int32_t ret;
+  uint8_t codec_level, codec_profile;
+  MUX_stream_video_type format;
+
+  switch (video.format_type) {
+    case VideoFormat::kAVC:
+      ret = getAVCProfileLevel(video, codec_level, codec_profile);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to during codec profile/level query!: %d\n",
+              __func__, ret);
+        return ret;
+      }
+      format = MUX_STREAM_VIDEO_H264;
+      break;
+    case VideoFormat::kHEVC:
+      ret = getHEVCProfileLevel(video, codec_level, codec_profile);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to during codec profile/level query!: %d\n",
+              __func__, ret);
+        return ret;
+      }
+      format = MUX_STREAM_VIDEO_HEVC;
+      break;
+    default:
+      ALOGE("%s: Unsupported video format: %d\n", __func__, video.format_type);
+      return BAD_VALUE;
+  }
+
   switch(output) {
     case TRACK_OUTPUT_MP4:
       brand = MUX_BRAND_MP4;
@@ -1387,8 +1805,6 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
       brand = MUX_BRAND_3GP;
       break;
     case TRACK_OUTPUT_MPEGTS:
-      brand = MUX_BRAND_MP2TS;
-      break;
     case TRACK_OUTPUT_RTSP:
     case TRACK_OUTPUT_VAM:
     default:
@@ -1414,8 +1830,9 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
   }
 
   params.brand = brand;
-  params.video_stream.codec_profile = kAVCMuxerProfiles[profile_idx].value;
-  params.video_stream.codec_level = kAVCMuxerLevels[level_idx].value;
+  params.video_stream.codec_profile = codec_profile;
+  params.video_stream.codec_level = codec_level;
+  params.video_stream.format = format;
   params.video_stream_present = true;
   params.video_stream.width = video.width;
   params.video_stream.height = video.height;
@@ -1526,46 +1943,48 @@ int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session
   return ret;
 }
 
-int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t track_id,
-                                              std::vector<BufferDescriptor> &buffers) {
+int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t session_id,
+                                              std::vector<BufferDescriptor> &buffers,
+                                              rtsp_input input) {
   if (!rtsp_servers_.isEmpty()) {
-    ssize_t idx = rtsp_servers_.indexOfKey(track_id);
+    ssize_t idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
 
       for (auto& iter : buffers) {
-        switch (rtsp_ctx.format_type) {
-          case VideoFormat::kAVC:
-            RtspServerInterface::QuePushData("AVC",
+        switch (input) {
+          case RTSP_VIDEO:
+          {
+            const char *codec = (VIDEO_FORMAT_H264 == rtsp_ctx.video_codec_id)?
+                "AVC" : "HEVC";
+            RtspServerInterface::QuePushData(codec,
                                              (uint8_t *) iter.data,
                                              iter.size,
                                              iter.timestamp,
                                              rtsp_ctx.rtsp_video_queue);
+          }
            break;
-          case VideoFormat::kYUV:
+          case RTSP_META:
             RtspServerInterface::QuePushData("META",
                                              (uint8_t *) iter.data,
                                              iter.size,
                                              iter.timestamp,
                                              rtsp_ctx.rtsp_meta_queue);
             break;
-          case VideoFormat::kHEVC:
-            RtspServerInterface::QuePushData("HEVC",
+          case RTSP_AUDIO:
+            RtspServerInterface::QuePushData("AAC",
                                              (uint8_t *) iter.data,
                                              iter.size,
                                              iter.timestamp,
-                                             rtsp_ctx.rtsp_video_queue);
+                                             rtsp_ctx.rtsp_audio_queue);
            break;
-          case VideoFormat::kBayerRDI:
-          case VideoFormat::kBayerIdeal:
           default:
-            ALOGE("%s: Unsupported codec: %d\n", __func__,
-                  rtsp_ctx.format_type);
+            ALOGE("%s: Unsupported rtsp input: %d\n", __func__, input);
             return BAD_VALUE;
         }
       }
     } else {
-      ALOGE("%s: Track id: %d not found in RTSP server map!\n",
+      ALOGE("%s: Session id: %d not found in RTSP server map!\n",
             __func__);
       return NO_INIT;
     }
@@ -1596,7 +2015,7 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
 int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
   vaapi_source_info info;
   struct vaapi_configuration config;
-  struct vaapi_rule rule[2];
+  struct vaapi_rule rule[3];
   struct vaapi_zone zone;
   struct vaapi_point points[2];
   if (NULL == meta_data) {
@@ -1677,7 +2096,7 @@ int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
     memset(&rule, 0, sizeof(rule));
     memset(&zone, 0, sizeof(zone));
     memset(&points, 0, sizeof(points));
-    config.rule_size = 2;
+    config.rule_size = sizeof(rule) / sizeof(rule[0]);
     config.rules = &rule[0];
     rule[0].type = vaapi_event_face_detected;
     rule[0].sensitivity = 1;
@@ -1689,6 +2108,11 @@ int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
     rule[1].minimum_size = 10;
     rule[1].zone_size = 1;
     rule[1].zones = &zone;
+    rule[2].type = vaapi_event_object_detected;
+    rule[2].sensitivity = 20;
+    rule[2].minimum_size = 10;
+    rule[2].zone_size = 1;
+    rule[2].zones = &zone;
     memset(zone.id, '1', VAAPI_UUID_LEN);
     zone.id[VAAPI_UUID_LEN-1] = '\0';
     zone.zone_type = vaapi_line;
@@ -1903,7 +2327,7 @@ int32_t HTTPInterface::SendVAMMeta(const char *metaString, size_t size,
     meta_buffer.size = size;
     meta_buffer.timestamp = pts;
     buffers.push_back(meta_buffer);
-    ret = QueueRTSPBuffersLocked(vam_context_.track_id, buffers);
+    ret = QueueRTSPBuffersLocked(vam_context_.session_id, buffers, RTSP_META);
     if (NO_ERROR != ret) {
       ALOGE("%s: Unable to queue buffers in RTSP server: %d!", __func__,
             ret);
@@ -2043,8 +2467,6 @@ int32_t HTTPInterface::CloseVAMLocked(uint32_t track_id) {
       if (VAM_OK != ret) {
         ALOGE("%s: Error trying to de-initialize VAM: %d\n",
               __func__, ret);
-      } else {
-        printf("%s: VAM de-init complete!\n", __func__);
       }
     }
     memset(&vam_context_, 0, sizeof(vam_context_));
@@ -2077,9 +2499,18 @@ void HTTPInterface::AudioTrackCb(uint32_t track_id,
 
     qmmf_audio_track_param status = audio_tracks_.valueAt(idx);
     switch(status.output) {
+      case AUDIO_TRACK_OUTPUT_MPEGTS:
+      {
+        auto ret = QueueRTSPBuffersLocked(session_id, buffers, RTSP_AUDIO);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Unable to queue buffers in RTSP server: %d!", __func__,
+                ret);
+        }
+        return_buffer = true;
+      }
+        break;
       case AUDIO_TRACK_OUTPUT_MP4:
       case AUDIO_TRACK_OUTPUT_3GP:
-      case AUDIO_TRACK_OUTPUT_MPEGTS:
       {
         auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
         if (NO_ERROR == ret) {
@@ -2137,8 +2568,9 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
     qmmf_video_track_status status = video_tracks_.valueAt(idx);
     switch(status.output) {
       case TRACK_OUTPUT_RTSP:
+      case TRACK_OUTPUT_MPEGTS:
       {
-        auto ret = QueueRTSPBuffersLocked(track_id, buffers);
+        auto ret = QueueRTSPBuffersLocked(session_id, buffers, RTSP_VIDEO);
         if (NO_ERROR != ret) {
           ALOGE("%s: Unable to queue buffers in RTSP server: %d!", __func__,
                 ret);
@@ -2159,7 +2591,6 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
         break;
       case TRACK_OUTPUT_MP4:
       case TRACK_OUTPUT_3GP:
-      case TRACK_OUTPUT_MPEGTS:
       {
         auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
         if (NO_ERROR == ret) {
@@ -2232,26 +2663,15 @@ FAIL:
   }
 #endif
 
-  base64_size = AV_BASE64_SIZE(buffer.size);
-  if (0 == base64_size) {
-    ALOGE("%s: Invalid snapshot size!\n", __func__);
+  snapshot_result_.snapshot_buffer = (uint8_t *) malloc(buffer.size);
+  if (NULL == snapshot_result_.snapshot_buffer) {
+    ALOGE("%s: Unable to allocate snapshot buffer!\n", __func__);
     goto exit;
   }
 
-  snapshot_result_.snapshot_base64 = (char *) malloc(base64_size);
-  if (NULL == snapshot_result_.snapshot_base64) {
-    ALOGE("%s: Unable to allocate Base64 buffer!\n", __func__);
-    goto exit;
-  }
-
-  res = av_base64_encode(snapshot_result_.snapshot_base64, base64_size,
-                         (const unsigned char *) buffer.data, buffer.size);
-  if (NULL == res) {
-    ALOGE("%s: Base64 encoding failed!\n", __func__);
-    free(snapshot_result_.snapshot_base64);
-    memset(&snapshot_result_, 0, sizeof(snapshot_result_));
-  }
+  memcpy(snapshot_result_.snapshot_buffer, buffer.data, buffer.size);
   snapshot_result_.timestamp = buffer.timestamp;
+  snapshot_result_.snapshot_size = buffer.size;
 
 exit:
 

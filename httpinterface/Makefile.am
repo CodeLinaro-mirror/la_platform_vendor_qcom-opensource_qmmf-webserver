@@ -9,7 +9,7 @@ libhttp_interface_la_CPPFLAGS += -I$(top_srcdir)/muxinterface/inc
 libhttp_interface_la_CPPFLAGS += -I$(top_srcdir)/vaminterface/inc
 libhttp_interface_la_CPPFLAGS += -std=c++11 -std=gnu++0x -std=c++0x -std=gnu++11 -Wall
 libhttp_interface_la_LDFLAGS  := -lutils -lcamera_client -lcamera_metadata -lpthread -ldl -llog
-libhttp_interface_la_LDFLAGS  += -lqmmf_recorder_client -lVAManager -ljson_apis -lavutil
+libhttp_interface_la_LDFLAGS  += -lqmmf_recorder_client -lVAManager -ljson_apis
 libhttp_interface_la_LIBADD   := $(top_builddir)/rtspinterface/liblive555rtsp_in.la
 libhttp_interface_la_LIBADD   += $(top_builddir)/muxinterface/libmux_interface.la
 libhttp_interface_la_LIBADD   += $(top_builddir)/vaminterface/libvam_interface.la
