@@ -2480,8 +2480,10 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
       ret = vaapi_process(&buffer_info);
       lock_.lock();
       if (VAM_OK != ret) {
-        ALOGE("%s: VAM process failed: %d\n", __func__,
-              ret);
+        if (VAM_BUSY != ret) {
+          ALOGE("%s: VAM process failed: %d\n", __func__,
+                ret);
+        }
         vam_pending_buffers_.removeItem(buffer_info.time_stamp);
       }
     }
@@ -3221,7 +3223,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
                                          buffers, meta_data);
         if (NO_ERROR == ret) {
           return_buffer = false;
-        } else {
+        } else if (VAM_BUSY != ret) {
           ALOGE("%s: Unable to queue buffers in VAM: %d!", __func__,
                 ret);
         }
