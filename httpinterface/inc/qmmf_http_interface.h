@@ -102,6 +102,9 @@ typedef struct qmmf_video_track_status_t {
 typedef struct qmmf_camera_status_t {
   uint32_t camera_id;
   qmmf_camera_start_param param;
+  char *supported_nr_modes;
+  char *supported_hdr_modes;
+  char *supported_ir_modes;
 } qmmf_camera_status;
 
 typedef struct qmmf_audio_track_param_t {
@@ -149,6 +152,60 @@ typedef struct qmmf_vam_enrollment_info_t {
     uint32_t image_height;
 } qmmf_vam_enrollment_info;
 
+typedef struct qmmf_camera_parameters_t {
+  uint32_t camera_id;
+  char *nr_mode;
+  uint8_t nr_mode_set;
+  char *hdr_mode;
+  uint8_t hdr_mode_set;
+  char *ir_mode;
+  uint8_t ir_mode_set;
+} qmmf_camera_parameters;
+
+typedef enum qmmf_overlay_type_t {
+    DATE_TIME,
+    USERTEXT,
+    STATICIMAGE,
+    BOUNDINGBOX,
+    PRIVACYMASK,
+} qmmf_overlay_type;
+
+typedef enum qmmf_overlay_position_t {
+    TOPLEFT,
+    TOPRIGHT,
+    CENTER,
+    BOTTOMLEFT,
+    BOTTOMRIGHT,
+    NONE,
+} qmmf_overlay_position;
+
+typedef enum qmmf_overlay_time_t {
+    HHMMSS_24HR,
+    HHMMSS_AMPM,
+    HHMM_24HR,
+    HHMM_AMPM,
+} qmmf_overlay_time;
+
+typedef enum qmmf_overlay_date_t {
+    YYYYMMDD,
+    MMDDYYYY,
+} qmmf_overlay_date;
+
+typedef struct qmmf_overlay_param_t {
+    enum qmmf_overlay_type_t ov_type;
+    enum qmmf_overlay_position_t position;
+    uint32_t color;
+    enum qmmf_overlay_time_t time;
+    enum qmmf_overlay_date_t date;
+    uint32_t start_x;
+    uint32_t start_y;
+    uint32_t width;
+    uint32_t height;
+    char *box_name;
+    char *user_text;
+    char *image_location;
+} qmmf_overlay_param;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -177,6 +234,23 @@ typedef struct qmmf_module_t {
                          const char *json_config);
   int32_t (*vam_enroll_data) (struct qmmf_module_t *module,
                               qmmf_vam_enrollment_info enroll_info);
+  int32_t (*set_camera_params) (struct qmmf_module_t *module,
+                                qmmf_camera_parameters params);
+  int32_t (*create_overlay) (struct qmmf_module_t *module, uint32_t track_id,
+                             uint32_t *overlay_id,
+                             struct qmmf_overlay_param_t *params);
+  int32_t (*delete_overlay) (struct qmmf_module_t *module, uint32_t track_id,
+                             uint32_t overlay_id);
+  int32_t (*set_overlay) (struct qmmf_module_t *module, uint32_t track_id,
+                          uint32_t overlay_id);
+  int32_t (*remove_overlay) (struct qmmf_module_t *module, uint32_t track_id,
+                              uint32_t overlay_id);
+  int32_t (*update_overlay) (struct qmmf_module_t *module, uint32_t track_id,
+                             uint32_t overlay_id,
+                             struct qmmf_overlay_param_t *params);
+  int32_t (*get_overlay) (struct qmmf_module_t *module, uint32_t track_id,
+                          uint32_t overlay_id,
+                          struct qmmf_overlay_param_t *params);
   void *priv;
 } qmmf_module;
 

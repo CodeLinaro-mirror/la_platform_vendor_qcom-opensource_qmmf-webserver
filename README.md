@@ -29,6 +29,33 @@
 - Start a session
 >curl 'http://device-ip:4000/startsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1' -i
 
+- Configure camera parameters
+>curl 'http://<device-ip>:4000/setcameraparam' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&ir_mode=on' -i
+
+- Create user text overlay
+>curl 'http://<device-ip>:4000/createoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_type=usertext&ov_position=topleft&ov_color=869007615&ov_user_text=test' -i
+
+- Create datetime overlay
+>curl 'http://<device-ip>:4000/createoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_type=datetime&ov_position=topright&ov_color=869007615&ov_date=mmddyyyy&ov_time=hhmmss_24hr' -i
+
+- Create bounding box overlay
+>curl 'http://<device-ip>:4000/createoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_type=boundingbox&ov_box_name=test&ov_start_x=100&ov_start_y=100&ov_width=100&ov_height=100&ov_color=869007615' -i
+
+- Delete overlay
+>curl 'http://<device-ip>:4000/deleteoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_id=1' -i
+
+- Remove overlay
+>curl 'http://<device-ip>:4000/removeoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_id=1' -i
+
+- Set overlay
+>curl 'http://<device-ip>:4000/setoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_id=1' -i
+
+- Get overlay
+>curl 'http://<device-ip>:4000/getoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_id=1' -i
+
+- Update overlay
+>curl 'http://<device-ip>:4000/updateoverlay' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'track_id=1&ov_id=1&ov_type=boundingbox&ov_box_name=slack&ov_start_x=100&ov_start_y=100&ov_width=100&ov_height=100&ov_color=869007615' -i
+
 - Stop a session
 >curl 'http://device-ip:4000/stopsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1&flush=1' -i
 
@@ -48,7 +75,7 @@
 'GET' requests to the server root will return a JSON response containing information about the server, camera capabilities, created streams, active RTSP urls etc. The JSON reply will have the following example structure:
 ```json
 {
-    "Tracks":[{
+    "Tracks": [{
         "bitrate":10000000,
         "camera_id":0,
         "codec":1,
@@ -58,15 +85,21 @@
         "rtsp_url":"rtsp://<device-ip>:8900/live",
         "session_id":1,
         "track_id":1,
-        "width":1920}],
+        "width":1920
+    }],
+    "AudioTracks":null,
     "Cameras":[{
         "camera_id":0,
         "flags":0,
         "framerate":30,
+        "hdr_modes":" off on",
+        "ir_modes":" off on",
+        "nr_modes":" off fast high-quality minimal zsl",
         "zsl_height":1080,
         "zsl_mode":0,
         "zsl_q_depth":8,
-        "zsl_width":1920}]
+        "zsl_width":1920
+    }]
 }
 ```
 * __connect__ - Connects to the QMMF recorder service.
@@ -138,6 +171,75 @@
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.
  * Arguments
    * session_id - Session id received during a previous call to "createsession".
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __setcameraparam__ - Sets specific camera parameters. This specific request can be made after a session with at least one video track get started.
+ * Arguments
+   * camera_id - Index of the camera on which the parameters should get applied.
+   *ir_mode - Infra red mode one of {off, on}. Please query camera status for supported values.
+   *hdr_mode - HDR mode one of {off, on}. Please query camera status for supported values.
+   *nr_mode - Noise reduction mode one of {off, fast, high-quality, minimal, zsl}. Please query camera status for supported values.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __createoverlay__ - Create video overlay. It can be called after initialization.
+ * Arguments
+   * ov_type - Type of overlay. It should be one of {datetime,usertext,staticimage,boundingbox,privacymask}
+    * track_id - The track id to which this overlay will get attached.
+    * ov_color - Text color value. Required for overlays of type {datetime,usertext,boundingbox,privacymask}
+    * ov_position - Overlay position. It should be one of {topleft,topright,center,bottomleft,bottomright,none}. Required for overlays of type {datetime,usertext,staticimage}
+    * ov_user_text - User defined text. Required for overlays of type {usertext}
+    * ov_start_x - Overlay box starting X position. Required for overlays of type {boundingbox, privacymask}
+    * ov_start_y - Overlay box starting Y position. Required for overlays of type {boundingbox, privacymask}
+    * ov_width - Overlay width. Required for overlays of type {staticimage, boundingbox, privacymask}
+    * ov_height - Overlay height. Required for overlays of type {staticimage, boundingbox, privacymask}
+    * ov_image_location - Location of YUV image on device file system. Required for overlays of type {staticimage}
+    * ov_box_name - Overlay bounding box title name. Required for overlays of type {boundingbox}
+    * ov_date - Date format. It should be one of {yyyymmdd,mmddyyyy}. Required for overlays of type {datetime}
+    * ov_time - Time format. It should be one of {hhmmss_24hr,hhmmss_ampm,hhmm_24hr,hhmm_ampm}. Required for overlays of type {datetime}
+ * Returns JSON status and error. If error equals 'none', status will contain the Overlay ID, which can be used to reference the Overlay in subsequent overlay related operations.
+* __updateoverlay__ - Update the parameters of already created overlay.
+ * Arguments
+   * ov_type - Type of overlay. It should be one of {datetime,usertext,staticimage,boundingbox,privacymask}
+    * ov_id - Overlay id received during create.
+    * track_id - The track id to which this overlay will get attached.
+    * ov_color - Text color value. Required for overlays of type {datetime,usertext,boundingbox,privacymask}
+    * ov_position - Overlay position. It should be one of {topleft,topright,center,bottomleft,bottomright,none}. Required for overlays of type {datetime,usertext,staticimage}
+    * ov_user_text - User defined text. Required for overlays of type {usertext}
+    * ov_start_x - Overlay box starting X position. Required for overlays of type {boundingbox, privacymask}
+    * ov_start_y - Overlay box starting Y position. Required for overlays of type {boundingbox, privacymask}
+    * ov_width - Overlay width. Required for overlays of type {staticimage, boundingbox, privacymask}
+    * ov_height - Overlay height. Required for overlays of type {staticimage, boundingbox, privacymask}
+    * ov_image_location - Location of YUV image on device file system. Required for overlays of type {staticimage}
+    * ov_box_name - Overlay bounding box title name. Required for overlays of type {boundingbox}
+    * ov_date - Date format. It should be one of {yyyymmdd,mmddyyyy}. Required for overlays of type {datetime}
+    * ov_time - Time format. It should be one of {hhmmss_24hr,hhmmss_ampm,hhmm_24hr,hhmm_ampm}. Required for overlays of type {datetime}
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __getoverlay__ - Retrieve parameters of specific overlay.
+ * Arguments
+   * ov_id - Overlay ID. This is the ID recevived as part of the status after a successfull overlay create
+   * track_id - The track id to which this overlay will get attached.
+ * On success returns a JSON object with all overlay parameters. For example a static image overlay could return:
+```json
+{
+    "ov_color":869007615,
+    "ov_date":"mmddyyyy",
+    "ov_position":"topleft",
+    "ov_time":"hhmmss_24hr",
+    "ov_type":"datetime"
+}
+```
+* __setoverlay__ - Set a particular overlay per track
+ * Arguments
+   * ov_id - Overlay ID. This is the ID recevived as part of the status after a successfull overlay create
+   * track_id - The track id to which this overlay will get attached.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __removeoverlay__ - Remove a particular overlay from give track
+ * Arguments
+   * ov_id - Overlay ID. This is the ID recevived as part of the status after a successfull overlay create
+   * track_id - The track id from which this overlay will get removed.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __deleteoverlay__ - Deletes a specific overlay.
+ * Arguments
+   * ov_id - Overlay ID. This is the ID recevived as part of the status after a successfull overlay create
+   * track_id - The track id from which this overlay will get delete.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __stopsession__ - Stops a particular recording session and all tracks contained within.
  * Arguments

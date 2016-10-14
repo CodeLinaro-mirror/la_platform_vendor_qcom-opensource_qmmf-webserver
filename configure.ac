@@ -29,6 +29,16 @@ AC_SUBST([CFLAGS])
 AC_SUBST([CPPFLAGS])
 AC_SUBST([LIBS])
 
+AC_ARG_WITH([camerahal],
+      AC_HELP_STRING([with-camerahal=@<:@dir@:>@],
+         [Specify the location of CameraHal]),
+      [camerahal_libdir=$withval],
+      with_camerahal=no)
+
+if test "x$with_camerahal" != "xno"; then
+   AC_SUBST([CAMERAHAL_CFLAGS], "${camerahal_libdir}")
+fi
+
 AC_CONFIG_FILES([ \
     Makefile \
     rtspinterface/Makefile \
