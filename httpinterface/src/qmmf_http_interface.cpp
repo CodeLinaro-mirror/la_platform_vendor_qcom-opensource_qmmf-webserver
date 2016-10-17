@@ -1676,10 +1676,13 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
 int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id, bool remove)
 {
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
-  if (0 <= idx) {
+  if (NAME_NOT_FOUND != idx) {
     RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
-    rtsp_ctx.rtsp_server->StopTaskScheduler();
-    rtsp_ctx.rtsp_server->ResetRtspServer();
+    if (NULL != rtsp_ctx.rtsp_server) {
+      rtsp_ctx.rtsp_server->StopTaskScheduler();
+      rtsp_ctx.rtsp_server->ResetRtspServer();
+      delete rtsp_ctx.rtsp_server;
+    }
 
     if (NULL != rtsp_ctx.rtsp_meta_queue) {
       RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
@@ -1697,9 +1700,8 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id, bool remove)
       free(rtsp_ctx.rtsp_url);
     }
 
-    delete rtsp_ctx.rtsp_server;
     if (remove) {
-      rtsp_servers_.removeItem(session_id);
+      rtsp_servers_.removeItemsAt(idx, 1);
     }
   } else {
     ALOGE("%s: No RTSP server present for session id: %d", __func__,
@@ -2428,7 +2430,6 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
                                              std::vector<BufferDescriptor> &buffers,
                                              MetaInfo *meta_data) {
   int32_t ret;
-
   if (vam_context_.present) {
     if (NULL == meta_data) {
       ALOGE("%s: Invalid meta data!\n",
