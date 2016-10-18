@@ -231,6 +231,8 @@ typedef struct qmmf_module_t {
   struct qmmf_status_t * (*get_status) (struct qmmf_module_t *module);
   int32_t (*vam_config) (struct qmmf_module_t *module,
                          const char *json_config);
+  int32_t (*vam_remove_config) (struct qmmf_module_t *module,
+                                const char *json_config);
   int32_t (*vam_enroll_data) (struct qmmf_module_t *module,
                               qmmf_vam_enrollment_info enroll_info);
   int32_t (*set_camera_params) (struct qmmf_module_t *module,

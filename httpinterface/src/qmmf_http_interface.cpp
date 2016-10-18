@@ -171,6 +171,8 @@ class HTTPInterface {
   static qmmf_status * GetStatusOp(struct qmmf_module_t *module);
   static int32_t VAMConfigOp(struct qmmf_module_t *module,
                              const char *json_config);
+  static int32_t VAMRemoveConfigOp(struct qmmf_module_t *module,
+                                   const char *json_config);
   static int32_t VAMEnrollOp(struct qmmf_module_t *module,
                              qmmf_vam_enrollment_info enroll_info);
   static int32_t SetCameraParamsOp(struct qmmf_module_t *mode,
@@ -209,6 +211,7 @@ class HTTPInterface {
   qmmf_image_result CaptureImage(qmmf_image_param image_param);
   qmmf_status * GetStatus();
   int32_t VAMConfig(const char *json_config);
+  int32_t VAMRemoveConfig(const char *json_config);
   int32_t VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info);
   int32_t SetCameraParams(qmmf_camera_parameters params);
   int32_t CreateOverlay(uint32_t track_id, uint32_t *overlay_id,
@@ -476,6 +479,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->create_audio_track = HTTPInterface::CreateAudioTrackOp;
   module->delete_audio_track = HTTPInterface::DeleteAudioTrackOp;
   module->vam_config = HTTPInterface::VAMConfigOp;
+  module->vam_remove_config = HTTPInterface::VAMRemoveConfigOp;
   module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
   module->set_camera_params = HTTPInterface::SetCameraParamsOp;
   module->create_overlay = HTTPInterface::CreateOverlayOp;
@@ -733,6 +737,23 @@ int32_t HTTPInterface::VAMConfigOp(struct qmmf_module_t *module,
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
   return httpIntf->VAMConfig(json_config);
+}
+
+int32_t HTTPInterface::VAMRemoveConfigOp(struct qmmf_module_t *module,
+                                         const char *json_config) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->VAMRemoveConfig(json_config);
 }
 
 int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
@@ -1217,10 +1238,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         if (NO_ERROR != ret) {
           ALOGE("%s: Unable to close VAM: %d", __func__,
                      ret);
-        }
-
-        if (0 < vam_config_.rule_size) {
-          memset(&vam_config_, 0, sizeof(vam_config_));
         }
 
         ret = RemoveRTSPVideoLocked(session_id);
@@ -2281,7 +2298,6 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
 
 int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
   vaapi_source_info info;
-  struct vaapi_configuration config;
   if (NULL == meta_data) {
     return BAD_VALUE;
   }
@@ -2344,45 +2360,6 @@ int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to register metadata callback: %d\n", __func__, ret);
     goto exit;
-  }
-
-  if (0 < vam_config_.rule_size) {
-    ret = vaapi_set_config(&vam_config_);
-    if (VAM_OK != ret) {
-      ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
-      goto exit;
-    }
-    memset(&vam_config_, 0, sizeof(vam_config_));
-  } else {
-    //FR&FD default rules configuration
-    config.rule_size = 3;
-    config.rules[0].type = vaapi_event_face_detected;
-    config.rules[0].sensitivity = 1;
-    config.rules[0].minimum_size = 10;
-    config.rules[0].zone_size = 1;
-    memset(config.rules[0].zones[0].id, '1', VAAPI_UUID_LEN);
-    config.rules[0].zones[0].id[VAAPI_UUID_LEN-1] = '\0';
-    config.rules[0].zones[0].zone_type = vaapi_line;
-    config.rules[0].zones[0].point_size = 2;
-    config.rules[0].zones[0].points[0].x = 0;
-    config.rules[0].zones[0].points[0].y = 0;
-    config.rules[0].zones[0].points[1].x = meta_data->plane_info[0].width;
-    config.rules[0].zones[0].points[1].y = meta_data->plane_info[0].height;
-    config.rules[1].type = vaapi_event_face_recognized;
-    config.rules[1].sensitivity = 1;
-    config.rules[1].minimum_size = 10;
-    config.rules[1].zone_size = 1;
-    config.rules[1].zones[0] = config.rules[0].zones[0];
-    config.rules[2].type = vaapi_event_object_detected;
-    config.rules[2].sensitivity = 20;
-    config.rules[2].minimum_size = 10;
-    config.rules[2].zone_size = 1;
-    config.rules[2].zones[0] = config.rules[0].zones[0];
-    ret = vaapi_set_config(&config);
-    if (VAM_OK != ret) {
-      ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
-      goto exit;
-    }
   }
 
   ret = vaapi_run();
@@ -2618,29 +2595,66 @@ int32_t HTTPInterface::VAMConfig(const char *json_config) {
     return BAD_VALUE;
   }
 
-  VAMConfigParser parser;
-  ret = parser.Init();
-  if (NO_ERROR == ret) {
-    if (0 < vam_config_.rule_size) {
+  Mutex::Autolock l(lock_);
+  if (vam_context_.active) {
+    VAMConfigParser parser;
+    ret = parser.Init();
+    if (NO_ERROR == ret) {
       memset(&vam_config_, 0, sizeof(vam_config_));
-    }
 
-    ret = parser.ParseConfig(json_config, vam_config_);
-    if (NO_ERROR != ret) {
-      ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
-    } else {
-      Mutex::Autolock l(lock_);
-      if (vam_context_.active) {
-        ret = vaapi_set_config(&vam_config_);
-        if (VAM_OK != ret) {
-          ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
-        }
-        memset(&vam_config_, 0, sizeof(vam_config_));
+      ret = parser.ParseConfig(json_config, vam_config_);
+      if (NO_ERROR == ret) {
+          ret = vaapi_set_config(&vam_config_);
+          if (VAM_OK != ret) {
+            ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
+          }
+          memset(&vam_config_, 0, sizeof(vam_config_));
+      } else {
+        ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
       }
+    } else {
+      ALOGE("%s: Failed to initialize json config parser: %d\n",
+            __func__, ret);
     }
   } else {
-    ALOGE("%s: Failed to initialize json config parser: %d\n",
-          __func__, ret);
+    ALOGE("%s: VAM is not yet active!\n", __func__);
+    ret = NO_INIT;
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::VAMRemoveConfig(const char *json_config) {
+  int32_t ret = NO_ERROR;
+  if (NULL == json_config) {
+    ALOGE("%s: Invalid json config!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  Mutex::Autolock l(lock_);
+  if (vam_context_.active) {
+    VAMConfigParser parser;
+    ret = parser.Init();
+    if (NO_ERROR == ret) {
+      memset(&vam_config_, 0, sizeof(vam_config_));
+
+      ret = parser.ParseConfig(json_config, vam_config_);
+      if (NO_ERROR == ret) {
+          ret = vaapi_del_config(&vam_config_);
+          if (VAM_OK != ret) {
+            ALOGE("%s: Failed to remove VAM config: %d\n", __func__, ret);
+          }
+          memset(&vam_config_, 0, sizeof(vam_config_));
+      } else {
+        ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
+      }
+    } else {
+      ALOGE("%s: Failed to initialize json config parser: %d\n",
+            __func__, ret);
+    }
+  } else {
+    ALOGE("%s: VAM is not yet active!\n", __func__);
+    ret = NO_INIT;
   }
 
   return ret;

@@ -272,6 +272,16 @@ int32_t qmmf_vam_config(qmmf_handle *handle,
     return handle->qmmf_mod.vam_config(&handle->qmmf_mod, json_config);
 }
 
+int32_t qmmf_vam_remove_config(qmmf_handle *handle,
+                               const char *json_config) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_remove_config(&handle->qmmf_mod, json_config);
+}
+
 int32_t qmmf_vam_enroll(qmmf_handle *handle,
                         struct qmmf_vam_enrollment_info_t enroll_info) {
     if (NULL == handle) {
@@ -1072,6 +1082,31 @@ func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
         res = Result{StatusSuccess, ErrorNone}
     } else {
         var status = fmt.Sprintf("VAM configuration failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(json_config))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostVamRemoveConfigHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var value = r.PostFormValue(input_params.VAMConfig)
+    if 0 >= len(value) {
+        res = Result {"JSON config parameter missing", ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var json_config = C.CString(value)
+    var rc = C.qmmf_vam_remove_config(qmmf_handle, json_config)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM remove configuration failed: %d", rc)
         res = Result{status, ErrorTrue}
     }
     C.free(unsafe.Pointer(json_config))
@@ -1983,6 +2018,8 @@ func main() {
     r.HandleFunc("/deleteaudiotrack", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/vamconfig", PostVamConfigHandler).Methods("POST")
     r.HandleFunc("/vamconfig", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamremoveconfig", PostVamRemoveConfigHandler).Methods("POST")
+    r.HandleFunc("/vamremoveconfig", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/vamenroll", PostVamEnrollHandler).Methods("POST")
     r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/setcameraparam", PostSetCameraParamHandler).Methods("POST")
