@@ -234,7 +234,7 @@ class HTTPInterface {
   int32_t QueueRTSPBuffersLocked(uint32_t session_id,
                                  std::vector<BufferDescriptor> &buffers,
                                  RTSPInput input);
-  int32_t CloseRTSPServerLocked(uint32_t session_id, bool remove = true);
+  int32_t CloseRTSPServerLocked(uint32_t session_id);
   int32_t AddRTSPVideoLocked(uint32_t session_id,
                              uint32_t track_id,
                              const VideoTrackCreateParam &video,
@@ -438,7 +438,7 @@ HTTPInterface::~HTTPInterface() {
     size_t rtsp_server_count = rtsp_servers_.size();
     for (size_t i = 0; i< rtsp_server_count; i++) {
       uint32_t session_id = rtsp_servers_.keyAt(i);
-      CloseRTSPServerLocked(session_id, false);
+      CloseRTSPServerLocked(session_id);
     }
     rtsp_servers_.clear();
   }
@@ -1015,10 +1015,7 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
 
   idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
-    ret = CloseRTSPServerLocked(session_id);
-    if (NO_ERROR != ret) {
-      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, ret);
-    }
+    rtsp_servers_.removeItem(session_id);
   }
 
   return ret;
@@ -1435,6 +1432,14 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
     }
   }
 
+  idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    status = CloseRTSPServerLocked(session_id);
+    if (NO_ERROR != status) {
+      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, status);
+    }
+  }
+
   auto ret = recorder_.StopSession(session_id, flush);
 
   return ret | status;
@@ -1673,7 +1678,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id, bool remove)
+int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id)
 {
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
@@ -1682,27 +1687,15 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id, bool remove)
       rtsp_ctx.rtsp_server->StopTaskScheduler();
       rtsp_ctx.rtsp_server->ResetRtspServer();
       delete rtsp_ctx.rtsp_server;
-    }
-
-    if (NULL != rtsp_ctx.rtsp_meta_queue) {
-      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
-    }
-
-    if (NULL != rtsp_ctx.rtsp_video_queue) {
-      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
-    }
-
-    if (NULL != rtsp_ctx.rtsp_audio_queue) {
-      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_audio_queue);
+      rtsp_ctx.rtsp_server = NULL;
     }
 
     if (NULL != rtsp_ctx.rtsp_url) {
       free(rtsp_ctx.rtsp_url);
+      rtsp_ctx.rtsp_url = NULL;
     }
 
-    if (remove) {
-      rtsp_servers_.removeItemsAt(idx, 1);
-    }
+    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
   } else {
     ALOGE("%s: No RTSP server present for session id: %d", __func__,
           session_id);
