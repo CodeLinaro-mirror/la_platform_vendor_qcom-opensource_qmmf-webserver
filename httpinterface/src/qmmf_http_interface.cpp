@@ -1041,7 +1041,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
       video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
       video_track_param.codec_param.hevc.ratecontrol_type =
-          VideoRateControlType::kMaxBitrate;
+          VideoRateControlType::kVariableSkipFrames;
       video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 27;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 28;
@@ -1065,7 +1065,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
       video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
       video_track_param.codec_param.avc.ratecontrol_type =
-          VideoRateControlType::kMaxBitrate;
+          VideoRateControlType::kVariableSkipFrames;
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
       video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 28;
