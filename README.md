@@ -148,7 +148,7 @@
     * session_id - The session id in which the track will run. The session id should match a valid session created by a previous call to "createsession".
     * num_channels - The audio channel count.
     * bit_depth - Bits per sample.
-    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR), 3 (->G711) }.
+    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR)}.
     * bitrate - In case of codecs different from PCM.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __deleteaudiotrack__ - Deletes a given audio track within a recording session.

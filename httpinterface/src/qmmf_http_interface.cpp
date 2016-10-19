@@ -1272,9 +1272,8 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       break;
     case CODEC_AMR:
       audio_track_params.format = AudioFormat::kAMR;
-      break;
-    case CODEC_G711:
-      audio_track_params.format = AudioFormat::kG711;
+      audio_track_params.codec_params.amr.isWAMR = false;
+      audio_track_params.codec_params.amr.bit_rate = track_parms.bitrate;
       break;
     default:
       ALOGE("%s: Unsupported audio codec type: %d\n",
@@ -2007,7 +2006,6 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
       rtsp_ctx.audio_profile = PROFILE_1; //TODO: map audio codec profile
       break;
     case CODEC_AMR:
-    case CODEC_G711:
     case CODEC_PCM:
     default:
       ALOGE("%s: Audio codec %d is currently not supported for MP2TS!",

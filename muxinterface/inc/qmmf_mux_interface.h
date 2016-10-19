@@ -113,8 +113,6 @@ class MuxInterface {
   int32_t WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
                            BufferDescriptor &buffer,  int32_t idx);
 
-  void UpdateADTSHeader(size_t adtsPacketSize);
-
   FileMux *mux_;
   ReleaseCb release_cb_;
   MUX_brand_type brand_type_;
