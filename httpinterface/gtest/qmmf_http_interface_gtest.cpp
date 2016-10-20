@@ -124,9 +124,9 @@ TEST_F(HTTPInterfaceGtest, MP4_1080P_AAC_MONO_AAC) {
   video_parm.width = 1920;
   video_parm.height = 1080;
   video_parm.framerate = 30;
-  video_parm.codec = 1;
+  video_parm.codec = CODEC_AVC;
   video_parm.bitrate = 10000000;
-  video_parm.output = 3;
+  video_parm.output = TRACK_OUTPUT_MP4;
   video_parm.track_id = video_track_id;
   video_parm.session_id = session_id;
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_video_track(
@@ -136,9 +136,9 @@ TEST_F(HTTPInterfaceGtest, MP4_1080P_AAC_MONO_AAC) {
   audio_parm.sample_rate = 48000;
   audio_parm.num_channels = 1;
   audio_parm.bit_depth = 16;
-  audio_parm.codec = 1;
+  audio_parm.codec = CODEC_AAC;
   audio_parm.bitrate = 128000;
-  audio_parm.output = 1;
+  audio_parm.output = AUDIO_TRACK_OUTPUT_MP4;
   audio_parm.track_id = audio_track_id;
   audio_parm.session_id = session_id;
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_audio_track(
@@ -161,6 +161,84 @@ TEST_F(HTTPInterfaceGtest, MP4_1080P_AAC_MONO_AAC) {
 
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_session(
       &http_intf_.qmmf_mod, session_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_camera(&http_intf_.qmmf_mod,
+                                                          camera_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.disconnect(
+      &http_intf_.qmmf_mod));
+}
+
+TEST_F(HTTPInterfaceGtest, VAM_1080p) {
+  size_t camera_id = 0;
+  size_t video_track_id = 1;
+  size_t vam_track_id = 2;
+  struct qmmf_camera_start_param_t start_parm;
+  struct qmmf_video_track_param_t video_parm;
+  struct qmmf_video_track_param_t vam_parm;
+  uint32_t session_id, session_id_vam;
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.connect(&http_intf_.qmmf_mod));
+
+  memset(&start_parm, 0, sizeof(start_parm));
+  start_parm.zsl_width = 1920;
+  start_parm.zsl_height = 1080;
+  start_parm.frame_rate = 30;
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_camera(&http_intf_.qmmf_mod,
+                                                           camera_id,
+                                                           start_parm));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_session(&http_intf_.qmmf_mod,
+                                                             &session_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_session(&http_intf_.qmmf_mod,
+                                                             &session_id_vam));
+
+  memset(&video_parm, 0, sizeof(video_parm));
+  video_parm.camera_id = camera_id;
+  video_parm.width = 1920;
+  video_parm.height = 1080;
+  video_parm.framerate = 30;
+  video_parm.codec = CODEC_AVC;
+  video_parm.bitrate = 10000000;
+  video_parm.output = TRACK_OUTPUT_RTSP;
+  video_parm.track_id = video_track_id;
+  video_parm.session_id = session_id;
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_video_track(
+      &http_intf_.qmmf_mod, video_parm));
+
+  video_parm.codec = CODEC_YUV;
+  video_parm.output = TRACK_OUTPUT_VAM;
+  video_parm.track_id = vam_track_id;
+  video_parm.session_id = session_id_vam;
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_video_track(
+      &http_intf_.qmmf_mod, video_parm));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_session(
+      &http_intf_.qmmf_mod, session_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_session(
+      &http_intf_.qmmf_mod, session_id_vam));
+
+  sleep(30);
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_session(
+      &http_intf_.qmmf_mod, session_id, 1));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_session(
+      &http_intf_.qmmf_mod, session_id_vam, 1));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_video_track(
+      &http_intf_.qmmf_mod, session_id, video_track_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_video_track(
+      &http_intf_.qmmf_mod, session_id_vam, vam_track_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_session(
+      &http_intf_.qmmf_mod, session_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_session(
+      &http_intf_.qmmf_mod, session_id_vam));
 
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_camera(&http_intf_.qmmf_mod,
                                                           camera_id));

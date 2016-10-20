@@ -234,7 +234,7 @@ class HTTPInterface {
   int32_t QueueRTSPBuffersLocked(uint32_t session_id,
                                  std::vector<BufferDescriptor> &buffers,
                                  RTSPInput input);
-  int32_t CloseRTSPServerLocked(uint32_t session_id, bool remove = true);
+  int32_t CloseRTSPServerLocked(uint32_t session_id);
   int32_t AddRTSPVideoLocked(uint32_t session_id,
                              uint32_t track_id,
                              const VideoTrackCreateParam &video,
@@ -438,7 +438,7 @@ HTTPInterface::~HTTPInterface() {
     size_t rtsp_server_count = rtsp_servers_.size();
     for (size_t i = 0; i< rtsp_server_count; i++) {
       uint32_t session_id = rtsp_servers_.keyAt(i);
-      CloseRTSPServerLocked(session_id, false);
+      CloseRTSPServerLocked(session_id);
     }
     rtsp_servers_.clear();
   }
@@ -1015,10 +1015,7 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
 
   idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
-    ret = CloseRTSPServerLocked(session_id);
-    if (NO_ERROR != ret) {
-      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, ret);
-    }
+    rtsp_servers_.removeItem(session_id);
   }
 
   return ret;
@@ -1041,7 +1038,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
       video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
       video_track_param.codec_param.hevc.ratecontrol_type =
-          VideoRateControlType::kMaxBitrate;
+          VideoRateControlType::kVariableSkipFrames;
       video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 27;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 28;
@@ -1065,7 +1062,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
       video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
       video_track_param.codec_param.avc.ratecontrol_type =
-          VideoRateControlType::kMaxBitrate;
+          VideoRateControlType::kVariableSkipFrames;
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
       video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 28;
@@ -1435,6 +1432,14 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
     }
   }
 
+  idx = rtsp_servers_.indexOfKey(session_id);
+  if (NAME_NOT_FOUND != idx) {
+    status = CloseRTSPServerLocked(session_id);
+    if (NO_ERROR != status) {
+      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, status);
+    }
+  }
+
   auto ret = recorder_.StopSession(session_id, flush);
 
   return ret | status;
@@ -1673,34 +1678,24 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id, bool remove)
+int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id)
 {
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
-  if (0 <= idx) {
+  if (NAME_NOT_FOUND != idx) {
     RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
-    rtsp_ctx.rtsp_server->StopTaskScheduler();
-    rtsp_ctx.rtsp_server->ResetRtspServer();
-
-    if (NULL != rtsp_ctx.rtsp_meta_queue) {
-      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
-    }
-
-    if (NULL != rtsp_ctx.rtsp_video_queue) {
-      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
-    }
-
-    if (NULL != rtsp_ctx.rtsp_audio_queue) {
-      RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_audio_queue);
+    if (NULL != rtsp_ctx.rtsp_server) {
+      rtsp_ctx.rtsp_server->StopTaskScheduler();
+      rtsp_ctx.rtsp_server->ResetRtspServer();
+      delete rtsp_ctx.rtsp_server;
+      rtsp_ctx.rtsp_server = NULL;
     }
 
     if (NULL != rtsp_ctx.rtsp_url) {
       free(rtsp_ctx.rtsp_url);
+      rtsp_ctx.rtsp_url = NULL;
     }
 
-    delete rtsp_ctx.rtsp_server;
-    if (remove) {
-      rtsp_servers_.removeItem(session_id);
-    }
+    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
   } else {
     ALOGE("%s: No RTSP server present for session id: %d", __func__,
           session_id);
@@ -2428,7 +2423,6 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
                                              std::vector<BufferDescriptor> &buffers,
                                              MetaInfo *meta_data) {
   int32_t ret;
-
   if (vam_context_.present) {
     if (NULL == meta_data) {
       ALOGE("%s: Invalid meta data!\n",
@@ -2480,8 +2474,10 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
       ret = vaapi_process(&buffer_info);
       lock_.lock();
       if (VAM_OK != ret) {
-        ALOGE("%s: VAM process failed: %d\n", __func__,
-              ret);
+        if (VAM_BUSY != ret) {
+          ALOGE("%s: VAM process failed: %d\n", __func__,
+                ret);
+        }
         vam_pending_buffers_.removeItem(buffer_info.time_stamp);
       }
     }
@@ -3221,7 +3217,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
                                          buffers, meta_data);
         if (NO_ERROR == ret) {
           return_buffer = false;
-        } else {
+        } else if (VAM_BUSY != ret) {
           ALOGE("%s: Unable to queue buffers in VAM: %d!", __func__,
                 ret);
         }
