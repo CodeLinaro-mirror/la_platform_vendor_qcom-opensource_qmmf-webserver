@@ -67,7 +67,7 @@ int32_t VAMConfigParser::ConvertZones(JSONVAZone *json_zones,
 
     for(size_t i = 0; i < count; i++) {
         memset(vam_zones[i].id, '\0', sizeof(vam_zones[i].id));
-        strncpy(vam_zones[i].id, vam_zones[i].id, sizeof(vam_zones[i].id) - 1);
+        strncpy(vam_zones[i].id, json_zones[i].id, sizeof(vam_zones[i].id) - 1);
         size_t point_count = MIN(json_zones[i].cnt_points, VAAPI_POINTS_MAX);
         vam_zones[i].point_size = point_count;
         for(size_t j = 0; j < point_count; j++) {
