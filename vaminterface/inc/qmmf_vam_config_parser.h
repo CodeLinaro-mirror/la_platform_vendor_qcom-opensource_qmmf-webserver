@@ -33,18 +33,6 @@
 #include <json_configuration.h>
 #include <VAM/vaapi_config.h>
 
-extern "C" {
-typedef enum JSONVAStatus (*conf_parser_init)(void ** handle);
-
-typedef enum JSONVAStatus (*conf_parser_deinit)(void * handle);
-
-typedef enum JSONVAStatus (*conf_parser_clear)(void * handle);
-
-typedef enum JSONVAStatus (*conf_parser_parse_doc)(void * handle,
-    const char* doc_str,
-    struct JSONConfiguration ** configuration);
-}
-
 namespace qmmf {
 
 namespace vaminterface {
@@ -58,11 +46,9 @@ class VAMConfigParser {
   int32_t Init();
   int32_t ParseConfig(const char *json_config,
                       struct vaapi_configuration &result);
-  static void FreeConfig(struct vaapi_configuration &config);
 
  private:
 
-  static void FreeZones(struct vaapi_zone *zones, size_t zone_count);
   int32_t ConvertZones(JSONVAZone *json_zones, vaapi_zone *vam_zones,
                        size_t count);
 
@@ -70,18 +56,7 @@ class VAMConfigParser {
   VAMConfigParser(const VAMConfigParser &);
   VAMConfigParser &operator=(const VAMConfigParser &);
 
-  void *lib_handle_;
   void *parser_handle_;
-  conf_parser_init config_init_;
-  conf_parser_deinit config_deinit_;
-  conf_parser_clear config_clear_;
-  conf_parser_parse_doc config_parse_;
-
-  static const char kLibPath[];
-  static const char kInit[];
-  static const char kDeInit[];
-  static const char kClear[];
-  static const char kParse[];
 };
 
 } //namespace vaminterface ends

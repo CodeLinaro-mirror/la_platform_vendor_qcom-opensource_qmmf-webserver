@@ -488,68 +488,6 @@ int32_t MuxInterface::SetMainMuxerParams(MUX_create_params_type &params,
   return ret;
 }
 
-void MuxInterface::UpdateADTSHeader(size_t adtsPacketSize) {
-  uint32_t sampling_idx_;
-
-  switch (audio_track_parms_.sample_rate) {
-    case 96000:
-       sampling_idx_ =  0;
-       break;
-    case 88200:
-      sampling_idx_ =  1;
-      break;
-    case 64000:
-      sampling_idx_ =  2;
-      break;
-    case 48000:
-      sampling_idx_ =  3;
-      break;
-    case 44100:
-      sampling_idx_ =  4;
-      break;
-    case 32000:
-      sampling_idx_ =  5;
-      break;
-    case 24000:
-      sampling_idx_ =  6;
-      break;
-    case 22050:
-      sampling_idx_ =  7;
-      break;
-    case 16000:
-      sampling_idx_ =  8;
-      break;
-    case 12000:
-      sampling_idx_ =  9;
-      break;
-    case 11025:
-      sampling_idx_ = 10;
-      break;
-    case 8000:
-      sampling_idx_ = 11;
-      break;
-    case 7350:
-      sampling_idx_ = 12;
-      break;
-    default:
-      sampling_idx_ =  4;
-      break;
-  }
-  adts_header_[0] = 0xff;
-  adts_header_[1] = 0xf1; /* b11110001, ID=0, layer=0, protection_absent=1 */
-  adts_header_[2] = 1 << 6 | sampling_idx_ << 2 |
-           ((audio_track_parms_.num_channels >> 2) & 1);  // private_bit=0
-
-  // original_copy=0, home=0, copyright_id_bit=0, copyright_id_start=0
-  adts_header_[3] = ((audio_track_parms_.num_channels & 3) << 6) |
-      (adtsPacketSize >> 11);
-  adts_header_[4] = (adtsPacketSize >> 3) & 0xff;
-  adts_header_[5] = (adtsPacketSize & 7) << 5;
-
-  // adts_buffer_fullness=0, number_of_raw_data_blocks_in_frame=0
-  adts_header_[6]= 0;
-}
-
 int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
                                           const qmmf_muxer_init &init_params) {
   if (!init_params.audio_stream_present) {
@@ -597,9 +535,17 @@ int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
           init_params.audio_stream.sample_rate;
       break;
     case CODEC_AMR:
-    case CODEC_G711:
+      streams_[idx].subinfo.audio.format = MUX_STREAM_AUDIO_AMR;
+      streams_[idx].subinfo.audio.num_channels =
+          init_params.audio_stream.num_channels;
+      streams_[idx].media_timescale = init_params.audio_stream.sample_rate;
+      streams_[idx].subinfo.audio.sampling_frequency =
+          init_params.audio_stream.sample_rate;
+      streams_[idx].sample_size = 0;
+      streams_[idx].sample_delta = init_params.audio_stream.sample_rate /
+          VOCODER_PACKET_RATE;
+      break;
     case CODEC_PCM:
-      //TODO: Add support for more formats
     default:
       ALOGE("%s: Unsupported audio codec: %d\n", __func__,
             init_params.audio_stream.codec);

@@ -8,8 +8,18 @@
 - Connect to QMMF recorder
 >curl 'http://device-ip:4000/connect' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
-- Configure VAM
->curl 'http://device-ip:4000/vamconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b58","event_type":10,"name":"Object detected rule","sensitivity":80,"status":1}]}' -i
+- FR rule add
+>curl 'http://<device-ip>:4000/vamconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b58","event_type":8,"name":"face recognized","sensitivity":1,"status":1}], "zones" :  [{"id" : "d4668d05-faa3-zone-0001-fde575fa6b58","type" : 2,"points" : [{"x" : 100,"y" : 100}, {"x" : 100,"y" : 999}]}]}' -i
+
+- FR rule remove
+>curl 'http://<device-ip>:4000/vamremoveconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b58","event_type":8,"name":"face recognized","sensitivity":1,"status":1}]}' -i
+
+- FD rules add
+>curl 'http://<device-ip>:4000/vamconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b59","event_type":7,"name":"face recognized","sensitivity":1,"status":1}], "zones" :  [{"id" : "d4668d05-faa3-zone-0001-fde575fa6b59","type" : 2,"points" : [{"x" : 100,"y" : 100}, {"x" : 100,"y" : 999}]}]}' -i
+
+- FD rule remove
+>curl 'http://<device-ip>:4000/vamremoveconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b59","event_type":7,"name":"face recognized","sensitivity":1,"status":1}]}' -i
+
 
 - Enroll image to VAM
 >(echo -n "vam_enroll_object_type=3&vam_enroll_event_type=8&vam_enroll_format=7&vam_enroll_width=320&vam_enroll_height=400&vam_enroll_id=1&vam_enroll_name=testface&vam_enroll_image_id=1&vam_enroll_data="; cat <path-to-base64-url-encoded_grayscale_face>) | curl --data @- 'http://device-ip:4000/vamenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' -i
@@ -102,10 +112,15 @@
     }]
 }
 ```
+
 * __connect__ - Connects to the QMMF recorder service.
  * Arguments - None.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
-* __vamconfig__ - Set VAM configuration. The configuration will get applied immediately in VAM is active otherwise it will get applied after VAM gets initialized.
+* __vamconfig__ - Set VAM configuration. The configuration will get applied only in case VAM is active otherwise it will return error.
+ * Arguments
+   * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamremoveconfig__ - Remove VAM configuration. The configuration will removed only in case VAM is active otherwise it will return error.
  * Arguments
    * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
@@ -148,7 +163,7 @@
     * session_id - The session id in which the track will run. The session id should match a valid session created by a previous call to "createsession".
     * num_channels - The audio channel count.
     * bit_depth - Bits per sample.
-    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR), 3 (->G711) }.
+    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR)}.
     * bitrate - In case of codecs different from PCM.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __deleteaudiotrack__ - Deletes a given audio track within a recording session.
