@@ -38,9 +38,13 @@
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
 
+#include <qmmf_jpeg_encoder.h>
+
 namespace qmmf {
 
 namespace vaminterface {
+
+using namespace jpegencoder;
 
 typedef struct VAMContext_t {
   VAMContext_t() = delete;
@@ -94,6 +98,9 @@ private:
   int32_t VAMMetadata(struct vaapi_metadata_frame *frame);
   static int32_t VAMMetadataCb(struct vaapi_metadata_frame *frame,
                                void* usr_data);
+  int32_t VAMSnapshot(struct vaapi_snapshot_info *snapshot_info);
+  static int32_t VAMSnapshotCb(struct vaapi_snapshot_info *snapshot_info,
+                               void* usr_data);
   int32_t RcConvert(int32_t ret_val);
 
 private:
@@ -110,6 +117,8 @@ private:
   VAMContext vam_context_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
   struct vaapi_configuration vam_config_;
+
+  JpegEncoder *jpeg_encoder_;
 };
 
 VAMInterface *VAMInterfaceFactory::NewInstance(VAMCb *vam_cb) {
@@ -123,7 +132,8 @@ const nsecs_t VAMInstance::kWaitDuration = 1000000000; // 1 sec.
 
 VAMInstance::VAMInstance(VAMCb *vam_cb) :
     vam_cb_(vam_cb),
-    vam_context_(false, false, 0, 0) {
+    vam_context_(false, false, 0, 0),
+    jpeg_encoder_(NULL) {
   memset(&vam_config_, 0, sizeof(vam_config_));
 }
 
@@ -361,9 +371,47 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
     goto exit;
   }
 
+  ret = vaapi_register_snapshot_cb(VAMSnapshotCb, this);
+  if (VAM_OK != ret) {
+    ALOGE("%s: Failed to register snapshot callback: %d\n", __func__, ret);
+    goto exit;
+  }
+
   ret = vaapi_run();
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to start VAM: %d\n", __func__, ret);
+    goto exit;
+  }
+
+  if (jpeg_encoder_) {
+    delete jpeg_encoder_;
+  }
+  JpegEncoderConfiguration jpeg_cfg;
+  for (uint32_t i = 0; i < meta_data.num_planes; i++) {
+    jpeg_cfg.width[i] = meta_data.plane_info[i].width;
+    jpeg_cfg.height[i] = meta_data.plane_info[i].height;
+    jpeg_cfg.stride[i] = meta_data.plane_info[i].stride;
+    jpeg_cfg.scanline[i] = meta_data.plane_info[i].scanline;
+  }
+  jpeg_cfg.num_planes = meta_data.num_planes;
+  switch (meta_data.format) {
+  case BufferFormat::kNV12:
+    jpeg_cfg.format = JpegEncoderFormat::NV12;
+    break;
+  case BufferFormat::kNV21:
+    jpeg_cfg.format = JpegEncoderFormat::NV21;
+    break;
+  default:
+    jpeg_cfg.format = JpegEncoderFormat::UNKNOWN;
+    ALOGE("%s: unknown buffer format (%d) passed to JPEG encoder.",
+            __func__, (int)meta_data.format);
+    break;
+  }
+
+  jpeg_encoder_ = new JpegEncoder(&jpeg_cfg);
+  if (!jpeg_encoder_) {
+    ret = VAM_FAIL;
+    ALOGE("%s: Failed to allocate VAM jpeg encoder: %d\n", __func__, ret);
     goto exit;
   }
 
@@ -537,6 +585,31 @@ int32_t VAMInstance::VAMMetadataCb(struct vaapi_metadata_frame *frame,
   return ret;
 }
 
+int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
+  if (NULL == snapshot_info || NULL == jpeg_encoder_) {
+    return VAM_NULLPTR;
+  }
+
+  // TODO: add frame to DB when VAM database is implemented
+
+  return VAM_OK;
+}
+
+int32_t VAMInstance::VAMSnapshotCb(struct vaapi_snapshot_info *snapshot_info,
+                                   void* usr_data) {
+  int32_t ret;
+  VAMInstance *ctx = static_cast<VAMInstance *> (usr_data);
+  if (NULL != ctx) {
+    ret = ctx->VAMSnapshot(snapshot_info);
+  } else {
+    ALOGE("%s: Invalid user data!\n", __func__);
+    ret = VAM_NULLPTR;
+  }
+
+  return ret;
+}
+
+
 int32_t VAMInstance::CloseVAM() {
   int32_t ret = VAM_OK;
   Mutex::Autolock l(vam_config_context_lock_);
@@ -553,6 +626,9 @@ int32_t VAMInstance::CloseVAM() {
         ALOGE("%s: Error trying to de-initialize VAM: %d\n",
               __func__, ret);
       }
+
+      delete jpeg_encoder_;
+      jpeg_encoder_ = NULL;
     }
     memset(&vam_context_, 0, sizeof(vam_context_));
   }
