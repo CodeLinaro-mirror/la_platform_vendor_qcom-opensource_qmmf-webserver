@@ -61,6 +61,11 @@ AC_ARG_WITH([openmax],
          [Specify the location of OpenMAX headers]),
       [openmax_incdir=$withval])
 
+AC_ARG_WITH([sqlite],
+      AC_HELP_STRING([with-sqlite=@<:@dir@:>@],
+         [Specify the location of SQLite headers]),
+      [sqlite_incdir=$withval])
+
 AC_ARG_WITH([camerahal],
       AC_HELP_STRING([with-camerahal=@<:@dir@:>@],
          [Specify the location of CameraHal]),
@@ -73,6 +78,8 @@ AC_SUBST([EXIF_CFLAGS], "${exif_incdir}")
 AC_SUBST([OMXCORE_CFLAGS], "${omxcore_incdir}")
 AC_SUBST([OPENMAX_CFLAGS], "${openmax_incdir}")
 
+AC_SUBST([SQLITE_CFLAGS], "${sqlite_incdir}")
+
 if test "x$with_camerahal" != "xno"; then
    AC_SUBST([CAMERAHAL_CFLAGS], "${camerahal_libdir}")
 fi
@@ -82,6 +89,7 @@ AC_CONFIG_FILES([ \
     rtspinterface/Makefile \
     muxinterface/Makefile \
     jpegencoder/Makefile \
+    database/Makefile \
     vaminterface/Makefile \
     httpinterface/Makefile \
 ])
