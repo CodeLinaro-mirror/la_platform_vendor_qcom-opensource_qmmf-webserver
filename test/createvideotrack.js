@@ -50,6 +50,7 @@ function createvideotrack(args) {
     create_args.data += "&track_codec=" + args[8];
     create_args.data += "&track_output=" + args[9];
     create_args.data += "&bitrate=" + args[10];
+    create_args.data += "&low_power_mode=" + args[11];
     var create_page = require('webpage').create();
     var url = args[1] + create_url;
     create_page.open(url, create_args, function(status) {
@@ -60,8 +61,8 @@ function createvideotrack(args) {
     });
 }
 
-if (system.args.length < 11) {
-    console.log("Usage: <server-url> <camera_id> <track_id> <session_id> <width> <height> <framerate> <track_codec> <track_output> <bitrate>");
+if (system.args.length < 12) {
+    console.log("Usage: <server-url> <camera_id> <track_id> <session_id> <width> <height> <framerate> <track_codec> <track_output> <bitrate> <low_power_mode>");
     phantom.exit(1);
 } else {
     createvideotrack(system.args);

@@ -1047,6 +1047,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
   video_track_param.out_device    = 0x01;
+  video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
+      false : true;
   switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
@@ -1145,6 +1147,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   status.camera_id = track_parms.camera_id;
   status.output = track_parms.output;
   status.bitrate = track_parms.bitrate;
+  status.low_power_mode = track_parms.low_power_mode;
 
   int32_t stat;
   switch (track_parms.output) {

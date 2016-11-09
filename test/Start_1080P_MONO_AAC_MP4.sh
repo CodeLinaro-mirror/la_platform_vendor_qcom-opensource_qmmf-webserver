@@ -34,7 +34,7 @@ read audiotrackId
 echo "===Creating Session==="
 sessionId="$(./phantomjs createsession.js http://$serverIP:4000)"
 echo "===Creating video track $videotrackId==="
-./phantomjs createvideotrack.js http://$serverIP:4000 0 $videotrackId $sessionId 1920 1080 30 1 2 10000000
+./phantomjs createvideotrack.js http://$serverIP:4000 0 $videotrackId $sessionId 1920 1080 30 1 2 10000000 0
 echo "===Creating audio track $audiotrackId==="
 ./phantomjs createaudiotrack.js http://$serverIP:4000 48000 $audiotrackId $sessionId 1 0 1 16 128000
 echo "===Starting session $sessionId==="
