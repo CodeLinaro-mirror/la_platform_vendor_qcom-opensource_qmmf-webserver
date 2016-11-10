@@ -165,6 +165,10 @@ int32_t VAMConfigParser::ParseConfig(const char *json_config,
           config->atomic_rules[i].event_type);
       result.rules[i].zone_size = MIN(config->atomic_rules[i].cnt_zones,
                                       VAAPI_ZONE_MAX);
+      memcpy(result.rules[i].reserve, config->atomic_rules[i].reserve,
+              sizeof(result.rules[i].reserve));
+      memcpy(result.rules[i].reserve_str, config->atomic_rules[i].reserve_str,
+              sizeof(result.rules[i].reserve_str));
       if (0 < result.rules[i].zone_size) {
         for (size_t j = 0; j < result.rules[i].zone_size; j++) {
           for (size_t k = 0; k < config->cnt_zones; k++) {
