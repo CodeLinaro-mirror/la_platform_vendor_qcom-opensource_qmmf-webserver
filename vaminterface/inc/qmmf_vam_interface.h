@@ -64,6 +64,52 @@ typedef struct VAMEnrollmentInfo_t {
   uint32_t image_height;
 } VAMEnrollmentInfo;
 
+typedef enum VAMDatabaseCommand_t {
+    GET_ALL_EVENT_IDS = 0,
+    GET_ALL_FRAME_IDS,
+    GET_ALL_RULES_IDS,
+    GET_EVENT,
+    GET_METADATA_FOR_FRAME,
+    GET_METADATA_FOR_EVENT,
+    GET_SNAPSHOT,
+    GET_VIDEO,
+    GET_RULE,
+
+    GET_EVENTS_FOR_TS_LIMIT,
+    GET_LAST_EVENTS,
+    GET_EVENTS_FOR_FRAME,
+    GET_EVENTS_FOR_RULE,
+    GET_EVENTS_FOR_RULE_TS_LIMIT,
+
+    REMOVE_EVENT,
+    REMOVE_RULE,
+
+    GET_CURRENT_SESSION,
+    GET_ALL_SESSIONS,
+
+    GET_SNAPSHOT_ID_FOR_EVENT,
+    GET_SNAPSHOT_FOR_EVENT,
+    GET_VIDEO_FOR_EVENT,
+} VAMDatabaseCommand;
+
+typedef struct VAMDatabaseCmdParams_t {
+    char *session;
+    uint32_t command;
+    char *id;
+    uint64_t pts;
+    uint64_t pts1;
+    uint32_t event_type;
+    uint32_t max_count;
+} VAMDatabaseCmdParams;
+
+typedef struct VAMDatabaseCmdResult_t {
+    char *data;
+    uint32_t data_size;
+    uint32_t elements_count;
+    uint32_t command;
+    uint32_t status;
+} VAMDatabaseCmdResult;
+
 class VAMCb {
 public:
   virtual int32_t SendVAMMeta(uint32_t session_id, uint32_t track_id,
@@ -89,6 +135,11 @@ public:
   virtual int32_t QueueVAMBuffers(uint32_t track_id, uint32_t session_id,
                                   std::vector<BufferDescriptor> &buffers,
                                   std::vector<MetaData> &meta_data) = 0;
+  virtual int32_t InitVAMVLog(uint32_t framerate) = 0;
+  virtual int32_t DeinitVAMVLog() = 0;
+  virtual int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) = 0;
+  virtual int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
+                                  VAMDatabaseCmdResult *result) = 0;
   virtual ~VAMInterface() {};
 };
 

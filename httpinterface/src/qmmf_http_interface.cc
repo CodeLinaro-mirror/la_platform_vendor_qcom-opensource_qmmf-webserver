@@ -229,6 +229,10 @@ class HTTPInterface : public VAMCb {
 
   static int32_t ConfigureMultiCameraOp(struct qmmf_module_t *module,
                                         qmmf_multi_camera_param_t *params);
+
+  static qmmf_db_result DatabaseCommandOp(struct qmmf_module_t *module,
+                                          struct qmmf_db_param_t *params);
+
  private:
   HTTPInterface();
   ~HTTPInterface();
@@ -309,6 +313,7 @@ class HTTPInterface : public VAMCb {
                                 std::vector<MetaData> &meta_data);
   int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
                             BufferDescriptor &buffer) override;
+  int32_t StartVAMVideoLogLocked(const qmmf_video_track_param &param);
   int32_t SendVAMMeta(uint32_t session_id, uint32_t track_id,
                       const char *metaString, size_t size, int64_t pts) override;
   param_type ValidateParamType(CodecParamType param);
@@ -362,6 +367,7 @@ class HTTPInterface : public VAMCb {
 #endif
 
   VAMInterface *vam_interface_;
+  qmmf_video_track_param vam_video_log_params_;
 
   Display* display_;
   uint32_t surface_id_;
@@ -486,6 +492,7 @@ HTTPInterface::HTTPInterface() :
   pthread_condattr_destroy(&snapshot_cond_attr);
   pthread_mutex_init(&aec_converge_lock_, nullptr);
   pthread_cond_init(&aec_converge_cond_, nullptr);
+  memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
   vam_interface_ = VAMInterfaceFactory::NewInstance(this);
   assert(nullptr != vam_interface_);
 }
@@ -564,6 +571,8 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->update_overlay = HTTPInterface::UpdateOverlayOp;
   module->create_multicamera = HTTPInterface::CreateMultiCameraOp;
   module->configure_multicamera = HTTPInterface::ConfigureMultiCameraOp;
+  module->database_command = HTTPInterface::DatabaseCommandOp;
+
   return NO_ERROR;
 }
 
@@ -1076,6 +1085,43 @@ int32_t HTTPInterface::RaveTrackQualityChangeCbOp(void *handle,
 }
 #endif
 
+qmmf_db_result HTTPInterface::DatabaseCommandOp(struct qmmf_module_t *module,
+                                                struct qmmf_db_param_t *params) {
+  qmmf_db_result res;
+  memset(&res, 0, sizeof(res));
+  res.status = BAD_VALUE;
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return res;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return res;
+  }
+
+  VAMDatabaseCmdParams vam_params;
+  VAMDatabaseCmdResult vam_result;
+  vam_params.pts           = params->pts;
+  vam_params.pts1          = params->pts1;
+  vam_params.max_count     = params->max_count;
+  vam_params.command       = params->command;
+  vam_params.event_type    = params->event_type;
+  vam_params.id            = params->id;
+  vam_params.session       = params->session;
+
+  VAMInterface *vamIntf = ((HTTPInterface *) module->priv)->vam_interface_;
+
+  vamIntf->DatabaseCommand(&vam_params, &vam_result);
+
+  res.command        = vam_result.command;
+  res.data           = vam_result.data;
+  res.data_size      = vam_result.data_size;
+  res.elements_count = vam_result.elements_count;
+  res.status         = vam_result.status;
+  return res;
+}
+
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
   if (nullptr == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -1423,6 +1469,11 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         ret = stat;
         goto exit;
       }
+
+      stat = StartVAMVideoLogLocked(track_parms);
+      if (stat) {
+        ALOGE("%s: Unable to start vam video log track: %d", __func__, stat);
+      }
       break;
     case TRACK_OUTPUT_MP4:
     case TRACK_OUTPUT_3GP:
@@ -1446,6 +1497,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       dsi_counter_++;
+    case TRACK_OUTPUT_EVENT_LOGGER: // Do Nothing
       break;
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
@@ -1501,6 +1553,18 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
 #endif
         break;
       case TRACK_OUTPUT_VAM:
+        if (vam_video_log_params_.session_id) {
+          lock_.unlock();
+          StopSession(vam_video_log_params_.session_id, true);
+          DeleteVideoTrack(vam_video_log_params_.session_id,
+                           vam_video_log_params_.track_id);
+          DeleteSession(vam_video_log_params_.session_id);
+          lock_.lock();
+          memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
+
+          vam_interface_->DeinitVAMVLog();
+        }
+
         ret = vam_interface_->CloseVAM();
         if (NO_ERROR != ret) {
           ALOGE("%s: Unable to close VAM: %d", __func__,
@@ -1529,6 +1593,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
           }
           dsi_counter_--;
         }
+      case TRACK_OUTPUT_EVENT_LOGGER: // Do Nothing
         break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
@@ -2700,6 +2765,7 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
     case TRACK_OUTPUT_MPEGTS:
     case TRACK_OUTPUT_RTSP:
     case TRACK_OUTPUT_VAM:
+    case TRACK_OUTPUT_EVENT_LOGGER:
     default:
       ALOGE("%s: Unsupported output:%d\n", __func__, output);
       return BAD_VALUE;
@@ -2908,6 +2974,68 @@ int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t session_id,
   }
 
   return NO_ERROR;
+}
+
+int32_t HTTPInterface::StartVAMVideoLogLocked(const qmmf_video_track_param &param) {
+  int32_t ret = NO_ERROR;
+  bool bStopSession = false;
+  if (!vam_video_log_params_.session_id) {
+    ret = CreateSession(&vam_video_log_params_.session_id);
+    if (ret) {
+      memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
+      ALOGE("%s: Failed to create session for event logging: %d", __func__, ret);
+      goto exit;
+    }
+
+    vam_video_log_params_.bitrate         = param.bitrate;
+    vam_video_log_params_.camera_id       = param.camera_id;
+    vam_video_log_params_.framerate       = param.framerate;
+    vam_video_log_params_.width           = param.width;
+    vam_video_log_params_.height          = param.height;
+    vam_video_log_params_.low_power_mode  = param.low_power_mode;
+    vam_video_log_params_.track_id        = vam_video_log_params_.session_id;
+    vam_video_log_params_.codec           = CODEC_AVC;
+    vam_video_log_params_.output          = TRACK_OUTPUT_EVENT_LOGGER;
+
+    lock_.unlock();
+    ret = CreateVideoTrack(vam_video_log_params_);
+    lock_.lock();
+    if (ret) {
+      ALOGE("%s: Failed to create video track for event logging: %d", __func__, ret);
+      goto exit;
+    }
+
+    ret = StartSession(vam_video_log_params_.session_id);
+    if (ret) {
+      memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
+      ALOGE("%s: Failed to start session for event logging: %d\n", __func__, ret);
+      goto exit;
+    }
+
+    ret = vam_interface_->InitVAMVLog(vam_video_log_params_.framerate);
+    if (ret) {
+      ALOGE("%s: Failed to initialize VAM video logging: %d\n", __func__, ret);
+      bStopSession = true;
+      goto exit;
+    }
+  }
+
+  return ret;
+
+  exit:
+  if (bStopSession) {
+    StopSession(vam_video_log_params_.session_id, true);
+  }
+  if (vam_video_log_params_.track_id) {
+    DeleteVideoTrack(vam_video_log_params_.session_id,
+                     vam_video_log_params_.track_id);
+  }
+  if (vam_video_log_params_.track_id) {
+    DeleteSession(vam_video_log_params_.session_id);
+  }
+  memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
+
+  return ret;
 }
 
 int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
@@ -3514,6 +3642,12 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
            }
          }
        break;
+      case TRACK_OUTPUT_EVENT_LOGGER:
+      {
+        vam_interface_->ProcessVLogBuffers(buffers);
+        return_buffer = true;
+      }
+        break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
               status.output);

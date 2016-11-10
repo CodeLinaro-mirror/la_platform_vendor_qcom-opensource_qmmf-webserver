@@ -29,22 +29,29 @@
 
 #include "qmmf_vam_interface.h"
 #include "qmmf_vam_config_parser.h"
+#include <qmmf-sdk/qmmf_queue.h>
 
 #include <utils/Log.h>
 #include <utils/Errors.h>
 #include <utils/Mutex.h>
 #include <utils/Condition.h>
+#include <cutils/properties.h>
 
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
 
 #include <qmmf_jpeg_encoder.h>
+#include <qmmf_database.h>
+
+#define DEFAULT_VAM_VIDEO_LOG_DURATION 5000
+#define VAM_VIDEO_LOG_DURATION_PROP "vam.video_log.duration"
 
 namespace qmmf {
 
 namespace vaminterface {
 
 using namespace jpegencoder;
+using namespace database;
 
 typedef struct VAMContext_t {
   VAMContext_t() = delete;
@@ -88,6 +95,11 @@ private:
   int32_t QueueVAMBuffers(uint32_t track_id, uint32_t session_id,
                           std::vector<BufferDescriptor> &buffers,
                           std::vector<MetaData> &meta_data) override;
+  int32_t InitVAMVLog(uint32_t framerate) override;
+  int32_t DeinitVAMVLog() override;
+  int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override;
+  int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
+                          VAMDatabaseCmdResult *result) override;
 
 private:
   int32_t VAMWaitForInit();
@@ -119,6 +131,11 @@ private:
   struct vaapi_configuration vam_config_;
 
   JpegEncoder *jpeg_encoder_;
+  EventDB vam_event_db_;
+  AVQueue *vam_video_que_;
+  Mutex vam_video_queue_lock_;
+  uint32_t vam_video_log_duration_;
+  int32_t vam_video_log_size_;
 };
 
 VAMInterface *VAMInterfaceFactory::NewInstance(VAMCb *vam_cb) {
@@ -133,7 +150,10 @@ const nsecs_t VAMInstance::kWaitDuration = 1000000000; // 1 sec.
 VAMInstance::VAMInstance(VAMCb *vam_cb) :
     vam_cb_(vam_cb),
     vam_context_(false, false, 0, 0),
-    jpeg_encoder_(NULL) {
+    jpeg_encoder_(NULL),
+    vam_video_que_(NULL),
+    vam_video_log_duration_(DEFAULT_VAM_VIDEO_LOG_DURATION),
+    vam_video_log_size_(0){
   memset(&vam_config_, 0, sizeof(vam_config_));
 }
 
@@ -230,6 +250,9 @@ int32_t VAMInstance::VAMConfig(const char *json_config) {
 
     ret = parser.ParseConfig(json_config, vam_config_);
     if (NO_ERROR == ret) {
+        for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
+          vam_event_db_.InsertRule(&vam_config_.rules[i]);
+        }
         ret = vaapi_set_config(&vam_config_);
         if (VAM_OK != ret) {
           ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
@@ -415,6 +438,13 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
     goto exit;
   }
 
+  ret = vam_event_db_.OpenDB();
+  if (ret) {
+    ALOGE("%s: Failed to open VAM event database: %d\n", __func__, ret);
+    ret = VAM_FAIL;
+    goto exit;
+  }
+
   {
     Mutex::Autolock l(vam_config_context_lock_);
     vam_context_.active = true;
@@ -426,6 +456,9 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
 exit:
 
   vaapi_deinit();
+  vam_event_db_.CloseDB();
+  delete jpeg_encoder_;
+  jpeg_encoder_ = NULL;
 
   return RcConvert(ret);
 }
@@ -564,6 +597,8 @@ int32_t VAMInstance::VAMMetadata(struct vaapi_metadata_frame *frame) {
     return VAM_NULLPTR;
   }
 
+  vam_event_db_.InsertMeta(frame);
+
   std::string metaString = getStrFromMetadataFrame(frame);
   vam_cb_->SendVAMMeta(vam_context_.session_id, vam_context_.track_id,
                        metaString.c_str(), metaString.size(), frame->pts);
@@ -586,12 +621,63 @@ int32_t VAMInstance::VAMMetadataCb(struct vaapi_metadata_frame *frame,
 }
 
 int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
-  if (NULL == snapshot_info || NULL == jpeg_encoder_) {
-    return VAM_NULLPTR;
-  }
+    if (NULL == snapshot_info || NULL == jpeg_encoder_) {
+      return VAM_NULLPTR;
+    }
 
-  // TODO: add frame to DB when VAM database is implemented
+    Mutex::Autolock l(vam_video_queue_lock_);
+    if (vam_video_log_size_ <= 0) {
+      ALOGE("%s: video log file size <= 0", __func__);
+      return VAM_FAIL;
+    }
 
+    ssize_t q_size = AVQueueSize(vam_video_que_);
+    if (q_size <= 0) {
+      ALOGE("%s: video log buffer count <= 0", __func__);
+      return VAM_FAIL;
+    }
+
+    uint8_t *video_data = new uint8_t[vam_video_log_size_];
+    if (!video_data) {
+      ALOGE("%s: Could not allocate buffer of size %d", __func__, vam_video_log_size_);
+      return VAM_FAIL;
+    }
+
+    uint32_t video_size = 0;
+    std::vector<AVPacket *> packets;
+    for (ssize_t i = 0; i < q_size; i++) {
+      AVPacket *p = (AVPacket *)AVQueuePopTail(vam_video_que_);
+      memcpy(&video_data[video_size], p->data, p->size);
+      video_size += p->size;
+      packets.push_back(p);
+    }
+    for (ssize_t i = 0; i < q_size; i++) {
+      AVQueuePushHead(vam_video_que_, packets[i]);
+    }
+
+    JpegFrameInfo jpeg_frame;
+    for (uint32_t i = 0; i < JPEG_MAX_BUFFER_PLANES; i++) {
+      jpeg_frame.plane_addr[i] = snapshot_info->img_data[i];
+    }
+
+    size_t image_size;
+    uint8_t *image_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &image_size);
+    if (image_data) {
+        struct vaapi_snapshot_info info;
+        memcpy(&info, snapshot_info, sizeof(info));
+        info.img_data[0] = image_data;
+        info.img_data[1] = video_data;
+        info.data_size[0] = image_size;
+        info.data_size[1] = video_size;
+      int32_t res = vam_event_db_.Insert(&info);
+      if (res) {
+        ALOGE("%s: could not write frame to database: %d", __func__, res);
+      }
+    } else {
+      ALOGE("%s: could not create jpeg file.", __func__);
+    }
+
+    delete [] video_data;
   return VAM_OK;
 }
 
@@ -609,6 +695,382 @@ int32_t VAMInstance::VAMSnapshotCb(struct vaapi_snapshot_info *snapshot_info,
   return ret;
 }
 
+int32_t VAMInstance::InitVAMVLog(uint32_t framerate) {
+  char property[PROPERTY_VALUE_MAX];
+  uint32_t frame_interval;
+
+  vam_video_queue_lock_.lock();
+  frame_interval = 1000 / framerate;
+  if (property_get(VAM_VIDEO_LOG_DURATION_PROP, property, NULL) > 0) {
+    vam_video_log_duration_ = atoi(property);
+  } else {
+    vam_video_log_duration_ = DEFAULT_VAM_VIDEO_LOG_DURATION;
+  }
+
+  if (vam_video_que_) {
+    AVQueueFree(&vam_video_que_, AVFreePacket);
+    vam_video_log_size_ = 0;
+  }
+
+  if (frame_interval < vam_video_log_duration_) {
+    uint32_t buffer_count = (vam_video_log_duration_ / frame_interval) * 2;
+    AVQueueInit(&vam_video_que_, REALTIME, buffer_count + 1, buffer_count);
+  }
+  vam_video_queue_lock_.unlock();
+  return OK;
+}
+
+int32_t VAMInstance::DeinitVAMVLog() {
+  Mutex::Autolock l(vam_video_queue_lock_);
+  if (vam_video_que_) {
+      AVQueueFree(&vam_video_que_, AVFreePacket);
+  }
+  return OK;
+}
+
+int32_t VAMInstance::ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) {
+  int32_t ret = VAM_OK;
+  Mutex::Autolock l(vam_video_queue_lock_);
+  if (vam_video_que_) {
+    AVQueue *q = vam_video_que_;
+    for (size_t i = 0; i < buffers.size(); i++) {
+      uint32_t size = buffers[i].size;
+      uint8_t *buffer = (uint8_t *)buffers[i].data;
+
+      int pps_size = 0;
+      uint8_t *tmp_buffer = NULL;
+      AVPacket *packet = NULL;
+
+      if (AVQueueSize(q) == q->max_size) {
+        AVPacket *p = (AVPacket *)AVQueuePopTail(q);
+        vam_video_log_size_ -= p->size;
+        delete [] p->data;
+        delete p;
+      }
+
+      if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
+          buffer[3] == 0x01 && buffer[4] == 0x67) {/* VPS,SPS,PPS*/
+        if (q->pps != NULL) {
+          free(q->pps);
+          q->pps = NULL;
+        }
+        q->pps = new char[size];
+        memcpy(q->pps, buffer, size);
+        q->pps_size = size;
+        q->is_pps = true;
+        continue;
+      }
+
+      if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
+          buffer[3] == 0x01 && buffer[4] == 0x65) {
+        if (q->is_pps != true) {
+          pps_size = q->pps_size;
+        }
+        q->is_pps = false;
+      }
+
+      /* Set pointer to start address */
+      packet = new AVPacket;
+      if (!packet) {
+        continue;
+      }
+
+      /* Allocate a new frame object. */
+      packet->data = tmp_buffer = new uint8_t[size + pps_size];
+      if (!packet->data) {
+        delete packet;
+        continue;
+      }
+
+      if (pps_size) {
+        memcpy(tmp_buffer, q->pps, q->pps_size);
+        tmp_buffer += q->pps_size;
+      }
+
+      memcpy(tmp_buffer, buffer, size);
+      packet->size = size + pps_size;
+      packet->timestamp = buffers[i].timestamp;
+      if (!AVQueuePushHead(q, packet)) {
+          vam_video_log_size_ += packet->size;
+      }
+    }
+  } else {
+    ALOGE("%s: VAM video logger queue not initialized.\n", __func__);
+  }
+
+  return RcConvert(ret);
+}
+
+int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
+                                     VAMDatabaseCmdResult *result) {
+  if (!params || !result) {
+    return BAD_VALUE;
+  }
+
+  int32_t ret = OK;
+  std::vector<std::string> results;
+  uint8_t *blob_ptr = NULL;
+  size_t blob_size = 0;
+  std::vector<std::string> all_sessions;
+  std::vector<std::string> session_list;
+  std::string current_session;
+
+  EventDB::GetAllSessions(&all_sessions);
+  vam_event_db_.GetCurrentSession(&current_session);
+
+  if (!params->session || !strlen(params->session)) {
+    if (params->command != VAMDatabaseCommand::GET_ALL_SESSIONS &&
+        params->command != VAMDatabaseCommand::GET_CURRENT_SESSION) {
+      session_list = all_sessions;
+    } else {
+      session_list.push_back(current_session);
+    }
+  } else {
+    if (params->command != VAMDatabaseCommand::GET_ALL_SESSIONS &&
+        params->command != VAMDatabaseCommand::GET_CURRENT_SESSION) {
+      int session_idx = -1;
+      for (size_t i = 0; i < all_sessions.size(); i++) {
+        if (!strcmp(params->session, all_sessions[i].c_str())) {
+          session_idx = (int)i;
+          break;
+        }
+      }
+
+      if (session_idx >= 0) {
+        if (!strcmp(current_session.c_str(), params->session)) {
+            session_list.push_back(current_session);
+        } else {
+          session_list.push_back(params->session);
+        }
+      } else {
+        memset(result, 0, sizeof(*result));
+        result->status = SQLITE_ERROR;
+        result->command = params->command;
+        ALOGE("%s: session '%s' does not exist", __func__, params->session);
+        return OK;
+      }
+    } else {
+      session_list.push_back(current_session);
+    }
+  }
+
+  for (size_t i = 0; i < session_list.size(); i++) {
+    vaapi_metadata_frame meta;
+    std::vector<vaapi_event> events;
+    EventDB database, *db_ptr;
+
+    if (!session_list[i].compare(current_session)) {
+      db_ptr = &vam_event_db_;
+    } else {
+      database.OpenDB(session_list[i].c_str());
+      ALOGE("SSSSS open db %s", session_list[i].c_str());
+      db_ptr = &database;
+    }
+
+    switch (params->command) {
+      case VAMDatabaseCommand::GET_ALL_SESSIONS:
+        ret = EventDB::GetAllSessions(&results);
+        break;
+      case VAMDatabaseCommand::GET_CURRENT_SESSION: {
+        std::string session;
+        ret = db_ptr->GetCurrentSession(&session);
+        if (ret == SQLITE_OK) {
+          results.push_back(session);
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_ALL_EVENT_IDS: {
+        std::vector<std::string> tmp_res;
+        ret = db_ptr->GetAllEventIds(&tmp_res);
+        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+        break;
+      }
+      case VAMDatabaseCommand::GET_ALL_FRAME_IDS: {
+        std::vector<std::string> tmp_res;
+        ret = db_ptr->GetAllFrameIds(&tmp_res);
+        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+        break;
+      }
+      case VAMDatabaseCommand::GET_ALL_RULES_IDS: {
+        std::vector<std::string> tmp_res;
+        ret = db_ptr->GetAllRulesIds(&tmp_res);
+        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+        break;
+      }
+      case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
+        ret = db_ptr->GetMetadataForEvent(params->id, &meta);
+        if (ret == SQLITE_OK && meta.object_num) {
+          results.push_back(getStrFromMetadataFrame(&meta));
+          delete [] meta.objects;
+        }
+        break;
+      case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
+        ret = db_ptr->GetMetadataForFrame(params->id, &meta);
+        if (ret == SQLITE_OK && meta.object_num) {
+          results.push_back(getStrFromMetadataFrame(&meta));
+          delete [] meta.objects;
+        }
+        break;
+      case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
+        std::string frameId;
+        ret = db_ptr->GetFrameIdForEvent(params->id, &frameId);
+        if (ret == SQLITE_OK) {
+          results.push_back(frameId);
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
+        ret = db_ptr->GetFrameForEvent(params->id, &blob_ptr, &blob_size);
+        break;
+      case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
+        ret = db_ptr->GetVideoForEvent(params->id, &blob_ptr, &blob_size);
+        break;
+      case VAMDatabaseCommand::GET_SNAPSHOT:
+        ret = db_ptr->GetImage(params->id, &blob_ptr, &blob_size);
+        break;
+      case VAMDatabaseCommand::GET_VIDEO:
+        ret = db_ptr->GetVideo(params->id, &blob_ptr, &blob_size);
+        break;
+      case VAMDatabaseCommand::GET_RULE: {
+        vaapi_rule rule;
+        ret = db_ptr->GetRule(params->id, &rule);
+        if (ret == SQLITE_OK) {
+          results.push_back(getStrFromRule(&rule));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT: {
+        vaapi_event ev;
+        ret = db_ptr->GetEvent(params->id, &ev);
+        if (ret == SQLITE_OK) {
+          results.push_back(getStrFromEvent(&ev));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
+        ret = db_ptr->GetEventsForInterval(params->pts, params->pts1,
+                                           &events, params->event_type);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      case VAMDatabaseCommand::GET_LAST_EVENTS:
+        ret = db_ptr->GetLastEvents(params->max_count, &events,
+                                    params->event_type);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
+        ret = db_ptr->GetEventsForFrame(params->id, &events);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
+        ret = db_ptr->GetEventsForRule(params->id, params->max_count, &events);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
+        ret = db_ptr->GetEventsForRule(params->id, params->pts,
+                                       params->pts1, &events);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      case VAMDatabaseCommand::REMOVE_EVENT:
+        ret = db_ptr->RemoveEvent(params->id);
+        break;
+      case VAMDatabaseCommand::REMOVE_RULE:
+        ret = db_ptr->RemoveRule(params->id);
+        break;
+      default:
+        ALOGE("%s: unsupported database operation: %d", __func__, params->command);
+        ret = SQLITE_ERROR;
+        break;
+    }
+  }
+
+  memset(result, 0, sizeof(*result));
+  result->status = ret;
+  result->command = params->command;
+  if (ret == SQLITE_OK) {
+    bool is_metadata_cmd = false;
+    bool add_brackets = false;
+
+    if (result->command == VAMDatabaseCommand::GET_METADATA_FOR_EVENT ||
+        result->command == VAMDatabaseCommand::GET_METADATA_FOR_FRAME) {
+      is_metadata_cmd = true;
+    }
+
+    if (result->command == VAMDatabaseCommand::GET_ALL_EVENT_IDS ||
+        result->command == VAMDatabaseCommand::GET_ALL_FRAME_IDS ||
+        result->command == VAMDatabaseCommand::GET_ALL_RULES_IDS ||
+        result->command == VAMDatabaseCommand::GET_CURRENT_SESSION ||
+        result->command == VAMDatabaseCommand::GET_ALL_SESSIONS) {
+      add_brackets = true;
+    }
+
+    switch (result->command) {
+      case VAMDatabaseCommand::GET_ALL_SESSIONS:
+      case VAMDatabaseCommand::GET_CURRENT_SESSION:
+      case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
+      case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
+      case VAMDatabaseCommand::GET_ALL_EVENT_IDS:
+      case VAMDatabaseCommand::GET_ALL_FRAME_IDS:
+      case VAMDatabaseCommand::GET_ALL_RULES_IDS:
+      case VAMDatabaseCommand::GET_RULE:
+      case VAMDatabaseCommand::GET_EVENT:
+      case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
+      case VAMDatabaseCommand::GET_LAST_EVENTS:
+      case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
+      case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
+      case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
+      case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
+        std::stringstream ss;
+        if (!is_metadata_cmd) {
+          result->elements_count = results.size();
+          ss << "{";
+          for (uint32_t i = 0; i < result->elements_count; i++) {
+              if (add_brackets) ss << "{";
+              ss << results[i].c_str();
+              if (add_brackets) ss << "}";
+              if (i < result->elements_count - 1)
+                  ss << ",";
+          }
+          ss << "}";
+        } else {
+          result->elements_count = 1;
+          ss << results[0];
+        }
+
+        result->data_size = ss.str().length() + 1;
+        result->data = new char[result->data_size];
+        if (result->data) {
+          memcpy(result->data, ss.str().c_str(), result->data_size - 1);
+          result->data[result->data_size - 1] = 0;
+        } else {
+            result->status = SQLITE_NOMEM;
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_VIDEO:
+      case VAMDatabaseCommand::GET_SNAPSHOT:
+      case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
+      case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
+        result->data = (char *)blob_ptr;
+        result->data_size = blob_size;
+        result->elements_count = (result->data_size) ? 1 : 0;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return OK;
+}
 
 int32_t VAMInstance::CloseVAM() {
   int32_t ret = VAM_OK;
@@ -626,6 +1088,8 @@ int32_t VAMInstance::CloseVAM() {
         ALOGE("%s: Error trying to de-initialize VAM: %d\n",
               __func__, ret);
       }
+
+      vam_event_db_.CloseDB();
 
       delete jpeg_encoder_;
       jpeg_encoder_ = NULL;

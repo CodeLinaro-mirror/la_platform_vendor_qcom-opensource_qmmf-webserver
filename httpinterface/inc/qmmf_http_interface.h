@@ -66,6 +66,7 @@ typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_MPEGTS,
   TRACK_OUTPUT_RTMP,
   TRACK_OUT_DSI,
+  TRACK_OUTPUT_EVENT_LOGGER,
   TRACK_OUTPUT_MAX,
 } qmmf_video_track_output;
 
@@ -248,6 +249,24 @@ typedef struct qmmf_track_param_t {
   size_t param_size;
 } qmmf_track_param;
 
+typedef struct qmmf_db_param_t {
+    char *session;
+    uint32_t command;
+    char *id;
+    uint64_t pts;
+    uint64_t pts1;
+    uint32_t event_type;
+    uint32_t max_count;
+} qmmf_db_param;
+
+typedef struct qmmf_db_result_t {
+    char *data;
+    uint32_t data_size;
+    uint32_t elements_count;
+    uint32_t command;
+    uint32_t status;
+} qmmf_db_result;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -312,6 +331,8 @@ typedef struct qmmf_module_t {
   int32_t (*get_overlay) (struct qmmf_module_t *module, uint32_t track_id,
                           uint32_t overlay_id,
                           struct qmmf_overlay_param_t *params);
+  qmmf_db_result (*database_command) (struct qmmf_module_t *module,
+                                      struct qmmf_db_param_t *params);
   void *priv;
 } qmmf_module;
 
