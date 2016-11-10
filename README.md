@@ -34,7 +34,7 @@
 >curl 'http://device-ip:4000/createsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data '' -i
 
 - Create a video track
->curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30&track_output=0' -i
+>curl 'http://device-ip:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'camera_id=0&track_id=1&session_id=1&track_width=320&track_height=240&track_codec=1&bitrate=512000&framerate=30&track_output=0&low_power_mode=0' -i
 
 - Start a session
 >curl 'http://device-ip:4000/startsession' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'session_id=1' -i
@@ -181,6 +181,7 @@
     * track_codec - Codec to be used for this video track. Values should be within this range {0 (->HEVC), 1 (->AVC), 2 (->YUV), 3 (->RDI), 4 (->RAWIDEAL)}.
     * bitrate - In case of HEVC or AVC
     * framerate - Framerate with which the track will run.
+    * low_power_mode - Enables low power mode (preview camera stream). Possible values {0 (Default disabled), 1 (Enabled)}.
     * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data' directory), 3 (->3GP muxing, stored in the local device '/data' directory), 4 (->MpegTs muxing and streaming over RTSP), 5 (->RTMP streaming)}
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.

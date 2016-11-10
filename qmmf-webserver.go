@@ -419,6 +419,7 @@ type InputParameters struct {
     Flags string
     Framerate string
     Bitrate string
+    LowPowerMode string
     TrackId string
     TrackWidth string
     TrackHeight string
@@ -469,6 +470,7 @@ var input_params = InputParameters {
     "flags",
     "framerate",
     "bitrate",
+    "low_power_mode",
     "track_id",
     "track_width",
     "track_height",
@@ -884,6 +886,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
                                                     height: 0, framerate: 0,
                                                     codec:C.CODEC_MAX,
                                                     output:C.TRACK_OUTPUT_RTSP,
+                                                    low_power_mode: 0,
                                                     track_id: 0, session_id: 0}
 
     params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
@@ -959,6 +962,13 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     params.framerate, err, res = queryUintParam(r, input_params.Framerate)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.low_power_mode, err, res = queryUintParam(r, input_params.LowPowerMode)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -1905,6 +1915,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "bitrate"        : track_slice[i].bitrate,
                 "codec"          : track_slice[i].codec,
                 "output"         : track_slice[i].output,
+                "low_power_mode" : track_slice[i].low_power_mode,
             }
             tracks = append(tracks, st)
         }
