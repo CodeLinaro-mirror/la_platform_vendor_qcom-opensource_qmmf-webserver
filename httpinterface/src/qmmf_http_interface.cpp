@@ -56,9 +56,9 @@ using namespace Json;
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
-    que_t *rtsp_video_queue;
-    que_t *rtsp_audio_queue;
-    que_t *rtsp_meta_queue;
+    AVQueue *rtsp_video_queue;
+    AVQueue *rtsp_audio_queue;
+    AVQueue *rtsp_meta_queue;
     uint32_t meta_track_id;
     tEsFmt audio_codec_id;
     FS_IDX_et audio_idx;

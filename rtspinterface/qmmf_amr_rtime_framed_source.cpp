@@ -57,13 +57,13 @@ static unsigned short const frameSizeWideband[] = {
 AmrRTimeFramedSource *AmrRTimeFramedSource::CreateNew(UsageEnvironment &env,
                                                       const Boolean wide_band,
                                                       const u_int8_t ch_num,
-                                                      que_t *que) {
+                                                      AVQueue *que) {
   return new AmrRTimeFramedSource(env, wide_band, ch_num, que);
 }
 
 AmrRTimeFramedSource::AmrRTimeFramedSource(UsageEnvironment &env,
                                            const Boolean wide_band,
-                                           const u_int8_t ch_num, que_t *que)
+                                           const u_int8_t ch_num, AVQueue *que)
     : AMRAudioSource(env, wide_band, ch_num) {
   que_ = que;
 
@@ -89,7 +89,7 @@ void AmrRTimeFramedSource::doGetNextFrame() {
   size_t read = AMR_MAXFRM_SIZE;
   fFrameSize = 0;
 
-  AVPacket *pkt = (AVPacket *)queue_pop_tail(que_);
+  AVPacket *pkt = (AVPacket *)AVQueuePopTail(que_);
   if ((NULL != pkt)) {
     if ((pkt->size <= read)) {
       fNumTruncatedBytes = 0;

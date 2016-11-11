@@ -40,18 +40,18 @@ class AmrRTimeFramedSource : public AMRAudioSource {
  public:
   static AmrRTimeFramedSource *CreateNew(UsageEnvironment &env,
                                          const Boolean wide_band,
-                                         const u_int8_t ch_num, que_t *que);
+                                         const u_int8_t ch_num, AVQueue *que);
 
  private:
   /* Constructor function */
   AmrRTimeFramedSource(UsageEnvironment &env, const Boolean wide_band,
-                       const u_int8_t ch_num, que_t *que);
+                       const u_int8_t ch_num, AVQueue *que);
   /* Destructor function */
   virtual ~AmrRTimeFramedSource(void);
   virtual void doGetNextFrame();
 
  private:
-  que_t *que_;
+  AVQueue *que_;
 
   /* Local buffer for frame check */
   u_int8_t *local_buffer_;

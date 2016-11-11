@@ -37,11 +37,11 @@
  ******************************************************************************/
 class Mp2TsRTimeFramedSource : public FramedSource {
  public:
-  static Mp2TsRTimeFramedSource *CreateNew(UsageEnvironment &env, que_t *que,
+  static Mp2TsRTimeFramedSource *CreateNew(UsageEnvironment &env, AVQueue *que,
                                            unsigned preferred_frame_size = 0);
 
  protected:
-  Mp2TsRTimeFramedSource(UsageEnvironment &env, que_t *que,
+  Mp2TsRTimeFramedSource(UsageEnvironment &env, AVQueue *que,
                          unsigned preferred_frame_size);
 
   virtual ~Mp2TsRTimeFramedSource();
@@ -55,7 +55,7 @@ class Mp2TsRTimeFramedSource : public FramedSource {
  private:
   unsigned preferred_frame_size_;
   Boolean have_started_reading_;
-  que_t *que_;
+  AVQueue *que_;
   static int hand_id_;
   int obj_hand_id_;
 };

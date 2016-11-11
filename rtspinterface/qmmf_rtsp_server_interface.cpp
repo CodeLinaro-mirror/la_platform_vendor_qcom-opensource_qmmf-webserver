@@ -53,9 +53,9 @@ static void *start_task_scheduler(void *thread_arg) {
 /******************************************************************************
   class functions define
  ******************************************************************************/
-void RtspServerInterface::QueueInit(que_t **que, QueueType type, int size,
+void RtspServerInterface::QueueInit(AVQueue **que, QueueType type, int size,
                                     int delay) {
-  queue_init(que, type, size, delay);
+  AVQueueInit(que, type, size, delay);
 }
 
 #ifdef DEBUG_PACKETNO
@@ -65,7 +65,7 @@ void RtspServerInterface::QuePushData(int number, const char *enc_type,
 #else
 void RtspServerInterface::QuePushData(const char *enc_type,
                                       const uint8_t *buffer, size_t size,
-                                      int64_t timestamp, que_t *que)
+                                      int64_t timestamp, AVQueue *que)
 #endif /* DEBUG_PACKETNO */
 {
   int bufferSize = 0;
@@ -84,16 +84,16 @@ void RtspServerInterface::QuePushData(const char *enc_type,
       }
       que->pps = (char *)malloc(sizeof(char) * (size));
       memcpy(que->pps, buffer, size);
-      que->ppsLength = size;
-      que->ispps = true;
+      que->pps_size = size;
+      que->is_pps = true;
       return;
     }
     if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
         buffer[3] == 0x01 && buffer[4] == 0x65) {
-      if (que->ispps != true) {
-        bufferSize = que->ppsLength;
+      if (que->is_pps != true) {
+        bufferSize = que->pps_size;
       }
-      que->ispps = false;
+      que->is_pps = false;
     }
   } else if (!strncmp(enc_type, "HEVC", strlen("HEVC"))) {
     if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
@@ -104,17 +104,17 @@ void RtspServerInterface::QuePushData(const char *enc_type,
       }
       que->pps = (char *)malloc(sizeof(char) * (size));
       memcpy(que->pps, buffer, size);
-      que->ppsLength = size;
-      que->ispps = true;
+      que->pps_size = size;
+      que->is_pps = true;
       return;
     }
 
     if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
         buffer[3] == 0x01 && buffer[4] == 0x26) {
-      if (que->ispps != true) {
-        bufferSize = que->ppsLength;
+      if (que->is_pps != true) {
+        bufferSize = que->pps_size;
       }
-      que->ispps = false;
+      que->is_pps = false;
     }
   }
 
@@ -136,18 +136,18 @@ void RtspServerInterface::QuePushData(const char *enc_type,
 #endif /* DEBUG_PACKETNO */
 
   if ((0 != bufferSize)) {
-    memcpy(pucTmp, que->pps, que->ppsLength);
-    pucTmp += que->ppsLength;
+    memcpy(pucTmp, que->pps, que->pps_size);
+    pucTmp += que->pps_size;
   }
   memcpy(pucTmp, buffer, size);
   packet->size = size + bufferSize;
   packet->timestamp = timestamp;
-  queue_push_head(que, packet);
+  AVQueuePushHead(que, packet);
 }
 
-void RtspServerInterface::QueueDInit(que_t **que) {
+void RtspServerInterface::QueueDInit(AVQueue **que) {
   if (((*que) != NULL)) {
-    queue_free(que, free_AVPacket);
+    AVQueueFree(que, AVFreePacket);
     *que = NULL;
   }
 }
@@ -179,21 +179,21 @@ void RtspServerInterface::AddAudioSMSSToSMS(tEsFmt codec_id, CH_CFG_et ch_cfg,
                                             FS_IDX_et fs_idx,
                                             PROFILE_et profile,
                                             Boolean wide_band, u_int8_t ch_num,
-                                            que_t *que) {
+                                            AVQueue *que) {
   if ((NULL != svr_) && (NULL != usg_env_)) {
     svr_->AddSMSSToSMS(SMSS_CLASS1::CreateNew(
         *usg_env_, codec_id, ch_cfg, fs_idx, profile, wide_band, ch_num, que));
   }
 }
 
-void RtspServerInterface::AddMetaSMSSToSMS(que_t *que, size_t fps) {
+void RtspServerInterface::AddMetaSMSSToSMS(AVQueue *que, size_t fps) {
   if ((NULL != svr_) && (NULL != usg_env_)) {
     svr_->AddSMSSToSMS(SMSS_CLASS5::CreateNew(*usg_env_, que, fps));
   }
 }
 
 void RtspServerInterface::AddVideoSMSSToSMS(tEsFmt codec_id, u_int8_t frm_rate,
-                                            que_t *que) {
+                                            AVQueue *que) {
   if ((NULL != svr_) && (NULL != usg_env_)) {
     svr_->AddSMSSToSMS(
         SMSS_CLASS2::CreateNew(*usg_env_, codec_id, frm_rate, que));
@@ -201,9 +201,9 @@ void RtspServerInterface::AddVideoSMSSToSMS(tEsFmt codec_id, u_int8_t frm_rate,
 }
 
 void RtspServerInterface::AddESTsSMSSToSMS(
-    tEsFmt video_codec_id, u_int8_t frm_rate, que_t *video_queue,
+    tEsFmt video_codec_id, u_int8_t frm_rate, AVQueue *video_queue,
     tEsFmt audio_codec_id, CH_CFG_et ch_cfg, FS_IDX_et fs_idx,
-    PROFILE_et profile, que_t *audio_queue) {
+    PROFILE_et profile, AVQueue *audio_queue) {
   if ((NULL != svr_) && (NULL != usg_env_)) {
     svr_->AddSMSSToSMS(SMSS_CLASS4::CreateNew(
         *usg_env_, video_codec_id, frm_rate, video_queue, audio_codec_id,
@@ -211,7 +211,7 @@ void RtspServerInterface::AddESTsSMSSToSMS(
   }
 }
 
-void RtspServerInterface::AddTsSMSSToSMS(que_t *que) {
+void RtspServerInterface::AddTsSMSSToSMS(AVQueue *que) {
   if ((NULL != svr_) && (NULL != usg_env_)) {
     svr_->AddSMSSToSMS(SMSS_CLASS3::CreateNew(*usg_env_, que));
   }

@@ -45,12 +45,14 @@
 #define MAX_QUEUE_SIZE (8)
 #define DELAY_SIZE (1)
 
+using namespace qmmf;
+
 /******************************************************************************
   class declaration
  ******************************************************************************/
 class RtspServerInterface {
  public:
-  static void QueueInit(que_t **que, QueueType type = REALTIME,
+  static void QueueInit(AVQueue **que, QueueType type = REALTIME,
                         int size = MAX_QUEUE_SIZE, int delay = DELAY_SIZE);
 
 #ifdef DEBUG_PACKETNO
@@ -58,9 +60,9 @@ class RtspServerInterface {
                           const uint8_t *buffer, size_t size, queue_t *que);
 #else
   static void QuePushData(const char *enc_type, const uint8_t *buffer,
-                          size_t size, int64_t timestamp, que_t *que);
+                          size_t size, int64_t timestamp, AVQueue *que);
 #endif /* DEBUG_PACKETNO */
-  static void QueueDInit(que_t **que);
+  static void QueueDInit(AVQueue **que);
 
   RtspServerInterface(u_int16_t port = 0);
   ~RtspServerInterface();
@@ -71,21 +73,21 @@ class RtspServerInterface {
   /* Add amr or adts smss to sms */
   void AddAudioSMSSToSMS(tEsFmt codec_id, CH_CFG_et ch_cfg, FS_IDX_et fs_idx,
                          PROFILE_et profile, Boolean wide_band, u_int8_t ch_num,
-                         que_t *que);
+                         AVQueue *que);
 
   /* Add h264 or h265 smss to sms */
-  void AddVideoSMSSToSMS(tEsFmt codec_id, u_int8_t frm_rate, que_t *que);
+  void AddVideoSMSSToSMS(tEsFmt codec_id, u_int8_t frm_rate, AVQueue *que);
 
   /* Add ts smss to sms */
-  void AddTsSMSSToSMS(que_t *que);
+  void AddTsSMSSToSMS(AVQueue *que);
 
-  void AddMetaSMSSToSMS(que_t *que, size_t fps);
+  void AddMetaSMSSToSMS(AVQueue *que, size_t fps);
 
   /* Add ES ts smss to sms*/
   void AddESTsSMSSToSMS(tEsFmt video_codec_id, u_int8_t frm_rate,
-                        que_t *video_queue, tEsFmt audio_codec_id,
+                        AVQueue *video_queue, tEsFmt audio_codec_id,
                         CH_CFG_et ch_cfg, FS_IDX_et fs_idx, PROFILE_et profile,
-                        que_t *audio_queue);
+                        AVQueue *audio_queue);
 
   /* Reset rtsp server  */
   void ResetRtspServer();

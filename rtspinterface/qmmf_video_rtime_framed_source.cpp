@@ -39,7 +39,7 @@
  ******************************************************************************/
 VideoRTimeFramedSource::VideoRTimeFramedSource(UsageEnvironment &env,
                                                const u_int8_t frm_rate,
-                                               que_t *que)
+                                               AVQueue *que)
     : FramedSource(env) {
 
   /* Clear class members */
@@ -87,7 +87,7 @@ void VideoRTimeFramedSource::GetFrameData() {
   size_t read = fMaxSize;
   fFrameSize = 0;
 
-  AVPacket *pkt = (AVPacket *)queue_pop_tail(que_);
+  AVPacket *pkt = (AVPacket *)AVQueuePopTail(que_);
   if ((NULL != pkt)) {
     if ((fPresentationTime.tv_sec == 0 && fPresentationTime.tv_usec == 0)) {
       /* This is the first frame, so use the current time */

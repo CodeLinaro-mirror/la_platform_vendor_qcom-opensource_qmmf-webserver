@@ -33,7 +33,7 @@
 /******************************************************************************
   class functions define
  ******************************************************************************/
-MetadataFramedSource::MetadataFramedSource(UsageEnvironment &env, que_t *que,
+MetadataFramedSource::MetadataFramedSource(UsageEnvironment &env, AVQueue *que,
                                            size_t fps)
     : FramedSource(env), queue_(que), last_timestamp_(0), fps_(fps) {
   token_ = NULL;
@@ -62,7 +62,7 @@ void MetadataFramedSource::GetFrameData() {
   size_t read = fMaxSize;
   fFrameSize = 0;
 
-  AVPacket *pkt = (AVPacket *)queue_pop_tail(queue_);
+  AVPacket *pkt = (AVPacket *)AVQueuePopTail(queue_);
   if ((NULL != pkt)) {
     if ((fPresentationTime.tv_sec == 0 && fPresentationTime.tv_usec == 0)) {
       /* This is the first frame, so use the current time */

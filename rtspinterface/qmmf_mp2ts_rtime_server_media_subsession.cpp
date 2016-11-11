@@ -41,12 +41,12 @@
   class functions define
  ******************************************************************************/
 Mp2TsRTimeServerMediaSubsession *Mp2TsRTimeServerMediaSubsession::CreateNew(
-    UsageEnvironment &env, que_t *que) {
+    UsageEnvironment &env, AVQueue *que) {
   return new Mp2TsRTimeServerMediaSubsession(env, que);
 }
 
 Mp2TsRTimeServerMediaSubsession::Mp2TsRTimeServerMediaSubsession(
-    UsageEnvironment &env, que_t *que)
+    UsageEnvironment &env, AVQueue *que)
     : OnDemandServerMediaSubsession(env, True) {
   que_ = que;
 }

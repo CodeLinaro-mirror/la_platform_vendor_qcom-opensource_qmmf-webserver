@@ -38,10 +38,10 @@ class Mp2TsRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
  public:
   /* Create new server media session object */
   static Mp2TsRTimeServerMediaSubsession *CreateNew(UsageEnvironment &env,
-                                                    que_t *que = NULL);
+                                                    AVQueue *que = NULL);
 
  protected:
-  Mp2TsRTimeServerMediaSubsession(UsageEnvironment &env, que_t *que);
+  Mp2TsRTimeServerMediaSubsession(UsageEnvironment &env, AVQueue *que);
   virtual ~Mp2TsRTimeServerMediaSubsession(void) {};
 
  private:
@@ -54,6 +54,6 @@ class Mp2TsRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
                                     FramedSource *input_source);
 
  private:
-  que_t *que_;
+  AVQueue *que_;
 };
 #endif /* _MP2TS_RTIME_SERVER_MEDIA_SUBSESSION_H */

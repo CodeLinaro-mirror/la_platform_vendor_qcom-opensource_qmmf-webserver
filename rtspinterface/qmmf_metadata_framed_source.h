@@ -38,7 +38,7 @@
  ******************************************************************************/
 class MetadataFramedSource : public FramedSource {
  public:
-  MetadataFramedSource(UsageEnvironment &env, que_t *que, size_t fps);
+  MetadataFramedSource(UsageEnvironment &env, AVQueue *que, size_t fps);
   virtual ~MetadataFramedSource();
   virtual void doGetNextFrame();
   virtual void GetFrameData();
@@ -46,7 +46,7 @@ class MetadataFramedSource : public FramedSource {
  private:
   static void GetNextFrame(void *client_data);
   void *token_;
-  que_t *queue_;
+  AVQueue *queue_;
   int64_t last_timestamp_;
   size_t fps_;
 
