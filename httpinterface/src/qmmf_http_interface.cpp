@@ -37,7 +37,7 @@
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
 #include <VAM/vaapi.h>
-#include <json.h>
+#include <VAM/VAMUtilities.h>
 
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
@@ -52,7 +52,6 @@ using namespace recorder;
 using namespace android;
 using namespace muxinterface;
 using namespace vaminterface;
-using namespace Json;
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
@@ -2491,19 +2490,7 @@ int32_t HTTPInterface::VAMEvent(struct vaapi_event *event) {
     return VAM_NULLPTR;
   }
 
-  Json::Value val;
-  val["eventType"] = (uint32_t) event->type;
-  val["pts"] = event->pts;
-  val["eventName"] = event->obj.display_name;
-  val["posX"] = event->obj.pos.x;
-  val["posY"] = event->obj.pos.y;
-  val["posWidth"] = event->obj.pos.width;
-  val["posHeight"] = event->obj.pos.height;
-  val["objectType"] = event->obj.type;
-  val["objectId"] = event->obj.id;
-  Json::FastWriter writer;
-
-  std::string eventString = writer.write(val);
+  std::string eventString = getStrFromEvent(event);
   SendVAMMeta(eventString.c_str(), eventString.size(), event->pts);
 
   return VAM_OK;
@@ -2527,27 +2514,8 @@ int32_t HTTPInterface::VAMMetadata(struct vaapi_metadata_frame *frame) {
     return VAM_NULLPTR;
   }
 
-  if (0 < frame->object_num) {
-    Json::Value array, val, eventMeta;
-    eventMeta["pts"] = frame->pts;
-    for (size_t i = 0; i < frame->object_num; i++) {
-      val.clear();
-      val["eventName"] = frame->objects[i].display_name;
-      val["posX"] = frame->objects[i].pos.x;
-      val["posY"] = frame->objects[i].pos.y;
-      val["posWidth"] = frame->objects[i].pos.width;
-      val["posHeight"] = frame->objects[i].pos.height;
-      val["objectType"] = frame->objects[i].type;
-      val["objectId"] = frame->objects[i].id;
-      array.append(val);
-    }
-
-    eventMeta["objects"] = array;
-    Json::FastWriter writer;
-
-    std::string metaString = writer.write(eventMeta);
-    SendVAMMeta(metaString.c_str(), metaString.size(), frame->pts);
-  }
+  std::string metaString = getStrFromMetadataFrame(frame);
+  SendVAMMeta(metaString.c_str(), metaString.size(), frame->pts);
 
   return VAM_OK;
 }
