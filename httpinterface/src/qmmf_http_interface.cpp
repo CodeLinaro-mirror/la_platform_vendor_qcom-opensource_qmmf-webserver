@@ -263,11 +263,11 @@ class HTTPInterface {
   int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
                             BufferDescriptor &buffer);
   int32_t InitVAMLocked(const qmmf_video_track_status &param);
-  int32_t StartVAMLocked(MetaInfo *meta_data);
+  int32_t StartVAMLocked(CameraBufferMetaData *meta_data);
   int32_t QueueVAMBuffersLocked(uint32_t track_id,
                                 uint32_t session_d,
                                 std::vector<BufferDescriptor> &buffers,
-                                MetaInfo *meta_data);
+                                std::vector<MetaData> &meta_data);
   int32_t VAMFrameProcessed(uint64_t time_stamp);
   static int32_t VAMFrameProcessedCb(uint64_t time_stamp, void *usr_data);
   int32_t VAMEvent(struct vaapi_event *event);
@@ -283,14 +283,11 @@ class HTTPInterface {
   void SessionEventCb(EventType event_type, void *event_data,
                       size_t event_data_size);
   void AudioTrackCb(uint32_t track_id, std::vector<BufferDescriptor> buffers,
-                    void *meta_param, MetaParamType meta_type,
-                    size_t meta_size);
+                    std::vector<MetaData> meta_data);
   void VideoTrackCb(uint32_t track_id, std::vector<BufferDescriptor> buffers,
-                    void *meta_param, MetaParamType meta_type,
-                    size_t meta_size);
+                    std::vector<MetaData> meta_data);
   void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
-                  BufferDescriptor buffer,  void *meta_param,
-                  MetaParamType meta_type, size_t meta_size);
+                  BufferDescriptor buffer, MetaData meta_data);
 
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
@@ -1115,10 +1112,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
 
   TrackCb video_track_cb;
   video_track_cb.data_cb = [&] (uint32_t track_id, std::vector<BufferDescriptor>
-                                buffers, void *meta_param,
-                                MetaParamType meta_type, size_t meta_size)
-                                {VideoTrackCb(track_id, buffers, meta_param,
-                                              meta_type, meta_size);};
+                                buffers, std::vector<MetaData> meta_data)
+                                {VideoTrackCb(track_id, buffers, meta_data);};
 
   video_track_cb.event_cb = [&] (uint32_t track_id, EventType event_type,
                                  void *event_data, size_t event_data_size)
@@ -1309,10 +1304,8 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
 
   TrackCb audio_track_cb;
   audio_track_cb.data_cb = [&] (uint32_t track_id, std::vector<BufferDescriptor>
-                                buffers, void *meta_param,
-                                MetaParamType meta_type, size_t meta_size)
-                                {AudioTrackCb(track_id, buffers, meta_param,
-                                              meta_type, meta_size);};
+                                buffers, std::vector<MetaData> meta_data)
+                                {AudioTrackCb(track_id, buffers, meta_data);};
 
   audio_track_cb.event_cb = [&] (uint32_t track_id, EventType event_type,
                                  void *event_data, size_t event_data_size)
@@ -1472,10 +1465,8 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   image_param.image_quality = image_args.quality;
 
   ImageCaptureCb cb = [&] (uint32_t camera_id, uint32_t image_sequence_count,
-      BufferDescriptor buffer, void *meta_param,
-      MetaParamType meta_type, size_t meta_size) {
-      SnapshotCb(camera_id, image_sequence_count, buffer, meta_param,
-                 meta_type, meta_size); };
+      BufferDescriptor buffer, MetaData meta_data) {
+      SnapshotCb(camera_id, image_sequence_count, buffer, meta_data); };
 
   pthread_mutex_lock(&snapshot_lock_);
   snapshot_completed_ = false;
@@ -2299,7 +2290,7 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
   return ret;
 }
 
-int32_t HTTPInterface::StartVAMLocked(MetaInfo *meta_data) {
+int32_t HTTPInterface::StartVAMLocked(CameraBufferMetaData *meta_data) {
   vaapi_source_info info;
   if (NULL == meta_data) {
     return BAD_VALUE;
@@ -2383,43 +2374,52 @@ exit:
 int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
                                              uint32_t session_id,
                                              std::vector<BufferDescriptor> &buffers,
-                                             MetaInfo *meta_data) {
+                                             std::vector<MetaData> &meta_data) {
   int32_t ret;
+  uint32_t camera_flag = static_cast<uint32_t>(MetaParamType::kCamBufMetaData);
   if (vam_context_.present) {
-    if (NULL == meta_data) {
+    if (meta_data.empty() || (buffers.size() != meta_data.size())) {
       ALOGE("%s: Invalid meta data!\n",
             __func__);
       return BAD_VALUE;
     }
 
-    if (!vam_context_.active) {
-      ret = StartVAMLocked(meta_data);
-      if (VAM_OK != ret) {
-        ALOGE("%s: Failed to initialize VAM!\n",
-              __func__);
-        return ret;
+    for (size_t i = 0; i < buffers.size(); i++) {
+      BufferDescriptor &iter = buffers[i];
+      MetaData &meta_buffer = meta_data[i];
+      if (0 == (meta_buffer.meta_flag &= camera_flag)) {
+        ALOGE("%s: No valid meta data for buffer %d!\n", __func__, i);
+        continue;
       }
-      vam_context_.active = true;
-    }
+      CameraBufferMetaData camera_meta = meta_buffer.cam_buffer_meta_data;
 
-    for (auto& iter : buffers) {
+      if (!vam_context_.active) {
+        ret = StartVAMLocked(&camera_meta);
+        if (VAM_OK != ret) {
+          ALOGE("%s: Failed to initialize VAM!\n",
+                __func__);
+          return ret;
+        }
+        vam_context_.active = true;
+      }
+
       struct vaapi_frame_info buffer_info;
       memset(&buffer_info, 0, sizeof(buffer_info));
 
-      switch (meta_data->format) {
+      switch (camera_meta.format) {
         case BufferFormat::kNV12:
         case BufferFormat::kNV21:
           buffer_info.frame_l_data[0] = (uint8_t *) iter.data;
           buffer_info.frame_l_data[1] = ((uint8_t *) iter.data) +
-              (meta_data->plane_info[0].stride *
-                  meta_data->plane_info[0].scanline);
+              (camera_meta.plane_info[0].stride *
+                  camera_meta.plane_info[0].scanline);
           break;
         case BufferFormat::kBLOB:// These don't seem supported
         case BufferFormat::kRAW10:// by VAM currently!
         case BufferFormat::kRAW16:
         default:
           ALOGE("%s: Unsupported format: %d\n", __func__,
-                meta_data->format);
+                camera_meta.format);
           return BAD_VALUE;
       }
       buffer_info.time_stamp = iter.timestamp;
@@ -3108,9 +3108,7 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
 
 void HTTPInterface::AudioTrackCb(uint32_t track_id,
                                  std::vector<BufferDescriptor> buffers,
-                                 void *meta_param,
-                                 MetaParamType meta_type,
-                                 size_t meta_size) {
+                                 std::vector<MetaData> meta_data) {
   uint32_t session_id = 0;
   bool return_buffer = true;
   {
@@ -3170,16 +3168,9 @@ void HTTPInterface::AudioTrackCb(uint32_t track_id,
 
 void HTTPInterface::VideoTrackCb(uint32_t track_id,
                                  std::vector<BufferDescriptor> buffers,
-                                 void *meta_param,
-                                 MetaParamType meta_type,
-                                 size_t meta_size) {
+                                 std::vector<MetaData> meta_data) {
   uint32_t session_id = 0;
-  MetaInfo* meta_data = NULL;
   bool return_buffer = true;
-
-  if (meta_type == MetaParamType::kCamBufMetaData) {
-    meta_data = static_cast<MetaInfo*>(meta_param);
-  }
 
   {
     Mutex::Autolock l(lock_);
@@ -3262,8 +3253,7 @@ int32_t HTTPInterface::ReturnTrackBuffer(uint32_t track_id,
 }
 
 void HTTPInterface::SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
-                               BufferDescriptor buffer,  void *meta_param,
-                               MetaParamType meta_type, size_t meta_size) {
+                               BufferDescriptor buffer, MetaData meta_data) {
 #if STORE_SNAPSHOT
   String8 file_path;
   size_t written_len;
