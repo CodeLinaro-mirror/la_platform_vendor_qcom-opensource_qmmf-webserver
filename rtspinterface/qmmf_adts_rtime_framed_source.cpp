@@ -90,6 +90,7 @@ void ADtsRTimeFramedSource::doGetNextFrame() {
   size_t read = fMaxSize;
   fFrameSize = 0;
   size_t adtsPacketSize = 0;
+  int64_t current_ts_delta = 0;
 
   AVPacket *pkt = (AVPacket *)AVQueuePopTail(que_);
   if ((NULL != pkt)) {
@@ -98,9 +99,9 @@ void ADtsRTimeFramedSource::doGetNextFrame() {
       gettimeofday(&fPresentationTime, NULL);
       last_timestamp_ = pkt->timestamp;
     } else {
-      int64_t currentTs = pkt->timestamp - last_timestamp_;
-      if (0 < currentTs) {
-        fPresentationTime.tv_usec += currentTs;
+      current_ts_delta = pkt->timestamp - last_timestamp_;
+      if (0 < current_ts_delta) {
+        fPresentationTime.tv_usec += current_ts_delta;
         fPresentationTime.tv_sec += (fPresentationTime.tv_usec / 1000000);
         fPresentationTime.tv_usec = (fPresentationTime.tv_usec % 1000000);
       } else {
@@ -145,7 +146,11 @@ void ADtsRTimeFramedSource::doGetNextFrame() {
     read = 0;
   }
 
-  fDurationInMicroseconds = (1024 * 1000000.0) / fs_;
+  if (0 < current_ts_delta) {
+    fDurationInMicroseconds = current_ts_delta;
+  } else {
+    fDurationInMicroseconds = (1024 * 1000000.0) / fs_;
+  }
 
   fFrameSize = read;
 
