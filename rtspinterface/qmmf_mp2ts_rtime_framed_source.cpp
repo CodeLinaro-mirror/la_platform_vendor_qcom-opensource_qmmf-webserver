@@ -37,12 +37,12 @@ int Mp2TsRTimeFramedSource::hand_id_ = 110;
   class functions define
  ******************************************************************************/
 Mp2TsRTimeFramedSource *Mp2TsRTimeFramedSource::CreateNew(
-    UsageEnvironment &env, que_t *que, unsigned preferred_frame_size) {
+    UsageEnvironment &env, AVQueue *que, unsigned preferred_frame_size) {
   return new Mp2TsRTimeFramedSource(env, que, preferred_frame_size);
 }
 
 Mp2TsRTimeFramedSource::Mp2TsRTimeFramedSource(UsageEnvironment &env,
-                                               que_t *que,
+                                               AVQueue *que,
                                                unsigned preferred_frame_size)
     : FramedSource(env) {
   /* Clear class members */
@@ -101,7 +101,7 @@ void Mp2TsRTimeFramedSource::DoRealTimeRead() {
 
   /* Initialize require read size */
   read = fMaxSize;
-  AVPacket *pkt = (AVPacket *)queue_pop_tail(que_);
+  AVPacket *pkt = (AVPacket *)AVQueuePopTail(que_);
   if ((NULL != pkt)) {
     if ((pkt->size <= read)) {
       fNumTruncatedBytes = 0;

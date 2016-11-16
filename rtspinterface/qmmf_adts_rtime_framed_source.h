@@ -53,7 +53,7 @@ class ADtsRTimeFramedSource : public FramedSource {
   static ADtsRTimeFramedSource *CreateNew(UsageEnvironment &env,
                                           const CH_CFG_et ch_cfg,
                                           const FS_IDX_et fs_idx,
-                                          const PROFILE_et profile, que_t *que);
+                                          const PROFILE_et profile, AVQueue *que);
 
   virtual unsigned int maxFrameSize() const {
     return MAX_AFRAME_SIZE;
@@ -64,14 +64,14 @@ class ADtsRTimeFramedSource : public FramedSource {
 
   ADtsRTimeFramedSource(UsageEnvironment &env, const CH_CFG_et ch_cfg,
                         const FS_IDX_et fs_idx, const PROFILE_et profile,
-                        que_t *que);
+                        AVQueue *que);
 
   /* Destructor function */
   virtual ~ADtsRTimeFramedSource(void);
   virtual void doGetNextFrame();
 
  private:
-  que_t *que_;
+  AVQueue *que_;
   /* Microsecond each frame */
   u_int32_t usec_per_frm_;
   u_int32_t usec_remain_;

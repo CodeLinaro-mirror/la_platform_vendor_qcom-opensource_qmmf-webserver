@@ -38,8 +38,8 @@
  ******************************************************************************/
 Mp2TsESRTimeServerMediaSubsession *Mp2TsESRTimeServerMediaSubsession::CreateNew(
     UsageEnvironment &env, tEsFmt video_codec_id, u_int8_t frm_rate,
-    que_t *video_queue, tEsFmt audio_codec_id, CH_CFG_et ch_cfg,
-    FS_IDX_et fs_idx, PROFILE_et profile, que_t *audio_queue) {
+    AVQueue *video_queue, tEsFmt audio_codec_id, CH_CFG_et ch_cfg,
+    FS_IDX_et fs_idx, PROFILE_et profile, AVQueue *audio_queue) {
   return new Mp2TsESRTimeServerMediaSubsession(
       env, video_codec_id, frm_rate, video_queue, audio_codec_id, ch_cfg,
       fs_idx, profile, audio_queue);
@@ -47,8 +47,8 @@ Mp2TsESRTimeServerMediaSubsession *Mp2TsESRTimeServerMediaSubsession::CreateNew(
 
 Mp2TsESRTimeServerMediaSubsession::Mp2TsESRTimeServerMediaSubsession(
     UsageEnvironment &env, tEsFmt video_codec_id, u_int8_t frm_rate,
-    que_t *video_queue, tEsFmt audio_codec_id, CH_CFG_et ch_cfg,
-    FS_IDX_et fs_idx, PROFILE_et profile, que_t *audio_queue)
+    AVQueue *video_queue, tEsFmt audio_codec_id, CH_CFG_et ch_cfg,
+    FS_IDX_et fs_idx, PROFILE_et profile, AVQueue *audio_queue)
     : OnDemandServerMediaSubsession(env, True),
       video_codec_id_(video_codec_id),
       frm_rate_(frm_rate),

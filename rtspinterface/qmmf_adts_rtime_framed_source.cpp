@@ -42,7 +42,7 @@ static u_int32_t const sampling_frequency_table[] = {
  ******************************************************************************/
 ADtsRTimeFramedSource *ADtsRTimeFramedSource::CreateNew(
     UsageEnvironment &env, const CH_CFG_et ch_cfg, const FS_IDX_et fs_idx,
-    const PROFILE_et profile, que_t *que) {
+    const PROFILE_et profile, AVQueue *que) {
   return new ADtsRTimeFramedSource(env, ch_cfg, fs_idx, profile, que);
 }
 
@@ -50,7 +50,7 @@ ADtsRTimeFramedSource::ADtsRTimeFramedSource(UsageEnvironment &env,
                                              const CH_CFG_et ch_cfg,
                                              const FS_IDX_et fs_idx,
                                              const PROFILE_et profile,
-                                             que_t *que)
+                                             AVQueue *que)
     : FramedSource(env),
       profile_(profile),
       sampling_idx_(fs_idx),
@@ -91,7 +91,7 @@ void ADtsRTimeFramedSource::doGetNextFrame() {
   fFrameSize = 0;
   size_t adtsPacketSize = 0;
 
-  AVPacket *pkt = (AVPacket *)queue_pop_tail(que_);
+  AVPacket *pkt = (AVPacket *)AVQueuePopTail(que_);
   if ((NULL != pkt)) {
     if ((fPresentationTime.tv_sec == 0 && fPresentationTime.tv_usec == 0)) {
       /* This is the first frame, so use the current time */

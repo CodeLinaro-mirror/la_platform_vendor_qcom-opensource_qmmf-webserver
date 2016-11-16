@@ -38,10 +38,10 @@ class MetadataServerMediaSubsession : public OnDemandServerMediaSubsession {
  public:
   /* Create new server media session object */
   static MetadataServerMediaSubsession* CreateNew(UsageEnvironment& env,
-                                                  que_t* que, size_t fps);
+                                                  AVQueue* que, size_t fps);
 
  protected:
-  MetadataServerMediaSubsession(UsageEnvironment& env, que_t* que, size_t fps);
+  MetadataServerMediaSubsession(UsageEnvironment& env, AVQueue* que, size_t fps);
   virtual ~MetadataServerMediaSubsession(void) {};
 
  private:
@@ -50,7 +50,7 @@ class MetadataServerMediaSubsession : public OnDemandServerMediaSubsession {
   virtual RTPSink* createNewRTPSink(Groupsock* rtp_groupsock,
                                     unsigned char rtp_payload_type_if_dynamic,
                                     FramedSource* input_source);
-  que_t* queue_;
+  AVQueue* queue_;
   size_t fps_;
 };
 #endif /* _METADATA_SERVER_MEDIA_SUBSESSION_H */

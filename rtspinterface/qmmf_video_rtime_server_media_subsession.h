@@ -39,14 +39,14 @@ class VideoRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
   /* Create new server media session object */
   static VideoRTimeServerMediaSubsession *CreateNew(
       UsageEnvironment &env, const tEsFmt codec_id = VIDEO_FORMAT_H264,
-      const u_int8_t frm_rate = FRAME_PER_SEC, que_t *que = NULL);
+      const u_int8_t frm_rate = FRAME_PER_SEC, AVQueue *que = NULL);
 
   void AfterPlayingDummy1();
   void ChkForAuxSDPLine1();
 
  protected:
   VideoRTimeServerMediaSubsession(UsageEnvironment &env, const tEsFmt codec_id,
-                                  const u_int8_t frm_rate, que_t *que);
+                                  const u_int8_t frm_rate, AVQueue *que);
   virtual ~VideoRTimeServerMediaSubsession(void);
 
   virtual char const *getAuxSDPLine(RTPSink *rtpSink,
@@ -62,7 +62,7 @@ class VideoRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
   void SetDoneFlag() { done_flag_ = ~0; }
 
  private:
-  que_t *que_;
+  AVQueue *que_;
   /* RTP sink pointer */
   RTPSink *dummy_rtp_sink_;
   /* SDP line pointer */

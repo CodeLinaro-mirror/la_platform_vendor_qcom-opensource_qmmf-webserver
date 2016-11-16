@@ -42,7 +42,7 @@ class AudioRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
       UsageEnvironment &env, const tEsFmt codec_id = AUDIO_FORMAT_ADTS,
       const CH_CFG_et ch_cfg = CH_CFG_2, const FS_IDX_et fs_idx = FS_IDX_48,
       const PROFILE_et profile = PROFILE_0, const Boolean wide_band = False,
-      const u_int8_t ch_num = 1, que_t *que = NULL);
+      const u_int8_t ch_num = 1, AVQueue *que = NULL);
 
  protected:
   AudioRTimeServerMediaSubsession(UsageEnvironment &env, const tEsFmt codec_id,
@@ -50,7 +50,7 @@ class AudioRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
                                   const FS_IDX_et fs_idx,
                                   const PROFILE_et profile,
                                   const Boolean wide_band,
-                                  const u_int8_t ch_num, que_t *que);
+                                  const u_int8_t ch_num, AVQueue *que);
 
   virtual ~AudioRTimeServerMediaSubsession(void) {};
 
@@ -63,7 +63,7 @@ class AudioRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
                                     FramedSource *input_source);
 
  private:
-  que_t *que_;
+  AVQueue *que_;
   /* Codec identity */
   tEsFmt codec_id_;
   /* Channel configuration (aac using) */

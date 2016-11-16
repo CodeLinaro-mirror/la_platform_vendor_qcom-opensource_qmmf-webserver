@@ -39,15 +39,15 @@ class Mp2TsESRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
   /* Create new server media session object */
   static Mp2TsESRTimeServerMediaSubsession *CreateNew(
       UsageEnvironment &env, tEsFmt video_codec_id, u_int8_t frm_rate,
-      que_t *video_queue, tEsFmt audio_codec_id, CH_CFG_et ch_cfg,
-      FS_IDX_et fs_idx, PROFILE_et profile, que_t *audio_queue);
+      AVQueue *video_queue, tEsFmt audio_codec_id, CH_CFG_et ch_cfg,
+      FS_IDX_et fs_idx, PROFILE_et profile, AVQueue *audio_queue);
 
  protected:
   Mp2TsESRTimeServerMediaSubsession(UsageEnvironment &env,
                                     tEsFmt video_codec_id, u_int8_t frm_rate,
-                                    que_t *video_queue, tEsFmt audio_codec_id,
+                                    AVQueue *video_queue, tEsFmt audio_codec_id,
                                     CH_CFG_et ch_cfg, FS_IDX_et fs_idx,
-                                    PROFILE_et profile, que_t *audio_queue);
+                                    PROFILE_et profile, AVQueue *audio_queue);
   virtual ~Mp2TsESRTimeServerMediaSubsession(void) {};
 
  private:
@@ -62,12 +62,12 @@ class Mp2TsESRTimeServerMediaSubsession : public OnDemandServerMediaSubsession {
  private:
   tEsFmt video_codec_id_;
   u_int8_t frm_rate_;
-  que_t *video_queue_;
+  AVQueue *video_queue_;
   tEsFmt audio_codec_id_;
   CH_CFG_et ch_cfg_;
   FS_IDX_et fs_idx_;
   PROFILE_et profile_;
-  que_t *audio_queue_;
+  AVQueue *audio_queue_;
 };
 
 #endif /* _MP2TS_ES_RTIME_SERVER_MEDIA_SUBSESSION_H */

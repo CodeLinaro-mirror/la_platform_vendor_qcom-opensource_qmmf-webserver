@@ -34,12 +34,12 @@
   class functions define
  ******************************************************************************/
 MetadataServerMediaSubsession *MetadataServerMediaSubsession::CreateNew(
-    UsageEnvironment &env, que_t *que, size_t fps) {
+    UsageEnvironment &env, AVQueue *que, size_t fps) {
   return new MetadataServerMediaSubsession(env, que, fps);
 }
 
 MetadataServerMediaSubsession::MetadataServerMediaSubsession(
-    UsageEnvironment &env, que_t *que, size_t fps)
+    UsageEnvironment &env, AVQueue *que, size_t fps)
     : OnDemandServerMediaSubsession(env, True), queue_(que), fps_(fps) {}
 
 FramedSource *MetadataServerMediaSubsession::createNewStreamSource(

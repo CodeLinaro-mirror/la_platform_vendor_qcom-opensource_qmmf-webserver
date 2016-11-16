@@ -39,14 +39,14 @@
  ******************************************************************************/
 VideoRTimeServerMediaSubsession *VideoRTimeServerMediaSubsession::CreateNew(
     UsageEnvironment &env, const tEsFmt codec_id, const u_int8_t frm_rate,
-    que_t *que) {
+    AVQueue *que) {
 
   return new VideoRTimeServerMediaSubsession(env, codec_id, frm_rate, que);
 }
 
 VideoRTimeServerMediaSubsession::VideoRTimeServerMediaSubsession(
     UsageEnvironment &env, const tEsFmt codec_id, const u_int8_t frm_rate,
-    que_t *que)
+    AVQueue *que)
     : OnDemandServerMediaSubsession(env, True) {
   codec_id_ = codec_id;
   que_ = que;

@@ -38,7 +38,7 @@
 AudioRTimeServerMediaSubsession *AudioRTimeServerMediaSubsession::CreateNew(
     UsageEnvironment &env, const tEsFmt codec_id, const CH_CFG_et ch_cfg,
     const FS_IDX_et fs_idx, const PROFILE_et profile, const Boolean wide_band,
-    const u_int8_t ch_num, que_t *que) {
+    const u_int8_t ch_num, AVQueue *que) {
 
   return new AudioRTimeServerMediaSubsession(env, codec_id, ch_cfg, fs_idx,
                                              profile, wide_band, ch_num, que);
@@ -47,7 +47,7 @@ AudioRTimeServerMediaSubsession *AudioRTimeServerMediaSubsession::CreateNew(
 AudioRTimeServerMediaSubsession::AudioRTimeServerMediaSubsession(
     UsageEnvironment &env, const tEsFmt codec_id, const CH_CFG_et ch_cfg,
     const FS_IDX_et fs_idx, const PROFILE_et profile, const Boolean wide_band,
-    const u_int8_t ch_num, que_t *que)
+    const u_int8_t ch_num, AVQueue *que)
     : OnDemandServerMediaSubsession(env, True) {
   codec_id_ = codec_id;
 

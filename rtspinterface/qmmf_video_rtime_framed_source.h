@@ -48,7 +48,7 @@ class VideoRTimeFramedSource : public FramedSource {
   };
   /* Constructor function */
   VideoRTimeFramedSource(UsageEnvironment &env, const u_int8_t frm_rate,
-                         que_t *que);
+                         AVQueue *que);
 
   /* Destructor function */
   virtual ~VideoRTimeFramedSource();
@@ -62,7 +62,7 @@ class VideoRTimeFramedSource : public FramedSource {
 #endif /* NOCARE_FRM_RATE */
 
  private:
-  que_t *que_;
+  AVQueue *que_;
   /* Left time value */
   u_int32_t left_time_;
   /* Frame rate */
