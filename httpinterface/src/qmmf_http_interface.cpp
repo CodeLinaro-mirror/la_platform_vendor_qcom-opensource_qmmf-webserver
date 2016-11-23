@@ -1185,6 +1185,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
                                  (qmmf_video_track_output) track_parms.output);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to setup video muxer parameters!\n", __func__);
+        goto exit;
       }
       break;
     default:
@@ -1284,6 +1285,11 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       audio_track_params.codec_params.amr.isWAMR = false;
       audio_track_params.codec_params.amr.bit_rate = track_parms.bitrate;
       break;
+    case CODEC_AMRWB:
+      audio_track_params.format = AudioFormat::kAMR;
+      audio_track_params.codec_params.amr.isWAMR = true;
+      audio_track_params.codec_params.amr.bit_rate = track_parms.bitrate;
+      break;
     default:
       ALOGE("%s: Unsupported audio codec type: %d\n",
             __func__, track_parms.codec);
@@ -1291,9 +1297,8 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   }
 
   //TODO: Check if any these should be user configurable at some point
-  audio_track_params.in_devices.push_back(static_cast<DeviceId>(0));
-  memset(&audio_track_params.codec_params, 0x0,
-         sizeof audio_track_params.codec_params);
+  audio_track_params.in_devices.push_back(static_cast<DeviceId>
+                                          (AudioDeviceId::kBuiltIn));
   audio_track_params.out_device  = 0;
   audio_track_params.flags       = 0;
 
@@ -1333,6 +1338,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
         ALOGE("%s: Unable to add audio track to RTSP session: %d", __func__,
               stat);
         ret = stat;
+        goto exit;
       }
       break;
     case AUDIO_TRACK_OUTPUT_MP4:
@@ -1340,16 +1346,24 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       ret = AddAudMuxParmsLocked(track_parms);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to setup audio muxer parameters!\n", __func__);
+        goto exit;
       }
       break;
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
             track_parms.output);
       ret = BAD_VALUE;
+      goto exit;
   }
   audio_tracks_.add(track_parms.track_id, track_parms);
 
-  return NO_ERROR;
+  return ret;
+
+exit:
+
+  recorder_.DeleteAudioTrack(track_parms.session_id, track_parms.track_id);
+
+  return ret;
 }
 
 int32_t HTTPInterface::DeleteAudioTrack(uint32_t session_id,
@@ -2011,9 +2025,10 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
       rtsp_ctx.audio_profile = PROFILE_1; //TODO: map audio codec profile
       break;
     case CODEC_AMR:
+    case CODEC_AMRWB:
     case CODEC_PCM:
     default:
-      ALOGE("%s: Audio codec %d is currently not supported for MP2TS!",
+      ALOGE("%s: Audio codec %d is currently not supported for RTSP!",
             __func__, audio.codec);
       return BAD_VALUE;
   }
