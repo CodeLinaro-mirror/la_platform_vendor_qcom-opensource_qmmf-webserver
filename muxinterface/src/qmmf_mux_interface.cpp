@@ -703,7 +703,7 @@ void MuxInterface::FileMuxCb(int status, void *client_data, void *sample_info,
       pthread_mutex_unlock(&muxer_intf->stop_lock_);
       break;
     default:
-      ALOGE("%s: Status: %d received!\n", __func__);
+      ALOGE("%s: Status: %d received!\n", __func__, status);
       break;
   }
 }
