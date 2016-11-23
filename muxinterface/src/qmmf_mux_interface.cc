@@ -545,6 +545,17 @@ int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
       streams_[idx].sample_delta = init_params.audio_stream.sample_rate /
           VOCODER_PACKET_RATE;
       break;
+    case CODEC_AMRWB:
+      streams_[idx].subinfo.audio.format = MUX_STREAM_AUDIO_AMR_WB;
+      streams_[idx].subinfo.audio.num_channels =
+          init_params.audio_stream.num_channels;
+      streams_[idx].media_timescale = init_params.audio_stream.sample_rate;
+      streams_[idx].subinfo.audio.sampling_frequency =
+          init_params.audio_stream.sample_rate;
+      streams_[idx].sample_size = 0;
+      streams_[idx].sample_delta = init_params.audio_stream.sample_rate /
+          VOCODER_PACKET_RATE;
+      break;
     case CODEC_PCM:
     default:
       ALOGE("%s: Unsupported audio codec: %d\n", __func__,
