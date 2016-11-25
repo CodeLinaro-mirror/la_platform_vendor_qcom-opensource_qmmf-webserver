@@ -63,7 +63,11 @@
          )
 #define  OPTIMAL_CHUNK_SIZE(bitrate)    ((bitrate + 4) / 8) *           \
                                          OPTIMAL_CHUNK_DURATION(bitrate)
-#define  GET_SAMPLE_DELTA(x,y,z) ((((x) - (y)) * (z) + (1000000 >> 1))/1000000)
+#define  GET_SAMPLE_DELTA(x,y,z)                                         \
+         (                                                               \
+                 (( (uint64_t)(x) - (uint64_t)(y)) * (uint64_t)(z)       \
+                  + (1000000ULL >> 1)) / 1000000ULL                      \
+         )
 
 namespace qmmf {
 
@@ -294,10 +298,10 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
   client_data->session_id = session_id;
   client_data->buffer = buffer;
 
+  sample_info->time = (uint32_t)
+                      GET_SAMPLE_DELTA(ts, start_time,
+                                       streams_[idx].media_timescale);
   sample_info->delta = streams_[idx].sample_delta;
-  sample_info->time  = (uint32)
-      (GET_SAMPLE_DELTA(ts, start_time,
-                        streams_[idx].media_timescale));
 
   sample_info->is_time_valid = true;
   sample_info->size = length;
@@ -322,6 +326,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
   MUX_sample_info_type *sample_info;
   qmmf_muxer_client_data *client_data;
   bool first_frame = false;
+
   if (0 > video_start_time_) {
     video_start_time_ = buffer.timestamp;
     first_frame = true;
@@ -359,7 +364,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
     }
     memset(sample_info, 0, sizeof(*sample_info));
 
-    sample_info->time  = (uint32)
+    sample_info->time = (uint32_t)
         GET_SAMPLE_DELTA(buffer.timestamp,
                          video_start_time_,
                          streams_[idx].media_timescale);
@@ -368,7 +373,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
       sample_info->delta = 0;
     } else {
       //TODO: Handle negative timestamps in case of B-Frames
-      sample_info->delta = (uint32)
+      sample_info->delta = (uint32_t)
           GET_SAMPLE_DELTA(buffer.timestamp,
                            video_previous_time_,
                            streams_[idx].media_timescale);
