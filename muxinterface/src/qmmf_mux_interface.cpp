@@ -81,9 +81,9 @@ MuxInterface::MuxInterface(MUX_brand_type brand, const char *file_name) :
     release_cb_(nullptr),
     brand_type_(brand),
     file_name_(file_name),
-    audio_start_time_(-1),
     video_start_time_(-1),
     video_previous_time_(-1),
+    first_timestamp_(-1),
     video_track_id_(0),
     audio_track_id_(0),
     close_completed_(false),
@@ -264,7 +264,6 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
   MUX_sample_info_type *sample_info;
   MUX_STATUS status = MUX_FAIL;
   qmmf_muxer_client_data *client_data;
-  int64_t start_time;
   size_t length = buffer.size;
   uint64_t ts = buffer.timestamp;
   volatile uint64_t tmp_time = 0, tmp_delta = 0;
@@ -286,17 +285,11 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
   }
   memset(sample_info, 0, sizeof(*sample_info));
 
-  if (0 > audio_start_time_) {
-    audio_start_time_ = ts;
-    ALOGI("%s: audio_start_time_ %lld ", __func__, ts);
-  }
-  start_time = audio_start_time_;
-
   client_data->track_id = track_id;
   client_data->session_id = session_id;
   client_data->buffer = buffer;
 
-  tmp_time = (GET_SAMPLE_DELTA(ts, start_time,
+  tmp_time = (GET_SAMPLE_DELTA(ts, first_timestamp_,
                  streams_[idx].media_timescale));
 
   tmp_delta = streams_[idx].sample_delta;
@@ -355,6 +348,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
   } else {
     if (0 == video_start_time_) {
       video_start_time_ = buffer.timestamp;
+      first_frame = true;
       ALOGI("%s: video_start_time_: %lld", __func__, video_start_time_);
     }
     sample_info = (MUX_sample_info_type *) malloc(sizeof(*sample_info));
@@ -369,11 +363,13 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
 
     tmp_time =
         GET_SAMPLE_DELTA(buffer.timestamp,
-                         video_start_time_,
+                         first_timestamp_,
                          streams_[idx].media_timescale);
 
-    if (sample_info->time == 0) {
-      tmp_delta =  0;
+    if (first_frame) {
+      tmp_delta =  GET_SAMPLE_DELTA(buffer.timestamp,
+                                    first_timestamp_,
+                                    streams_[idx].media_timescale);
     } else {
       //TODO: Handle negative timestamps in case of B-Frames
       tmp_delta =
@@ -384,6 +380,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
 
     sample_info->time = (uint32_t) tmp_time;
     sample_info->delta = (uint32_t) tmp_delta;
+
     video_previous_time_ = buffer.timestamp;
 
     sample_info->is_time_valid = true;
@@ -424,6 +421,10 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
   } else {
     ALOGE("%s: Unknown track_id: %d\n", __func__, track_id);
     return BAD_VALUE;
+  }
+
+  if (first_timestamp_ < 0) {
+      first_timestamp_ = buffer.timestamp;
   }
 
   if (AUDIO_STREAM_INDEX == idx) {
