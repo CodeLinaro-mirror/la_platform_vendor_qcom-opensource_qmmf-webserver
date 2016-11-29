@@ -85,11 +85,8 @@ int32_t VAMConfigParser::ConvertZones(JSONVAZone *json_zones,
           case LINE_TYPE_BOTH_DIR:
             vam_zones[i].zone_type = vaapi_line;
             break;
-          case LINE_TYPE_IN:
-            vam_zones[i].zone_type = vaapi_line_in;
-            break;
-          case LINE_TYPE_OUT:
-            vam_zones[i].zone_type = vaapi_line_out;
+          case LINE_TYPE_DIR:
+            vam_zones[i].zone_type = vaapi_line_dir;
             break;
           default:
             ALOGE("%s: Unsupported zone type %d\n",
