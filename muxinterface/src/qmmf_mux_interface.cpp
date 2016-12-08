@@ -420,7 +420,7 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
     return BAD_VALUE;
   }
 
-  if (first_timestamp_ < 0) {
+  if (first_timestamp_ <= 0) {
       first_timestamp_ = buffer.timestamp;
   }
 
