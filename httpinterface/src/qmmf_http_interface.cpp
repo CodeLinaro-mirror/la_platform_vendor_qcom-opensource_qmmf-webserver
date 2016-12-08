@@ -42,6 +42,7 @@
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
 
+#define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
 
 namespace qmmf {
