@@ -42,6 +42,7 @@
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
 
+#define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
 
 namespace qmmf {
@@ -2530,7 +2531,7 @@ int32_t HTTPInterface::SendVAMMeta(const char *metaString, size_t size,
     memset(&meta_buffer, 0, sizeof(meta_buffer));
     meta_buffer.data = const_cast<char *>(metaString);
     meta_buffer.size = size;
-    meta_buffer.timestamp = pts;
+    meta_buffer.timestamp = ns2us(pts);
     buffers.push_back(meta_buffer);
     ret = QueueRTSPBuffersLocked(vam_context_.session_id, buffers, RTSP_META);
     if (NO_ERROR != ret) {

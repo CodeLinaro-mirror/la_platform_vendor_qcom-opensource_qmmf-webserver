@@ -51,6 +51,7 @@ void MetadataFramedSource::GetNextFrame(void *client_data) {
 
 void MetadataFramedSource::doGetNextFrame() {
   /* Calculate wait time with frame rate */
+
   double delay = 1000.0 / fps_;  // ms
   int to_delay = delay * 1000;   // us
   token_ = envir().taskScheduler().scheduleDelayedTask(
@@ -61,7 +62,6 @@ void MetadataFramedSource::GetFrameData() {
   /* Initialize require read size */
   size_t read = fMaxSize;
   fFrameSize = 0;
-  int64_t current_ts_delta = 0;
 
   AVPacket *pkt = (AVPacket *)AVQueuePopTail(queue_);
   if ((NULL != pkt)) {
@@ -70,7 +70,7 @@ void MetadataFramedSource::GetFrameData() {
       gettimeofday(&fPresentationTime, NULL);
       last_timestamp_ = pkt->timestamp;
     } else {
-      current_ts_delta = pkt->timestamp - last_timestamp_;
+      int64_t current_ts_delta = pkt->timestamp - last_timestamp_;
       if (0 < current_ts_delta) {
         fPresentationTime.tv_usec += current_ts_delta;
         fPresentationTime.tv_sec += (fPresentationTime.tv_usec / 1000000);
@@ -99,11 +99,7 @@ void MetadataFramedSource::GetFrameData() {
     read = 0;
   }
 
-  if (0 < current_ts_delta) {
-    fDurationInMicroseconds = current_ts_delta;
-  } else {
-    fDurationInMicroseconds = 1000000.0 / fps_;
-  }
+  fDurationInMicroseconds = 1000000.0 / fps_;
   fFrameSize = read;
 
   afterGetting(this);
