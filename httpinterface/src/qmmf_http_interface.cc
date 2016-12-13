@@ -1300,8 +1300,9 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   }
 
   //TODO: Check if any these should be user configurable at some point
-  audio_track_params.in_devices.push_back(static_cast<DeviceId>
-                                          (AudioDeviceId::kBuiltIn));
+  audio_track_params.in_devices_num = 0;
+  audio_track_params.in_devices[audio_track_params.in_devices_num++] =
+    static_cast<DeviceId>(AudioDeviceId::kBuiltIn);
   audio_track_params.out_device  = 0;
   audio_track_params.flags       = 0;
 
