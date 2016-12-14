@@ -276,7 +276,7 @@ class HTTPInterface {
   static int32_t VAMMetadataCb(struct vaapi_metadata_frame *frame,
                                void* usr_data);
   int32_t SendVAMMeta(const char *metaString, size_t size, int64_t pts);
-  int32_t CloseVAMLocked(uint32_t track_id);
+  int32_t CloseVAMLocked();
 
   void RecorderEventCb(EventType event_type, void *event_data,
                        size_t event_data_size);
@@ -1115,8 +1115,10 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
                                 buffers, std::vector<MetaData> meta_data)
                                 {VideoTrackCb(track_id, buffers, meta_data);};
 
-  video_track_cb.event_cb = [&] (uint32_t track_id, EventType event_type,
-                                 void *event_data, size_t event_data_size)
+  video_track_cb.event_cb = [&] (__attribute__((unused)) uint32_t track_id,
+                                 __attribute__((unused)) EventType event_type,
+                                 __attribute__((unused)) void *event_data,
+                                 __attribute__((unused)) size_t event_data_size)
                                  { /* TODO */ };
 
   auto ret = recorder_.CreateVideoTrack(track_parms.session_id,
@@ -1186,6 +1188,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
                                  (qmmf_video_track_output) track_parms.output);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to setup video muxer parameters!\n", __func__);
+        goto exit;
       }
       break;
     default:
@@ -1232,7 +1235,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
 
         break;
       case TRACK_OUTPUT_VAM:
-        ret = CloseVAMLocked(track_id);
+        ret = CloseVAMLocked();
         if (NO_ERROR != ret) {
           ALOGE("%s: Unable to close VAM: %d", __func__,
                      ret);
@@ -1285,6 +1288,11 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       audio_track_params.codec_params.amr.isWAMR = false;
       audio_track_params.codec_params.amr.bit_rate = track_parms.bitrate;
       break;
+    case CODEC_AMRWB:
+      audio_track_params.format = AudioFormat::kAMR;
+      audio_track_params.codec_params.amr.isWAMR = true;
+      audio_track_params.codec_params.amr.bit_rate = track_parms.bitrate;
+      break;
     default:
       ALOGE("%s: Unsupported audio codec type: %d\n",
             __func__, track_parms.codec);
@@ -1292,9 +1300,8 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   }
 
   //TODO: Check if any these should be user configurable at some point
-  audio_track_params.in_devices.push_back(static_cast<DeviceId>(0));
-  memset(&audio_track_params.codec_params, 0x0,
-         sizeof audio_track_params.codec_params);
+  audio_track_params.in_devices.push_back(static_cast<DeviceId>
+                                          (AudioDeviceId::kBuiltIn));
   audio_track_params.out_device  = 0;
   audio_track_params.flags       = 0;
 
@@ -1307,8 +1314,10 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
                                 buffers, std::vector<MetaData> meta_data)
                                 {AudioTrackCb(track_id, buffers, meta_data);};
 
-  audio_track_cb.event_cb = [&] (uint32_t track_id, EventType event_type,
-                                 void *event_data, size_t event_data_size)
+  audio_track_cb.event_cb = [&] (__attribute__((unused)) uint32_t track_id,
+                                 __attribute__((unused)) EventType event_type,
+                                 __attribute__((unused)) void *event_data,
+                                 __attribute__((unused)) size_t event_data_size)
                                  { /* TODO */ };
 
   auto ret = recorder_.CreateAudioTrack(track_parms.session_id,
@@ -1334,6 +1343,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
         ALOGE("%s: Unable to add audio track to RTSP session: %d", __func__,
               stat);
         ret = stat;
+        goto exit;
       }
       break;
     case AUDIO_TRACK_OUTPUT_MP4:
@@ -1341,16 +1351,24 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       ret = AddAudMuxParmsLocked(track_parms);
       if (NO_ERROR != ret) {
         ALOGE("%s: Unable to setup audio muxer parameters!\n", __func__);
+        goto exit;
       }
       break;
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
             track_parms.output);
       ret = BAD_VALUE;
+      goto exit;
   }
   audio_tracks_.add(track_parms.track_id, track_parms);
 
-  return NO_ERROR;
+  return ret;
+
+exit:
+
+  recorder_.DeleteAudioTrack(track_parms.session_id, track_parms.track_id);
+
+  return ret;
 }
 
 int32_t HTTPInterface::DeleteAudioTrack(uint32_t session_id,
@@ -1592,7 +1610,7 @@ int32_t HTTPInterface::UpdateTrackRTSPURLLocked(uint32_t track_id,
     status.rtsp_url = url;
     video_tracks_.replaceValueAt(idx, status);
   } else {
-    ALOGE("%s: Track with id %d not present!\n", __func__);
+    ALOGE("%s: Track with id %d not present!\n", __func__, track_id);
     return BAD_VALUE;
   }
 
@@ -1615,7 +1633,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
   }
 
   if (NULL != rtsp_ctx.rtsp_server) {
-    ALOGD("%S: RTSP server already initialized!\n", __func__);
+    ALOGD("%s: RTSP server already initialized!\n", __func__);
     return NO_ERROR;
   }
 
@@ -1893,7 +1911,8 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
     case VideoFormat::kBayerRDI:
     case VideoFormat::kBayerIdeal:
     default:
-      ALOGE("%s: Unsupported codec: %d\n", __func__, video.codec_param);
+      ALOGE("%s: Unsupported codec: %u\n", __func__,
+          static_cast<uint32_t>(video.format_type));
       return INVALID_OPERATION;
   }
   rtsp_ctx.frame_rate = video.frame_rate;
@@ -2012,9 +2031,10 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
       rtsp_ctx.audio_profile = PROFILE_1; //TODO: map audio codec profile
       break;
     case CODEC_AMR:
+    case CODEC_AMRWB:
     case CODEC_PCM:
     default:
-      ALOGE("%s: Audio codec %d is currently not supported for MP2TS!",
+      ALOGE("%s: Audio codec %d is currently not supported for RTSP!",
             __func__, audio.codec);
       return BAD_VALUE;
   }
@@ -2214,7 +2234,7 @@ int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session
       return NO_INIT;
     }
   } else {
-    ALOGE("%S: No active muxers!\n", __func__);
+    ALOGE("%s: No active muxers!\n", __func__);
     return NO_INIT;
   }
 
@@ -2263,7 +2283,7 @@ int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t session_id,
       }
     } else {
       ALOGE("%s: Session id: %d not found in RTSP server map!\n",
-            __func__);
+            __func__, session_id);
       return NO_INIT;
     }
   } else {
@@ -2375,7 +2395,7 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
                                              uint32_t session_id,
                                              std::vector<BufferDescriptor> &buffers,
                                              std::vector<MetaData> &meta_data) {
-  int32_t ret;
+  int32_t ret = VAM_OK;
   uint32_t camera_flag = static_cast<uint32_t>(MetaParamType::kCamBufMetaData);
   if (vam_context_.present) {
     if (meta_data.empty() || (buffers.size() != meta_data.size())) {
@@ -2646,7 +2666,8 @@ int32_t HTTPInterface::VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info) {
 
   Mutex::Autolock l(lock_);
   if (vam_context_.active) {
-    vaapi_enrollment_info eInfo = { 0 };
+    vaapi_enrollment_info eInfo;
+    memset(&eInfo, 0, sizeof(eInfo));
 
     if (enroll_info->id) {
       strncpy(eInfo.id, enroll_info->id, sizeof(eInfo.id) - 1);
@@ -2694,7 +2715,7 @@ int32_t HTTPInterface::VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info) {
   return ret;
 }
 
-int32_t HTTPInterface::CloseVAMLocked(uint32_t track_id) {
+int32_t HTTPInterface::CloseVAMLocked() {
   int32_t ret = NO_ERROR;
 
   if (vam_context_.present) {
@@ -2721,7 +2742,8 @@ int32_t HTTPInterface::SetCameraParams(qmmf_camera_parameters params) {
 
   ssize_t idx = camera_configs_.indexOfKey(params.camera_id);
   if (NAME_NOT_FOUND == idx) {
-    ALOGE("%s: No camera configuration present for camera: %d\n", __func__);
+    ALOGE("%s: No camera configuration present for camera: %d\n", __func__,
+          params.camera_id);
     return NO_INIT;
   }
   CameraConfiguration *config = camera_configs_.valueAt(idx);
@@ -3077,21 +3099,21 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
 
 void HTTPInterface::AudioTrackCb(uint32_t track_id,
                                  std::vector<BufferDescriptor> buffers,
-                                 std::vector<MetaData> meta_data) {
+                                 __attribute__((unused)) std::vector<MetaData> meta_data) {
   uint32_t session_id = 0;
   bool return_buffer = true;
   {
     Mutex::Autolock l(lock_);
     ssize_t idx = session_map_.indexOfKey(track_id);
     if (NAME_NOT_FOUND == idx) {
-      ALOGE("%s: Track id: %d not found in session map!\n", __func__);
+      ALOGE("%s: Track id: %d not found in session map!\n", __func__, track_id);
       return;
     }
     session_id = session_map_.valueAt(idx);
 
     idx = audio_tracks_.indexOfKey(track_id);
     if (NAME_NOT_FOUND == idx) {
-      ALOGE("%s: Track id: %d status not found!\n", __func__);
+      ALOGE("%s: Track id: %d status not found!\n", __func__, track_id);
       return;
     }
 
@@ -3145,14 +3167,14 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
     Mutex::Autolock l(lock_);
     ssize_t idx = session_map_.indexOfKey(track_id);
     if (NAME_NOT_FOUND == idx) {
-      ALOGE("%s: Track id: %d not found in session map!\n", __func__);
+      ALOGE("%s: Track id: %d not found in session map!\n", __func__, track_id);
       return;
     }
     session_id = session_map_.valueAt(idx);
 
     idx = video_tracks_.indexOfKey(track_id);
     if (NAME_NOT_FOUND == idx) {
-      ALOGE("%s: Track id: %d status not found!\n", __func__);
+      ALOGE("%s: Track id: %d status not found!\n", __func__, track_id);
       return;
     }
 
@@ -3221,8 +3243,10 @@ int32_t HTTPInterface::ReturnTrackBuffer(uint32_t track_id,
   return NO_ERROR;
 }
 
-void HTTPInterface::SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
-                               BufferDescriptor buffer, MetaData meta_data) {
+void HTTPInterface::SnapshotCb(uint32_t camera_id,
+                               __attribute__((unused)) uint32_t image_sequence_count,
+                               BufferDescriptor buffer,
+                               __attribute__((unused)) MetaData meta_data) {
 #if STORE_SNAPSHOT
   String8 file_path;
   size_t written_len;
@@ -3271,13 +3295,15 @@ exit:
   recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
 }
 
-void HTTPInterface::RecorderEventCb(EventType event_type, void *event_data,
-                                    size_t event_data_size) {
+void HTTPInterface::RecorderEventCb(__attribute__((unused)) EventType event_type,
+                                    __attribute__((unused)) void *event_data,
+                                    __attribute__((unused)) size_t event_data_size) {
   //TBD: Once support for this callback is present in QMMF
 }
 
-void HTTPInterface::SessionEventCb(EventType event_type, void *event_data,
-                                   size_t event_data_size) {
+void HTTPInterface::SessionEventCb(__attribute__((unused)) EventType event_type,
+                                   __attribute__((unused)) void *event_data,
+                                   __attribute__((unused)) size_t event_data_size) {
   //TBD: Once support for this callback is present in QMMF
 }
 
