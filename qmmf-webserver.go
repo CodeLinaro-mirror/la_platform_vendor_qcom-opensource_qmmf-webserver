@@ -1169,7 +1169,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
 
     data, stat := base64.StdEncoding.DecodeString(r.PostFormValue(input_params.VAMEnrollData))
     if nil != stat {
-        fmt.Println("error:", err)
+        fmt.Println("status:", stat)
         res = Result {"Failed to decode base64 data", ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
