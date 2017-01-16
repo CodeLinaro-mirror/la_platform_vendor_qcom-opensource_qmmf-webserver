@@ -63,7 +63,11 @@
          )
 #define  OPTIMAL_CHUNK_SIZE(bitrate)    ((bitrate + 4) / 8) *           \
                                          OPTIMAL_CHUNK_DURATION(bitrate)
-#define  GET_SAMPLE_DELTA(x,y,z) ((((x) - (y)) * (z) + (1000000 >> 1))/1000000)
+#define  GET_SAMPLE_DELTA(x,y,z)                                         \
+         (                                                               \
+                 (( (uint64_t)(x) - (uint64_t)(y)) * (uint64_t)(z)       \
+                  + (1000000ULL >> 1)) / 1000000ULL                      \
+         )
 
 namespace qmmf {
 
@@ -81,8 +85,9 @@ MuxInterface::MuxInterface(MUX_brand_type brand, const char *file_name) :
     release_cb_(nullptr),
     brand_type_(brand),
     file_name_(file_name),
-    audio_start_time_(-1),
     video_start_time_(-1),
+    first_timestamp_(-1),
+    video_previous_time_(-1),
     video_track_id_(0),
     audio_track_id_(0),
     close_completed_(false),
@@ -263,7 +268,6 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
   MUX_sample_info_type *sample_info;
   MUX_STATUS status = MUX_FAIL;
   qmmf_muxer_client_data *client_data;
-  int64_t start_time;
   size_t length = buffer.size;
   uint64_t ts = buffer.timestamp;
 
@@ -284,18 +288,16 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
   }
   memset(sample_info, 0, sizeof(*sample_info));
 
-  if (0 > audio_start_time_) {
-    audio_start_time_ = ts;
-  }
-  start_time = audio_start_time_;
-
   client_data->track_id = track_id;
   client_data->session_id = session_id;
   client_data->buffer = buffer;
-  sample_info->delta = streams_[idx].sample_delta;
-  sample_info->time  = (uint32)
-      (GET_SAMPLE_DELTA(ts, start_time,
-                        streams_[idx].media_timescale));
+
+  sample_info->time = (uint32)
+                       GET_SAMPLE_DELTA(ts, first_timestamp_,
+                                        streams_[idx].media_timescale);
+
+  sample_info->delta = (uint32) streams_[idx].sample_delta;
+
   sample_info->is_time_valid = true;
   sample_info->size = length;
 
@@ -315,16 +317,15 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
 
 int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
                                        BufferDescriptor &buffer, int32_t idx) {
-  int64_t start_time;
   MUX_STATUS status = MUX_FAIL;
   MUX_sample_info_type *sample_info;
   qmmf_muxer_client_data *client_data;
   bool first_frame = false;
+
   if (0 > video_start_time_) {
     video_start_time_ = buffer.timestamp;
     first_frame = true;
   }
-  start_time = video_start_time_;
 
   client_data = (qmmf_muxer_client_data *) malloc(sizeof(*client_data));
   if (NULL == client_data) {
@@ -342,8 +343,13 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
     if (MUX_SUCCESS != status) {
       ALOGE("%s: Failed to writer header : %d\n", __func__, status);
       free(client_data);
+
     }
   } else {
+    if (0 == video_start_time_) {
+      video_start_time_ = buffer.timestamp;
+      first_frame = true;
+    }
     sample_info = (MUX_sample_info_type *) malloc(sizeof(*sample_info));
     if (NULL == sample_info) {
       ALOGE("%s: Unable to allocate sample info!", __func__);
@@ -354,20 +360,34 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
     }
     memset(sample_info, 0, sizeof(*sample_info));
 
-    sample_info->time  = (uint32)
-        GET_SAMPLE_DELTA(buffer.timestamp,
-                         start_time,
-                         streams_[idx].media_timescale);
-    sample_info->is_time_valid = true;
+    sample_info->time = (uint32)
+                         GET_SAMPLE_DELTA(buffer.timestamp,
+                                          first_timestamp_,
+                                          streams_[idx].media_timescale);
 
+    if (first_frame) {
+      sample_info->delta = (uint32)
+                            GET_SAMPLE_DELTA(buffer.timestamp,
+                                             first_timestamp_,
+                                             streams_[idx].media_timescale);
+    } else {
+      //TODO: Handle negative timestamps in case of B-Frames
+      sample_info->delta = (uint32)
+                            GET_SAMPLE_DELTA(buffer.timestamp,
+                                             video_previous_time_,
+                                             streams_[idx].media_timescale);
+    }
+
+    video_previous_time_ = buffer.timestamp;
+
+    sample_info->is_time_valid = true;
     sample_info->size = buffer.size;
-    //TODO: Calculate depending on previous frames
-    sample_info->delta = streams_[idx].media_timescale /
-        streams_[idx].subinfo.video.frame_rate;
+
     status = mux_->MUX_Process_Sample(idx, 1,
                                       sample_info,
                                       (uint8_t *) buffer.data,
                                       client_data);
+
     if (MUX_SUCCESS != status) {
       ALOGE("%s: Failed to process buffer: %d\n", __func__, status);
       free(sample_info);
@@ -398,6 +418,10 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
   } else {
     ALOGE("%s: Unknown track_id: %d\n", __func__, track_id);
     return BAD_VALUE;
+  }
+
+  if (first_timestamp_ <= 0) {
+      first_timestamp_ = buffer.timestamp;
   }
 
   if (AUDIO_STREAM_INDEX == idx) {
@@ -536,6 +560,17 @@ int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
       break;
     case CODEC_AMR:
       streams_[idx].subinfo.audio.format = MUX_STREAM_AUDIO_AMR;
+      streams_[idx].subinfo.audio.num_channels =
+          init_params.audio_stream.num_channels;
+      streams_[idx].media_timescale = init_params.audio_stream.sample_rate;
+      streams_[idx].subinfo.audio.sampling_frequency =
+          init_params.audio_stream.sample_rate;
+      streams_[idx].sample_size = 0;
+      streams_[idx].sample_delta = init_params.audio_stream.sample_rate /
+          VOCODER_PACKET_RATE;
+      break;
+    case CODEC_AMRWB:
+      streams_[idx].subinfo.audio.format = MUX_STREAM_AUDIO_AMR_WB;
       streams_[idx].subinfo.audio.num_channels =
           init_params.audio_stream.num_channels;
       streams_[idx].media_timescale = init_params.audio_stream.sample_rate;
@@ -703,7 +738,7 @@ void MuxInterface::FileMuxCb(int status, void *client_data, void *sample_info,
       pthread_mutex_unlock(&muxer_intf->stop_lock_);
       break;
     default:
-      ALOGE("%s: Status: %d received!\n", __func__);
+      ALOGE("%s: Status: %d received!\n", __func__, status);
       break;
   }
 }

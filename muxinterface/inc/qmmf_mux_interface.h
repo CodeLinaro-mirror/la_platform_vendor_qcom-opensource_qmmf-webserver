@@ -121,8 +121,9 @@ class MuxInterface {
   MUX_create_params_type create_params_;
   MUX_stream_create_params_type streams_[MAX_STREAMS];
   MUX_handle_type mux_file_handle_;
-  int64_t audio_start_time_;
   int64_t video_start_time_;
+  int64_t first_timestamp_;
+  int64_t video_previous_time_;
   uint32_t video_track_id_;
   uint32_t audio_track_id_;
   qmmf_audio_track_param audio_track_parms_;

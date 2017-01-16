@@ -175,7 +175,6 @@ TEST_F(HTTPInterfaceGtest, VAM_1080p) {
   size_t vam_track_id = 2;
   struct qmmf_camera_start_param_t start_parm;
   struct qmmf_video_track_param_t video_parm;
-  struct qmmf_video_track_param_t vam_parm;
   uint32_t session_id, session_id_vam;
 
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.connect(&http_intf_.qmmf_mod));

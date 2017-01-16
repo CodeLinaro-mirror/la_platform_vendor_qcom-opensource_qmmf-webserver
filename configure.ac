@@ -25,6 +25,8 @@ AS_CASE([$host],
 
 ARM=yes
 
+[CPPFLAGS="$CPPFLAGS -std=c++14 -Wall -Wextra -Werror"]
+
 AC_SUBST([CFLAGS])
 AC_SUBST([CPPFLAGS])
 AC_SUBST([LIBS])
