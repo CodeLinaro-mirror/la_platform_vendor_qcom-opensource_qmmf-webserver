@@ -124,12 +124,6 @@ void VideoRTimeFramedSource::GetFrameData() {
     read = 0;
   }
 
-  if (0 < current_ts_delta) {
-    fDurationInMicroseconds = current_ts_delta;
-  } else {
-    fDurationInMicroseconds = 1000000.0 / frm_rate_;
-  }
-
   fFrameSize = read;
 
 #ifdef NOCARE_FRM_RATE
