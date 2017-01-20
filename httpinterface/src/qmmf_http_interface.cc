@@ -1187,7 +1187,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.format_type = VideoFormat::kYUV;
       break;
     case CODEC_RDI:
-      video_track_param.format_type = VideoFormat::kBayerRDI;
+      video_track_param.format_type = VideoFormat::kBayerRDI10BIT;
       break;
     case CODEC_RAWIDEAL:
       video_track_param.format_type = VideoFormat::kBayerIdeal;
@@ -2144,7 +2144,8 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
       rtsp_ctx.video_codec_id = VIDEO_FORMAT_YUV;
       RtspServerInterface::QueueInit(&rtsp_ctx.rtsp_meta_queue);
       break;
-    case VideoFormat::kBayerRDI:
+    case VideoFormat::kBayerRDI10BIT:
+    case VideoFormat::kBayerRDI12BIT:
     case VideoFormat::kBayerIdeal:
     default:
       ALOGE("%s: Unsupported codec: %u\n", __func__,
