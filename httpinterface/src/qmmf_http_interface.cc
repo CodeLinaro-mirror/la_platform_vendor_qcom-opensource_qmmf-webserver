@@ -38,7 +38,12 @@
 #include <utils/Errors.h>
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
-
+#include "fpv_rave/fpv_config.hpp"
+#include "fpv_rave/fpv_queue.hpp"
+#include "fpv_rave/fpv_dbg.hpp"
+#include "fpv_rave/fpv_ra.hpp"
+#include "fpv_rave/fpv_utils.hpp"
+#include "fpv_rave/fpv_rave.hpp"
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
 
@@ -192,6 +197,12 @@ class HTTPInterface {
   static int32_t UpdateOverlayOp(struct qmmf_module_t *module,
                                  uint32_t track_id, uint32_t overlay_id,
                                  struct qmmf_overlay_param_t *params);
+  static int32_t RaveTrackResolutionChangeCbOp(void *handle, uint32_t width,
+                                               uint32_t height,
+                                               uint32_t framerate,
+                                               uint32_t bitrate);
+  static int32_t RaveTrackQualityChangeCbOp(void *handle, uint32_t framerate,
+                                            uint32_t bitrate);
 
  private:
   HTTPInterface();
@@ -288,6 +299,12 @@ class HTTPInterface {
                     std::vector<MetaData> meta_data);
   void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
                   BufferDescriptor buffer, MetaData meta_data);
+  int32_t RaveTrackResolutionChangeCb(uint32_t width, uint32_t height,
+                                      uint32_t framerate, uint32_t bitrate);
+  int32_t RaveTrackQualityChangeCb(uint32_t framerate, uint32_t bitrate);
+  int32_t RaveInit();
+  int32_t RaveStart();
+  int32_t RaveExit();
 
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
@@ -310,6 +327,10 @@ class HTTPInterface {
   qmmf_image_result snapshot_result_;
   bool snapshot_completed_;
   pthread_cond_t snapshot_cond_;
+  qmmf_video_track_param rave_track_param_store_;
+  bool rave_track_initialized_ = false;
+  bool rave_track_started_ = false;
+  bool rave_stopsession_ = false;
 
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
@@ -896,6 +917,23 @@ int32_t HTTPInterface::UpdateOverlayOp(struct qmmf_module_t *module,
   return httpIntf->UpdateOverlay(track_id, overlay_id, params);
 }
 
+int32_t HTTPInterface::RaveTrackResolutionChangeCbOp(void *handle,
+                                                     uint32_t width,
+                                                     uint32_t height,
+                                                     uint32_t framerate,
+                                                     uint32_t bitrate) {
+  HTTPInterface *httpIntf = static_cast<HTTPInterface*>(handle);
+  return httpIntf->RaveTrackResolutionChangeCb(width, height,
+                                               framerate, bitrate);
+}
+
+int32_t HTTPInterface::RaveTrackQualityChangeCbOp(void *handle,
+                                                  uint32_t framerate,
+                                                  uint32_t bitrate) {
+  HTTPInterface *httpIntf = static_cast<HTTPInterface*>(handle);;
+  return httpIntf->RaveTrackQualityChangeCb(framerate, bitrate);
+}
+
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
   if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
@@ -1049,51 +1087,58 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
-      video_track_param.codec_param.hevc.idr_interval = 4;
+      video_track_param.codec_param.hevc.idr_interval = 1;
       video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
       video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
       video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
       video_track_param.codec_param.hevc.ratecontrol_type =
-          VideoRateControlType::kVariableSkipFrames;
+          VideoRateControlType::kMaxBitrate;
       video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 27;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 28;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 28;
       video_track_param.codec_param.hevc.qp_params.init_qp.init_QP_mode = 0x7;
       video_track_param.codec_param.hevc.qp_params.enable_qp_range = true;
-      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 44;
+      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 10;
+      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 51;
       video_track_param.codec_param.hevc.qp_params.enable_qp_IBP_range = true;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 44;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 44;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 26;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 44;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 10;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 10;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 51;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 10;
+      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 51;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
-      video_track_param.codec_param.avc.idr_interval = 4;
+      video_track_param.codec_param.avc.idr_interval = 1;
       video_track_param.codec_param.avc.bitrate  = track_parms.bitrate;
       video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
       video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
-      video_track_param.codec_param.avc.ratecontrol_type =
-          VideoRateControlType::kVariableSkipFrames;
+      if ((track_parms.session_id == rave_track_param_store_.session_id)
+        && rave_track_started_
+        && (TRACK_OUTPUT_RTSP == track_parms.output)) {
+        video_track_param.codec_param.avc.ratecontrol_type =
+            VideoRateControlType::kConstantSkipFrames;
+      } else {
+        video_track_param.codec_param.avc.ratecontrol_type =
+            VideoRateControlType::kMaxBitrate;
+      }
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
       video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 28;
       video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 28;
       video_track_param.codec_param.avc.qp_params.init_qp.init_QP_mode = 0x7;
       video_track_param.codec_param.avc.qp_params.enable_qp_range = true;
-      video_track_param.codec_param.avc.qp_params.qp_range.min_QP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 44;
+      video_track_param.codec_param.avc.qp_params.qp_range.min_QP = 10;
+      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 51;
       video_track_param.codec_param.avc.qp_params.enable_qp_IBP_range = true;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_IQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 44;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_PQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 44;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 26;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 44;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_IQP = 10;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 51;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_PQP = 10;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 51;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 10;
+      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 51;
       break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
@@ -1150,9 +1195,27 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   switch (track_parms.output) {
     case TRACK_OUTPUT_RTSP:
     case TRACK_OUTPUT_MPEGTS:
+    if ((!rave_stopsession_)
+        ||(rave_stopsession_
+          && (track_parms.session_id != rave_track_param_store_.session_id))) {
       stat = AddRTSPVideoLocked(track_parms.session_id, track_parms.track_id,
                                 video_track_param,
                                 (qmmf_video_track_output) track_parms.output);
+    } else {
+        stat = NO_ERROR;
+    }
+
+      if (TRACK_OUTPUT_RTSP == track_parms.output) {
+        //init rave
+        if (false == rave_track_initialized_) {
+          rave_track_param_store_ = track_parms;
+          if (FPV_NO_ERROR == RaveInit()) {
+            ALOGV("%s: fpv_rave_init Success.\n", __func__);
+          } else {
+            ALOGE("%s: fpv_rave_init disabled/failed or inited.\n", __func__);
+          }
+        }
+      }
       if (INVALID_OPERATION == stat) {
         ALOGV("%s: RTSP link not supported!", __func__);
       } else if (NO_ERROR != stat) {
@@ -1227,10 +1290,14 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
     switch(status.output) {
       case TRACK_OUTPUT_RTSP:
       case TRACK_OUTPUT_MPEGTS:
-        ret = RemoveRTSPVideoLocked(session_id);
-        if (NO_ERROR != ret) {
-          ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
-                __func__, ret);
+        if ((!rave_stopsession_)
+            ||(rave_stopsession_
+              && (session_id != rave_track_param_store_.session_id))) {
+          ret = RemoveRTSPVideoLocked(session_id);
+          if (NO_ERROR != ret) {
+            ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
+                  __func__, ret);
+          }
         }
 
         break;
@@ -1420,6 +1487,43 @@ int32_t HTTPInterface::Disconnect() {
   return recorder_.Disconnect();
 }
 
+int32_t HTTPInterface::RaveInit() {
+  if (false == rave_track_initialized_) {
+    parse_config_file();
+    rave_track_initialized_ = true;
+    if (true == get_rave_status()) {
+      rave_init();
+      register_id_to_rave(HTTPInterface::RaveTrackResolutionChangeCbOp,
+                          HTTPInterface::RaveTrackQualityChangeCbOp, this);
+      return FPV_NO_ERROR;
+    } else {
+      return FPV_RAVE_DISABLED;
+    }
+  }
+  return FPV_NO_ERROR;
+}
+
+int32_t HTTPInterface::RaveStart(){
+  int32_t status = FPV_NO_ERROR;
+  if (!ra_get_fpv_started()) {
+    status = start_fpv_ra(FPV_RAVE_THREAD_PRI);
+  }
+  return status;
+}
+
+int32_t HTTPInterface::RaveExit(){
+  int32_t status = FPV_NO_ERROR;
+  if (ra_get_fpv_started()) {
+    status = stop_fpv_ra();
+    ALOGV("%s: rave_exit Success.\n", __func__);
+  }
+  rave_stopsession_ = false;
+  rave_track_started_ = false;
+  rave_track_initialized_ = false;
+  set_rave_status(false);
+  return status;
+}
+
 int32_t HTTPInterface::StartSession(uint32_t session_id) {
   {
     Mutex lock_;
@@ -1435,14 +1539,31 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
 
     ssize_t rtsp_idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != rtsp_idx) {
-      auto ret = InitRTSPServerLocked(session_id);
-      if (NO_ERROR != ret) {
-        ALOGE("%s: Unable to initialize RTSP server: %d!\n", __func__, ret);
-        return ret;
+      if ((!rave_stopsession_)
+          ||(rave_stopsession_
+            && (session_id != rave_track_param_store_.session_id))) {
+        auto ret = InitRTSPServerLocked(session_id);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Unable to initialize RTSP server: %d!\n", __func__, ret);
+          return ret;
+        }
+      }
+      //start FPV rave
+      if ((true == rave_track_initialized_)
+          && (session_id == rave_track_param_store_.session_id)
+          && (false == rave_track_started_)
+          && (true == get_rave_status())) {
+        if (FPV_NO_ERROR == RaveStart()) {
+          ALOGV("%s: rave_start Success.\n", __func__);
+          rave_track_started_ = true;
+        } else {
+          ALOGE("%s: rave_start failed.\n", __func__);
+        }
+      } else {
+        ALOGV("%s: uninited or session mismatch or already started.\n", __func__);
       }
     }
   }
-
   return recorder_.StartSession(session_id);
 }
 
@@ -1460,9 +1581,16 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 
   idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
-    status = CloseRTSPServerLocked(session_id);
-    if (NO_ERROR != status) {
-      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, status);
+    if ((!rave_stopsession_)
+        && (session_id == rave_track_param_store_.session_id)
+        && (true == rave_track_started_)) {
+      RaveExit();
+    }
+    if (!rave_stopsession_) {
+      status = CloseRTSPServerLocked(session_id);
+      if (NO_ERROR != status) {
+        ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, status);
+      }
     }
   }
 
@@ -2482,7 +2610,7 @@ int32_t HTTPInterface::VAMFrameProcessed(uint64_t time_stamp) {
     buffers.push_back(pending_buffer.buffer);
     auto ret = recorder_.ReturnTrackBuffer(pending_buffer.session_id,
                                            pending_buffer.track_id, buffers);
-    if(NO_ERROR != ret) {
+    if (NO_ERROR != ret) {
       ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
       return VAM_FAIL;
     }
@@ -3294,6 +3422,96 @@ exit:
   pthread_mutex_unlock(&snapshot_lock_);
 
   recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
+}
+
+int32_t HTTPInterface::RaveTrackResolutionChangeCb(uint32_t width,
+                                      uint32_t height, uint32_t framerate,
+                                      uint32_t bitrate) {
+  int32_t status = NO_ERROR;
+  qmmf_video_track_param track_parms = rave_track_param_store_;
+  ssize_t rtsp_idx = rtsp_servers_.indexOfKey(track_parms.session_id);
+  if ((NAME_NOT_FOUND == rtsp_idx) || (!ra_get_fpv_started())) {
+      RaveExit();
+      ALOGE("%s: session not found or stoped, rave exit!", __func__);
+      return status;
+  }
+  track_parms.bitrate = bitrate;
+  track_parms.framerate = framerate;
+  track_parms.width = width;
+  track_parms.height = height;
+  rave_stopsession_ = true;
+  if ((ra_get_fpv_started())
+      && (NO_ERROR == (status = StopSession(track_parms.session_id, TRUE)))) {
+    if ((ra_get_fpv_started())
+        && (NO_ERROR == (status = DeleteVideoTrack(track_parms.session_id,
+                                                   track_parms.track_id)))) {
+      if ((ra_get_fpv_started())
+          && (NO_ERROR == (status = CreateVideoTrack(track_parms)))) {
+        if ((ra_get_fpv_started())
+            && (NO_ERROR == (status = StartSession(track_parms.session_id)))) {
+          ALOGV("%s: StartSession success: %d!", __func__, status);
+          rave_track_param_store_ = track_parms;
+          rave_stopsession_ = false;
+          return status;
+        } else {
+          rave_stopsession_ = false;
+          RaveExit();
+          ALOGE("%s: StartSession failed: %d, rave exit!", __func__, status);
+          return status;
+        }
+      } else {
+        rave_stopsession_ = false;
+        RaveExit();
+        ALOGE("%s: CreateVideoTrack failed: %d, rave exit!", __func__, status);
+        return status;
+      }
+    } else {
+      rave_stopsession_ = false;
+      RaveExit();
+      ALOGE("%s: DeleteVideoTrack failed: %d, rave exit!", __func__, status);
+      return status;
+    }
+  } else {
+    rave_stopsession_ = false;
+    RaveExit();
+    ALOGE("%s: StopSession failed: %d, rave exit!", __func__, status);
+    return status;
+  }
+}
+
+int32_t HTTPInterface::RaveTrackQualityChangeCb(uint32_t framerate,
+                                                   uint32_t bitrate) {
+  int32_t status = NO_ERROR;
+  qmmf_video_track_param track_parms;
+  track_parms = rave_track_param_store_;
+  track_parms.bitrate = bitrate;
+  track_parms.framerate = framerate;
+  CodecParamType param_type;
+  param_type = CodecParamType::kBitRateType;
+  if (NO_ERROR == (status = recorder_.SetVideoTrackParam(track_parms.session_id,
+                                                          track_parms.track_id,
+                                                          param_type,
+                                            &(track_parms.bitrate),
+                                       sizeof(track_parms.bitrate)))) {
+    param_type = CodecParamType::kFrameRateType;
+    if (NO_ERROR == (status = recorder_.SetVideoTrackParam(track_parms.session_id,
+                                                            track_parms.track_id,
+                                                            param_type,
+                                              &(track_parms.framerate),
+                                         sizeof(track_parms.framerate)))) {
+      ALOGV("%s: SetVideoTrackParam success: %d!", __func__, status);
+      rave_track_param_store_ = track_parms;
+      return status;
+    } else {
+      RaveExit();
+      ALOGE("%s: SetVideoTrackParam framerate failed: %d!", __func__, status);
+      return status;
+    }
+  } else {
+    ALOGE("%s: SetVideoTrackParam bitrate failed: %d!", __func__, status);
+    RaveExit();
+    return status;
+  }
 }
 
 void HTTPInterface::RecorderEventCb(__attribute__((unused)) EventType event_type,
