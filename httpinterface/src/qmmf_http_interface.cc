@@ -1143,6 +1143,10 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
       break;
+    case CODEC_PREVIEW:
+      video_track_param.format_type = VideoFormat::kPreview;
+      video_track_param.out_device = 0x02;
+      break;
     case CODEC_RDI:
       video_track_param.format_type = VideoFormat::kBayerRDI;
       break;
@@ -1254,6 +1258,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       break;
+    case TRACK_OUTPUT_PREVIEW:
+      break;
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
             track_parms.output);
@@ -1321,6 +1327,8 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
           ALOGE("%s: Failed to remote video track from muxer!\n", __func__);
         }
 
+        break;
+      case TRACK_OUTPUT_PREVIEW:
         break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
@@ -2039,6 +2047,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
       break;
     case VideoFormat::kBayerRDI:
     case VideoFormat::kBayerIdeal:
+    case VideoFormat::kPreview:
     default:
       ALOGE("%s: Unsupported codec: %u\n", __func__,
           static_cast<uint32_t>(video.format_type));
@@ -3344,6 +3353,8 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
                 ret);
         }
       }
+        break;
+      case TRACK_OUTPUT_PREVIEW:
         break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,

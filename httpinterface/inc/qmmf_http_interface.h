@@ -46,6 +46,7 @@ typedef enum qmmf_video_track_codec_type_t {
   CODEC_YUV,
   CODEC_RDI,
   CODEC_RAWIDEAL,
+  CODEC_PREVIEW,
   CODEC_MAX,
 } qmmf_video_track_codec_type;
 
@@ -64,6 +65,7 @@ typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_3GP,
   TRACK_OUTPUT_MPEGTS,
   TRACK_OUTPUT_RTMP,
+  TRACK_OUTPUT_PREVIEW,
   TRACK_OUTPUT_MAX,
 } qmmf_video_track_output;
 
