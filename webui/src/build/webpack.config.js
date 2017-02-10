@@ -34,7 +34,6 @@ const getEntry = require('./getEntry')
 const getPlugins = require('./getPlugins')
 const getRules = require('./getRules')
 const getOutput = require('./getOutput')
-
 const config = require('../config')
 const __DEV__ = config.global.__DEV__
 const ROOT = process.cwd()
