@@ -32,10 +32,8 @@ import { Provider } from 'react-redux'
 import { Router, hashHistory } from 'react-router'
 import 'layer/build/skin/default/layer.css'
 import 'assets/styles/style.sass'
-import 'src/plugins/layer-v2.4/layer/skin/layer.css'
 
 class AppContainer extends Component {
-
   render () {
     const { routes, store } = this.props
     return (
