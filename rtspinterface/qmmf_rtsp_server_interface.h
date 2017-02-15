@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -30,7 +30,7 @@
 #define _RTSP_SERVER_INTERFACE_H
 #include <pthread.h>
 
-#include "qmmf_queue.h"
+#include <qmmf-sdk/qmmf_queue.h>
 #include "qmmf_realtime_rtsp_server.h"
 #include "qmmf_audio_rtime_server_media_subsession.h"
 #include "qmmf_video_rtime_server_media_subsession.h"
