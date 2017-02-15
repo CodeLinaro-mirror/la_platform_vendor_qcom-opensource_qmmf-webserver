@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -33,16 +33,12 @@
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <qmmf_rtsp_server_interface.h>
 #include <qmmf_mux_interface.h>
-#include <qmmf_vam_config_parser.h>
+#include <qmmf_vam_interface.h>
 #include <utils/Log.h>
 #include <utils/Mutex.h>
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
-#include <utils/Condition.h>
 #include <media/msm_media_info.h>
-#include <VAM/vaapi.h>
-#include <VAM/VAMUtilities.h>
-
 #include "fpv_rave/fpv_config.hpp"
 #include "fpv_rave/fpv_queue.hpp"
 #include "fpv_rave/fpv_dbg.hpp"
@@ -102,19 +98,6 @@ typedef struct HEVCLevelMap_t {
   uint8_t value;
 } HEVCLevelMap;
 
-typedef struct VAMContext_t {
-  bool present;
-  bool active;
-  uint32_t session_id;
-  uint32_t track_id;
-} VAMContext;
-
-typedef struct VAMPendingBuffer_t {
-  uint32_t track_id;
-  uint32_t session_id;
-  BufferDescriptor buffer;
-}VAMPendingBuffer;
-
 typedef struct AudioSamplingES_t {
     FS_IDX_et fs_Idx;
     size_t sampling_rate;
@@ -146,9 +129,7 @@ typedef struct OverlayTimeEntry_t {
   qmmf_overlay_time entry;
 } OverlayTimeEntry;
 
-static const nsecs_t kWaitDuration = 1000000000; // 1 sec.
-
-class HTTPInterface {
+class HTTPInterface : public VAMCb {
  public:
 
   //Module functionality
@@ -228,9 +209,6 @@ class HTTPInterface {
   int32_t StopSession(uint32_t session_id, uint32_t flush);
   qmmf_image_result CaptureImage(qmmf_image_param image_param);
   qmmf_status * GetStatus();
-  int32_t VAMConfig(const char *json_config);
-  int32_t VAMRemoveConfig(const char *json_config);
-  int32_t VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info);
   int32_t SetCameraParams(qmmf_camera_parameters params);
   int32_t CreateOverlay(uint32_t track_id, uint32_t *overlay_id,
                         struct qmmf_overlay_param_t *params);
@@ -279,23 +257,9 @@ class HTTPInterface {
   int32_t QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
                                 std::vector<BufferDescriptor> &buffers);
   int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
-                            BufferDescriptor &buffer);
-  int32_t InitVAMLocked(const qmmf_video_track_status &param);
-  int32_t StartVAM(vaapi_source_info *info);
-  int32_t QueueVAMBuffersLocked(uint32_t track_id,
-                                uint32_t session_d,
-                                std::vector<BufferDescriptor> &buffers,
-                                std::vector<MetaData> &meta_data);
-  int32_t VAMFrameProcessed(uint64_t time_stamp);
-  static int32_t VAMFrameProcessedCb(uint64_t time_stamp, void *usr_data);
-  int32_t VAMEvent(struct vaapi_event *event);
-  static int32_t VAMEventCb(struct vaapi_event *event, void* usr_data);
-  int32_t VAMMetadata(struct vaapi_metadata_frame *frame);
-  static int32_t VAMMetadataCb(struct vaapi_metadata_frame *frame,
-                               void* usr_data);
-  int32_t SendVAMMeta(const char *metaString, size_t size, int64_t pts);
-  int32_t CloseVAMLocked();
-
+                            BufferDescriptor &buffer) override;
+  int32_t SendVAMMeta(uint32_t session_id, uint32_t track_id,
+                      const char *metaString, size_t size, int64_t pts) override;
   void RecorderEventCb(EventType event_type, void *event_data,
                        size_t event_data_size);
   void SessionEventCb(EventType event_type, void *event_data,
@@ -327,11 +291,6 @@ class HTTPInterface {
   KeyedVector<uint32_t, qmmf_audio_track_param> audio_tracks_;
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
-  VAMContext vam_context_;
-  Mutex vam_lock_;
-  Condition wait_for_vam_to_init_;
-  KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
-  struct vaapi_configuration vam_config_;
   pthread_mutex_t snapshot_lock_;
   qmmf_image_result snapshot_result_;
   bool snapshot_completed_;
@@ -341,13 +300,13 @@ class HTTPInterface {
   bool rave_track_started_ = false;
   bool rave_stopsession_ = false;
 
+  VAMInterface *vam_interface_;
+
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
   static const HEVCProfileMap kHEVCMuxerProfiles[];
   static const HEVCLevelMap kHEVCMuxerLevels[];
-  static const char kVAMDynamicPath[];
-  static const char kVAMDataPath[];
   static const AudioSamplingES kAudioSamplingIndices[];
   static const OverlayTypeEntry kOverlayTypeTable[];
   static const OverlayPositionEntry kOverlayPositionTable[];
@@ -436,16 +395,13 @@ qmmf_http_interface QMMF_MODULE = {
 };
 }
 
-const char HTTPInterface::kVAMDynamicPath[] = "/usr/lib/vam_engines";
-const char HTTPInterface::kVAMDataPath[] = "/data/misc/camera";
-
 HTTPInterface::HTTPInterface() :
     snapshot_completed_(false) {
-  memset(&vam_context_, 0, sizeof(vam_context_));
-  memset(&vam_config_, 0, sizeof(vam_config_));
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
   pthread_mutex_init(&snapshot_lock_, NULL);
   pthread_cond_init(&snapshot_cond_, NULL);
+  vam_interface_ = VAMInterfaceFactory::NewInstance(this);
+  assert(nullptr != vam_interface_);
 }
 
 HTTPInterface::~HTTPInterface() {
@@ -476,6 +432,8 @@ HTTPInterface::~HTTPInterface() {
     }
     camera_configs_.clear();
   }
+
+  delete vam_interface_;
 }
 
 int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
@@ -761,9 +719,9 @@ int32_t HTTPInterface::VAMConfigOp(struct qmmf_module_t *module,
     return BAD_VALUE;
   }
 
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+  VAMInterface *vamIntf = ((HTTPInterface *)module->priv)->vam_interface_;
 
-  return httpIntf->VAMConfig(json_config);
+  return vamIntf->VAMConfig(json_config);
 }
 
 int32_t HTTPInterface::VAMRemoveConfigOp(struct qmmf_module_t *module,
@@ -778,9 +736,9 @@ int32_t HTTPInterface::VAMRemoveConfigOp(struct qmmf_module_t *module,
     return BAD_VALUE;
   }
 
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+  VAMInterface *vamIntf = ((HTTPInterface *)module->priv)->vam_interface_;
 
-  return httpIntf->VAMRemoveConfig(json_config);
+  return vamIntf->VAMRemoveConfig(json_config);
 }
 
 int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
@@ -795,9 +753,18 @@ int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
     return BAD_VALUE;
   }
 
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+  VAMInterface *vamIntf = ((HTTPInterface *)module->priv)->vam_interface_;
+  VAMEnrollmentInfo vam_enrollment_info(enroll_info.id,
+                                        enroll_info.display_name,
+                                        enroll_info.img_id,
+                                        enroll_info.data,
+                                        enroll_info.object_type,
+                                        enroll_info.event_type,
+                                        enroll_info.image_format,
+                                        enroll_info.image_width,
+                                        enroll_info.image_height);
 
-  return httpIntf->VAMEnroll(&enroll_info);
+  return vamIntf->VAMEnroll(vam_enrollment_info);
 }
 
 int32_t HTTPInterface::SetCameraParamsOp(struct qmmf_module_t *module,
@@ -1236,43 +1203,37 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       }
       break;
     case TRACK_OUTPUT_VAM:
-      {
-        Mutex::Autolock lock(vam_lock_);
-        ret = InitVAMLocked(status);
-        if (NO_ERROR != ret) {
-          ALOGE("%s: Unable to initialize VAM!", __func__);
-          goto exit;
-        }
-        vaapi_source_info vaapi_info;
-        memset(&vaapi_info, 0, sizeof(vaapi_info));
-        snprintf(vaapi_info.data_folder, sizeof(vaapi_info.data_folder),
-            kVAMDataPath);
-        vaapi_info.frame_l_enable = 1;
-        ALOGD("%s: VAM track: width(%d)xhieght(%d)", __func__,
-            track_parms.width, track_parms.height);
-        //TODO: Remove format hardcoding once interface changes are in place.
-        vaapi_info.img_format = vaapi_format_nv12;
-        vaapi_info.frame_l_width[0] = track_parms.width;
-        vaapi_info.frame_l_height[0] = track_parms.height;
-        vaapi_info.frame_l_pitch[0] = VENUS_Y_STRIDE(COLOR_FMT_NV12,
-          track_parms.width);
-        vaapi_info.frame_l_scanline[0] = VENUS_Y_SCANLINES(COLOR_FMT_NV12,
-          track_parms.height);
-        vaapi_info.frame_l_width[1] = track_parms.width;
-        vaapi_info.frame_l_height[1] = track_parms.height;
-        vaapi_info.frame_l_pitch[1] = VENUS_UV_STRIDE(COLOR_FMT_NV12,
-          track_parms.width);
-        vaapi_info.frame_l_scanline[1] = VENUS_UV_SCANLINES(COLOR_FMT_NV12,
-          track_parms.height);
-        ret = StartVAM(&vaapi_info);
-        if (VAM_OK != ret) {
-          ALOGE("%s: Failed to start VAM!", __func__);
-          goto exit;
-        }
-        vam_context_.active = true;
-        wait_for_vam_to_init_.signal();
-        ALOGD("%s: VAM track started successfully!", __func__);
+      ret = vam_interface_->InitVAM(status.session_id, status.track_id);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to initialize VAM!", __func__);
+        goto exit;
       }
+      CameraBufferMetaData meta_data;
+      memset(&meta_data, 0, sizeof(meta_data));
+
+      ALOGD("%s: VAM track: width(%d)xhieght(%d)", __func__,
+          track_parms.width, track_parms.height);
+      //TODO: Remove format hardcoding once interface changes are in place.
+      meta_data.format = BufferFormat::kNV12;
+      meta_data.num_planes = 2;
+      meta_data.plane_info[0].width = meta_data.plane_info[1].width =
+          track_parms.width;
+      meta_data.plane_info[0].height = meta_data.plane_info[1].height =
+          track_parms.height;
+      meta_data.plane_info[0].stride = VENUS_Y_STRIDE(COLOR_FMT_NV12,
+          track_parms.width);
+      meta_data.plane_info[0].scanline = VENUS_Y_SCANLINES(COLOR_FMT_NV12,
+          track_parms.height);
+      meta_data.plane_info[1].stride = VENUS_UV_STRIDE(COLOR_FMT_NV12,
+          track_parms.width);
+      meta_data.plane_info[1].scanline = VENUS_UV_SCANLINES(COLOR_FMT_NV12,
+          track_parms.height);
+      ret = vam_interface_->StartVAM(meta_data);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to start VAM!", __func__);
+        goto exit;
+      }
+      ALOGD("%s: VAM track started successfully!", __func__);
       stat = AddRTSPVideoLocked(track_parms.session_id, track_parms.track_id,
                                 video_track_param,
                                 (qmmf_video_track_output) track_parms.output);
@@ -1343,7 +1304,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
 
         break;
       case TRACK_OUTPUT_VAM:
-        ret = CloseVAMLocked();
+        ret = vam_interface_->CloseVAM();
         if (NO_ERROR != ret) {
           ALOGE("%s: Unable to close VAM: %d", __func__,
                      ret);
@@ -2464,216 +2425,12 @@ int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t session_id,
   return NO_ERROR;
 }
 
-int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
-  int32_t ret = NO_ERROR;
-
-  if (!vam_context_.present) {
-    vam_context_.present = true;
-    vam_context_.session_id = param.session_id;
-    vam_context_.track_id = param.track_id;
-    vam_context_.active = false;
-  } else {
-    ALOGE("%s: VAM enabled track with id: %d already present!\n",
-          __func__, vam_context_.track_id);
-    ret = INVALID_OPERATION;
-  }
-
-  return ret;
-}
-
-
-int32_t HTTPInterface::StartVAM(vaapi_source_info *info) {
-
-  ALOGD("%s: Enter", __func__);
-  if (!info) {
-    return BAD_VALUE;
-  }
-  vam_pending_buffers_.clear();
-  auto ret = vaapi_init(info, kVAMDynamicPath);
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to initialize VAM: %d\n", __func__, ret);
-    return ret;
-  }
-
-  //TODO: Add callback for snapshot
-  ret = vaapi_register_frame_processed_cb(VAMFrameProcessedCb, this);
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to register processed callback: %d\n", __func__, ret);
-    goto exit;
-  }
-
-  ret = vaapi_register_event_cb(VAMEventCb, this);
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to register event callback: %d\n", __func__, ret);
-    goto exit;
-  }
-
-  ret = vaapi_register_metadata_cb(VAMMetadataCb, this);
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to register metadata callback: %d\n", __func__, ret);
-    goto exit;
-  }
-
-  ret = vaapi_run();
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to start VAM: %d\n", __func__, ret);
-    goto exit;
-  }
-
-  ALOGD("%s: Exit", __func__);
-  return ret;
-
-exit:
-
-  vaapi_deinit();
-  return ret;
-}
-
-int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
-                                             uint32_t session_id,
-                                             std::vector<BufferDescriptor> &buffers,
-                                             std::vector<MetaData> &meta_data) {
-  int32_t ret = VAM_OK;
-  uint32_t camera_flag = static_cast<uint32_t>(MetaParamType::kCamBufMetaData);
-  if (vam_context_.present) {
-    if (meta_data.empty() || (buffers.size() != meta_data.size())) {
-      ALOGE("%s: Invalid meta data!\n",
-            __func__);
-      return BAD_VALUE;
-    }
-
-    for (size_t i = 0; i < buffers.size(); i++) {
-      BufferDescriptor &iter = buffers[i];
-      MetaData &meta_buffer = meta_data[i];
-      if (0 == (meta_buffer.meta_flag &= camera_flag)) {
-        ALOGE("%s: No valid meta data for buffer %d!\n", __func__, i);
-        continue;
-      }
-      CameraBufferMetaData camera_meta = meta_buffer.cam_buffer_meta_data;
-
-      struct vaapi_frame_info buffer_info;
-      memset(&buffer_info, 0, sizeof(buffer_info));
-
-      switch (camera_meta.format) {
-        case BufferFormat::kNV12:
-        case BufferFormat::kNV21:
-          buffer_info.frame_l_data[0] = (uint8_t *) iter.data;
-          buffer_info.frame_l_data[1] = ((uint8_t *) iter.data) +
-              (camera_meta.plane_info[0].stride *
-                  camera_meta.plane_info[0].scanline);
-          break;
-        case BufferFormat::kBLOB:// These don't seem supported
-        case BufferFormat::kRAW10:// by VAM currently!
-        case BufferFormat::kRAW16:
-        default:
-          ALOGE("%s: Unsupported format: %d\n", __func__,
-                camera_meta.format);
-          return BAD_VALUE;
-      }
-      buffer_info.time_stamp = iter.timestamp;
-
-      VAMPendingBuffer pending_buffer;
-      memset(&pending_buffer, 0, sizeof(pending_buffer));
-      pending_buffer.buffer = iter;
-      pending_buffer.track_id = track_id;
-      pending_buffer.session_id = session_id;
-      vam_pending_buffers_.add(buffer_info.time_stamp, pending_buffer);
-
-      lock_.unlock(); //Don't hold a lock calling VAM process.
-                      //It may lead to a deadlock with VAM internal locks.
-      ret = vaapi_process(&buffer_info);
-      lock_.lock();
-      if (VAM_OK != ret) {
-        if (VAM_BUSY != ret) {
-          ALOGE("%s: VAM process failed: %d\n", __func__,
-                ret);
-        }
-        vam_pending_buffers_.removeItem(buffer_info.time_stamp);
-      }
-    }
-  } else {
-    ALOGE("%s: VAM context not present!\n", __func__);
-    return NO_INIT;
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::VAMFrameProcessed(uint64_t time_stamp) {
-  Mutex::Autolock l(lock_);
-  ssize_t idx = vam_pending_buffers_.indexOfKey(time_stamp);
-  if (0 <= idx) {
-    VAMPendingBuffer pending_buffer = vam_pending_buffers_.valueAt(idx);
-    vam_pending_buffers_.removeItem(time_stamp);
-    std::vector<BufferDescriptor> buffers;
-    buffers.push_back(pending_buffer.buffer);
-    auto ret = recorder_.ReturnTrackBuffer(pending_buffer.session_id,
-                                           pending_buffer.track_id, buffers);
-    if (NO_ERROR != ret) {
-      ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
-      return VAM_FAIL;
-    }
-  } else {
-    ALOGE("%s: No pending buffers found!\n", __func__);
-    return VAM_NOTFOUND;
-  }
-
-  return VAM_OK;
-}
-
-int32_t HTTPInterface::VAMFrameProcessedCb(uint64_t time_stamp, void *usr_data) {
-  int32_t ret;
-  HTTPInterface *ctx = static_cast<HTTPInterface *> (usr_data);
-  if (NULL != ctx) {
-    ret = ctx->VAMFrameProcessed(time_stamp);
-  } else {
-    ALOGE("%s: Invalid user data!\n", __func__);
-    ret = VAM_NULLPTR;
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::VAMEvent(struct vaapi_event *event) {
-  if (NULL == event) {
-    return VAM_NULLPTR;
-  }
-
-  std::string eventString = getStrFromEvent(event);
-  SendVAMMeta(eventString.c_str(), eventString.size(), event->pts);
-
-  return VAM_OK;
-}
-
-int32_t HTTPInterface::VAMEventCb(struct vaapi_event *event, void* usr_data) {
-  int32_t ret;
-  HTTPInterface *ctx = static_cast<HTTPInterface *> (usr_data);
-  if (NULL != ctx) {
-    ret = ctx->VAMEvent(event);
-  } else {
-    ALOGE("%s: Invalid user data!\n", __func__);
-    ret = VAM_NULLPTR;
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::VAMMetadata(struct vaapi_metadata_frame *frame) {
-  if (NULL == frame) {
-    return VAM_NULLPTR;
-  }
-
-  std::string metaString = getStrFromMetadataFrame(frame);
-  SendVAMMeta(metaString.c_str(), metaString.size(), frame->pts);
-
-  return VAM_OK;
-}
-
-int32_t HTTPInterface::SendVAMMeta(const char *metaString, size_t size,
+int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
+                                   const char *metaString, size_t size,
                                    int64_t pts) {
   int32_t ret;
   Mutex::Autolock l(lock_);
-  if (0 < vam_context_.track_id) {
+  if (0 < track_id) {
     std::vector<BufferDescriptor> buffers;
     BufferDescriptor meta_buffer;
     memset(&meta_buffer, 0, sizeof(meta_buffer));
@@ -2681,7 +2438,7 @@ int32_t HTTPInterface::SendVAMMeta(const char *metaString, size_t size,
     meta_buffer.size = size;
     meta_buffer.timestamp = ns2us(pts);
     buffers.push_back(meta_buffer);
-    ret = QueueRTSPBuffersLocked(vam_context_.session_id, buffers, RTSP_META);
+    ret = QueueRTSPBuffersLocked(session_id, buffers, RTSP_META);
     if (NO_ERROR != ret) {
       ALOGE("%s: Unable to queue buffers in RTSP server: %d!", __func__,
             ret);
@@ -2689,191 +2446,6 @@ int32_t HTTPInterface::SendVAMMeta(const char *metaString, size_t size,
   } else {
     ALOGE("%s: VAM track id is invalid!\n", __func__);
     ret = NO_INIT;
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::VAMMetadataCb(struct vaapi_metadata_frame *frame,
-                                     void* usr_data) {
-  int32_t ret;
-  HTTPInterface *ctx = static_cast<HTTPInterface *> (usr_data);
-  if (NULL != ctx) {
-    ret = ctx->VAMMetadata(frame);
-  } else {
-    ALOGE("%s: Invalid user data!\n", __func__);
-    ret = VAM_NULLPTR;
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::VAMConfig(const char *json_config) {
-
-  int32_t ret = NO_ERROR;
-  if (NULL == json_config) {
-    ALOGE("%s: Invalid json config!\n", __func__);
-    return BAD_VALUE;
-  }
-  Mutex::Autolock lock(vam_lock_);
-  if (!vam_context_.active) {
-    ALOGW("%s: VAM is not yet active, Wait!", __func__);
-    auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
-    if (ret == TIMED_OUT) {
-      ALOGE("%s: Timed out! VAM is not initialized!", __func__);
-      return NO_INIT;
-    }
-  }
-  ALOGD("%s: VAM is in init state!", __func__);
-  VAMConfigParser parser;
-  ret = parser.Init();
-  if (NO_ERROR == ret) {
-    memset(&vam_config_, 0, sizeof(vam_config_));
-
-    ret = parser.ParseConfig(json_config, vam_config_);
-    if (NO_ERROR == ret) {
-        ret = vaapi_set_config(&vam_config_);
-        if (VAM_OK != ret) {
-          ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
-        }
-        memset(&vam_config_, 0, sizeof(vam_config_));
-    } else {
-      ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
-    }
-  } else {
-    ALOGE("%s: Failed to initialize json config parser: %d\n",
-          __func__, ret);
-  }
-  return ret;
-}
-
-int32_t HTTPInterface::VAMRemoveConfig(const char *json_config) {
-
-  int32_t ret = NO_ERROR;
-  if (NULL == json_config) {
-    ALOGE("%s: Invalid json config!\n", __func__);
-    return BAD_VALUE;
-  }
-
-  Mutex::Autolock lock(vam_lock_);
-  if (!vam_context_.active) {
-    ALOGW("%s: VAM is not yet active, Wait!", __func__);
-    auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
-    if (ret == TIMED_OUT) {
-      ALOGE("%s: Timed out! VAM is not initialized!", __func__);
-      return NO_INIT;
-    }
-  }
-  ALOGD("%s: VAM is in init state!", __func__);
-
-  VAMConfigParser parser;
-  ret = parser.Init();
-  if (NO_ERROR == ret) {
-    memset(&vam_config_, 0, sizeof(vam_config_));
-
-    ret = parser.ParseConfig(json_config, vam_config_);
-    if (NO_ERROR == ret) {
-        ret = vaapi_del_config(&vam_config_);
-        if (VAM_OK != ret) {
-          ALOGE("%s: Failed to remove VAM config: %d\n", __func__, ret);
-        }
-        memset(&vam_config_, 0, sizeof(vam_config_));
-    } else {
-      ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
-    }
-  } else {
-    ALOGE("%s: Failed to initialize json config parser: %d\n",
-          __func__, ret);
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info) {
-  int32_t ret = NO_ERROR;
-  if (NULL == enroll_info) {
-    ALOGE("%s: Invalid enroll info pointer!\n", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == enroll_info->data) {
-    ALOGE("%s: Enroll data is missing!\n", __func__);
-    return BAD_VALUE;
-  }
-
-  Mutex::Autolock lock(vam_lock_);
-  if (!vam_context_.active) {
-    ALOGW("%s: VAM is not yet active, Wait!", __func__);
-    auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
-    if (ret == TIMED_OUT) {
-      ALOGE("%s: Timed out! VAM is not initialized!", __func__);
-      return NO_INIT;
-    }
-  }
-  ALOGD("%s: VAM is in init state!", __func__);
-
-  vaapi_enrollment_info eInfo;
-  memset(&eInfo, 0, sizeof(eInfo));
-
-  if (enroll_info->id) {
-    strncpy(eInfo.id, enroll_info->id, sizeof(eInfo.id) - 1);
-    eInfo.id[sizeof(eInfo.id) - 1] = '\0';
-  }
-  if (enroll_info->display_name) {
-    strncpy(eInfo.display_name, enroll_info->display_name,
-            sizeof(eInfo.display_name)-1);
-    eInfo.display_name[sizeof(eInfo.display_name)-1] = '\0';
-  }
-  if (enroll_info->img_id) {
-    strncpy(eInfo.img_id, enroll_info->img_id, sizeof(eInfo.img_id)-1);
-    eInfo.img_id[sizeof(eInfo.img_id)-1] = '\0';
-  }
-
-  eInfo.type = (vaapi_object_type)enroll_info->object_type;
-  eInfo.img_format = (vaapi_img_format)enroll_info->image_format;
-
-  switch (eInfo.img_format) {
-    case vaapi_format_GRAY8:
-      eInfo.img_width[0] = enroll_info->image_width;
-      eInfo.img_height[0] = enroll_info->image_height;
-      eInfo.img_pitch[0] = enroll_info->image_width;
-      eInfo.img_data[0] = enroll_info->data;
-      break;
-    case vaapi_format_nv12:
-    case vaapi_format_nv21:
-    case vaapi_format_yv12:
-      //TODO: Add support for additional pixelformats
-    default:
-      ALOGE("%s: Unsupported format: %d\n", __func__, eInfo.img_format);
-      return BAD_VALUE;
-  }
-
-  ret = vaapi_enroll_obj((vaapi_event_type)enroll_info->event_type, &eInfo);
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::CloseVAMLocked() {
-
-  int32_t ret = NO_ERROR;
-  Mutex::Autolock lock(vam_lock_);
-  if (vam_context_.present) {
-    if (vam_context_.active) {
-      ret = vaapi_stop();
-      if (VAM_OK != ret) {
-        ALOGE("%s: Error trying to stop VAM: %d\n", __func__, ret);
-      }
-
-      ret = vaapi_deinit();
-      if (VAM_OK != ret) {
-        ALOGE("%s: Error trying to de-initialize VAM: %d\n",
-              __func__, ret);
-      }
-    }
-    memset(&vam_context_, 0, sizeof(vam_context_));
   }
 
   return ret;
@@ -3334,13 +2906,10 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
         break;
       case TRACK_OUTPUT_VAM:
       {
-        auto ret = QueueVAMBuffersLocked(track_id, session_id,
-                                         buffers, meta_data);
+        auto ret = vam_interface_->QueueVAMBuffers(track_id, session_id,
+                                                   buffers, meta_data);
         if (NO_ERROR == ret) {
           return_buffer = false;
-        } else if (VAM_BUSY != ret) {
-          ALOGE("%s: Unable to queue buffers in VAM: %d!", __func__,
-                ret);
         }
       }
         break;
