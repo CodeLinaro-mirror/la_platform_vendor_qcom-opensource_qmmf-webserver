@@ -33,7 +33,7 @@
 #include <stdbool.h>
 #include <vector>
 #include <utils/KeyedVector.h>
-#include "qmmf-sdk/qmmf_recorder_params.h"
+#include <qmmf-sdk/qmmf_recorder_params.h>
 
 namespace qmmf {
 
