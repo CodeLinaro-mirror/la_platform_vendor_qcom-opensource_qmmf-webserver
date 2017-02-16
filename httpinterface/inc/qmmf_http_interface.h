@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -208,6 +208,13 @@ typedef struct qmmf_overlay_param_t {
     char *image_location;
 } qmmf_overlay_param;
 
+typedef struct qmmf_multi_camera_param_t {
+  uint32_t virtual_camera_id;
+  uint32_t type;
+  void *param;
+  uint32_t param_size;
+} qmmf_multi_camera_param;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -252,6 +259,15 @@ typedef struct qmmf_module_t {
   int32_t (*update_overlay) (struct qmmf_module_t *module, uint32_t track_id,
                              uint32_t overlay_id,
                              struct qmmf_overlay_param_t *params);
+
+  int32_t (*create_multicamera) (struct qmmf_module_t *module,
+                                 const uint32_t *camera_ids,
+                                 uint32_t num_camera,
+                                 uint32_t *virtual_camera_id);
+
+  int32_t (*configure_multicamera) (struct qmmf_module_t *module,
+                                    struct qmmf_multi_camera_param_t *params);
+
   int32_t (*get_overlay) (struct qmmf_module_t *module, uint32_t track_id,
                           uint32_t overlay_id,
                           struct qmmf_overlay_param_t *params);
