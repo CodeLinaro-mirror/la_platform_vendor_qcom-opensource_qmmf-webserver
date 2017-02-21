@@ -123,6 +123,12 @@ void CameraConfiguration::InitSupportedNRModes() {
 }
 
 int32_t CameraConfiguration::SetNRMode(const char *mode, CameraMetadata &meta) {
+  // If platform does not support NR, return gracefully.
+  if (NULL == nr_modes_supported_) {
+    ALOGW("%s: NR modes not available in the platform.\n", __func__);
+    return NO_ERROR;
+  }
+
   if (NULL == mode) {
     ALOGE("%s: Invalid NR mode parameter!\n", __func__);
     return BAD_VALUE;
@@ -134,7 +140,7 @@ int32_t CameraConfiguration::SetNRMode(const char *mode, CameraMetadata &meta) {
     meta.update(ANDROID_NOISE_REDUCTION_MODE, &mode, 1);
   } else {
     ALOGE("%s: NR mode: %s not found in supported modes!\n", __func__, mode);
-    return BAD_VALUE;
+    return NAME_NOT_FOUND;
   }
 
   return NO_ERROR;
@@ -174,6 +180,12 @@ void CameraConfiguration::InitSupportedHDRModes() {
 }
 
 int32_t CameraConfiguration::SetHDRMode(const char *mode, CameraMetadata &meta) {
+  // If platform/camera does not support SHDR, return gracefully.
+  if (NULL == hdr_modes_supported_) {
+    ALOGW("%s: HDR modes not available in the platform.\n", __func__);
+    return NO_ERROR;
+  }
+
   if (NULL == mode) {
     ALOGE("%s: Invalid HDR mode parameter!\n", __func__);
     return BAD_VALUE;
@@ -185,7 +197,7 @@ int32_t CameraConfiguration::SetHDRMode(const char *mode, CameraMetadata &meta) 
     meta.update(QCAMERA3_VIDEO_HDR_MODE, &mode, 1);
   } else {
     ALOGE("%s: HDR mode: %s not found in supported modes!\n", __func__, mode);
-    return BAD_VALUE;
+    return NAME_NOT_FOUND;
   }
 
   return NO_ERROR;
@@ -225,6 +237,12 @@ void CameraConfiguration::InitSupportedIRModes() {
 }
 
 int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
+  // If platform does not support IR, return gracefully.
+  if (NULL == ir_modes_supported_) {
+    ALOGW("%s: IR modes not available in the platform.\n", __func__);
+    return NO_ERROR;
+  }
+
   if (NULL == mode) {
     ALOGE("%s: Invalid IR mode parameter!\n", __func__);
     return BAD_VALUE;
@@ -236,7 +254,7 @@ int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
     meta.update(QCAMERA3_IR_MODE, &mode, 1);
   } else {
     ALOGE("%s: IR mode: %s not found in supported modes!\n", __func__, mode);
-    return BAD_VALUE;
+    return NAME_NOT_FOUND;
   }
 
   return NO_ERROR;

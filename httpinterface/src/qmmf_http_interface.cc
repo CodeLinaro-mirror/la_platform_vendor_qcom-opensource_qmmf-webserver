@@ -1113,7 +1113,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.format_type = VideoFormat::kAVC;
       video_track_param.codec_param.avc.idr_interval = 1;
       video_track_param.codec_param.avc.bitrate  = track_parms.bitrate;
-      video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
+      video_track_param.codec_param.avc.profile = AVCProfileType::kHigh;
       video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
       if ((track_parms.session_id == rave_track_param_store_.session_id)
         && rave_track_started_
