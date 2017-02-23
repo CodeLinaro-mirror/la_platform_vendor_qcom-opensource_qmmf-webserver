@@ -30,7 +30,7 @@
 #define _REAL_TIME_RTSP_SERVER_COMMON_H
 
 #include <pthread.h>
-#include "qmmf_queue.h"
+#include <qmmf-sdk/qmmf_queue.h>
 
 using namespace qmmf;
 /******************************************************************************

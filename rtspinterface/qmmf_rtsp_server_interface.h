@@ -30,7 +30,7 @@
 #define _RTSP_SERVER_INTERFACE_H
 #include <pthread.h>
 
-#include "qmmf_queue.h"
+#include <qmmf-sdk/qmmf_queue.h>
 #include "qmmf_realtime_rtsp_server.h"
 #include "qmmf_audio_rtime_server_media_subsession.h"
 #include "qmmf_video_rtime_server_media_subsession.h"
