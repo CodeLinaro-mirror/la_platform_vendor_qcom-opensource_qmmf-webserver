@@ -49,6 +49,7 @@
 #endif
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
+#include <fstream>
 
 #define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
@@ -61,6 +62,7 @@ using namespace recorder;
 using namespace android;
 using namespace muxinterface;
 using namespace vaminterface;
+using namespace std;
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
@@ -329,9 +331,13 @@ class HTTPInterface : public VAMCb {
   static const OverlayPositionEntry kOverlayPositionTable[];
   static const OverlayDateEntry kOverlayDateTable[];
   static const OverlayTimeEntry kOverlayTimeTable[];
+  static const char videoIdFileName[];
+  static const char imageIdFileName[];
 };
 
-const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/session_%d.%s";
+const char HTTPInterface::kMuxedFileName[] = "/data/qmmf_video_%d.%s";
+const char HTTPInterface::videoIdFileName[] = "/data/video_id";
+const char HTTPInterface::imageIdFileName[] = "/data/image_id";
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
     {AVCProfileType::kBaseline, 66},
@@ -2397,17 +2403,25 @@ int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
 
 int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
                                        qmmf_muxer_init &init_params) {
+  // Add by TS
+  uint32_t video_id = 0;
+  ifstream File;
+  File.open(videoIdFileName);
+  if (File) {
+      File >> video_id;
+  }
+
   String8 file;
   MUX_brand_type brand = init_params.brand;
   switch(brand) {
     case MUX_BRAND_MP4:
-      file.appendFormat(kMuxedFileName, session_id, "mp4");
+      file.appendFormat(kMuxedFileName, video_id, "mp4");
       break;
     case MUX_BRAND_3GP:
-      file.appendFormat(kMuxedFileName, session_id, "3gp");
+      file.appendFormat(kMuxedFileName, video_id, "3gp");
       break;
     case MUX_BRAND_MP2TS:
-      file.appendFormat(kMuxedFileName, session_id, "ts");
+      file.appendFormat(kMuxedFileName, video_id, "ts");
       break;
     default:
       ALOGE("%s: Unsupported brand:%d\n", __func__, brand);
@@ -3083,8 +3097,15 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
 #if STORE_SNAPSHOT
   String8 file_path;
   size_t written_len;
-  static uint32_t snapshot_count = 0;
-  file_path.appendFormat("/data/misc/qmmf/snapshot_%u.jpg", snapshot_count);
+
+  // Add by TS
+  uint32_t image_id = 0;
+  ifstream File;
+  File.open(imageIdFileName);
+  if (File) {
+      File >> image_id;
+  }
+  file_path.appendFormat("/data/qmmf_snapshot_%u.jpg", image_id);
 
   FILE *file = fopen(file_path.string(), "w+");
   if (!file) {
@@ -3099,8 +3120,6 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
           strerror(errno));
     goto FAIL;
   }
-
-  snapshot_count++;
 
 FAIL:
   if (file != nullptr) {
@@ -3182,6 +3201,8 @@ int32_t HTTPInterface::RaveTrackResolutionChangeCb(uint32_t width,
     ALOGE("%s: StopSession failed: %d, rave exit!", __func__, status);
     return status;
   }
+
+  return status;
 }
 
 int32_t HTTPInterface::RaveTrackQualityChangeCb(uint32_t framerate,
