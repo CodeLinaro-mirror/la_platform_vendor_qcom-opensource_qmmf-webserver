@@ -427,7 +427,7 @@ qmmf_http_interface QMMF_MODULE = {
 };
 }
 
-const char HTTPInterface::kVAMDynamicPath[] = "/data/misc/camera";
+const char HTTPInterface::kVAMDynamicPath[] = "/usr/lib/vam_engines";
 const char HTTPInterface::kVAMDataPath[] = "/data/misc/camera";
 
 HTTPInterface::HTTPInterface() :
