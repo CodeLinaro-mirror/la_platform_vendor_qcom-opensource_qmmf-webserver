@@ -39,6 +39,7 @@
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
 #include <utils/Condition.h>
+#include <media/msm_media_info.h>
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
 
@@ -280,7 +281,7 @@ class HTTPInterface {
   int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
                             BufferDescriptor &buffer);
   int32_t InitVAMLocked(const qmmf_video_track_status &param);
-  int32_t StartVAMLocked(CameraBufferMetaData *meta_data);
+  int32_t StartVAM(vaapi_source_info *info);
   int32_t QueueVAMBuffersLocked(uint32_t track_id,
                                 uint32_t session_d,
                                 std::vector<BufferDescriptor> &buffers,
@@ -327,7 +328,6 @@ class HTTPInterface {
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
   VAMContext vam_context_;
-  bool vam_track_created_ = false;
   Mutex vam_lock_;
   Condition wait_for_vam_to_init_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
@@ -1236,12 +1236,43 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       }
       break;
     case TRACK_OUTPUT_VAM:
-      ret = InitVAMLocked(status);
-      if (NO_ERROR != ret) {
-        ALOGE("%s: Unable to initialize VAM!\n", __func__);
-        goto exit;
+      {
+        Mutex::Autolock lock(vam_lock_);
+        ret = InitVAMLocked(status);
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Unable to initialize VAM!", __func__);
+          goto exit;
+        }
+        vaapi_source_info vaapi_info;
+        memset(&vaapi_info, 0, sizeof(vaapi_info));
+        snprintf(vaapi_info.data_folder, sizeof(vaapi_info.data_folder),
+            kVAMDataPath);
+        vaapi_info.frame_l_enable = 1;
+        ALOGD("%s: VAM track: width(%d)xhieght(%d)", __func__,
+            track_parms.width, track_parms.height);
+        //TODO: Remove format hardcoding once interface changes are in place.
+        vaapi_info.img_format = vaapi_format_nv12;
+        vaapi_info.frame_l_width[0] = track_parms.width;
+        vaapi_info.frame_l_height[0] = track_parms.height;
+        vaapi_info.frame_l_pitch[0] = VENUS_Y_STRIDE(COLOR_FMT_NV12,
+          track_parms.width);
+        vaapi_info.frame_l_scanline[0] = VENUS_Y_SCANLINES(COLOR_FMT_NV12,
+          track_parms.height);
+        vaapi_info.frame_l_width[1] = track_parms.width;
+        vaapi_info.frame_l_height[1] = track_parms.height;
+        vaapi_info.frame_l_pitch[1] = VENUS_UV_STRIDE(COLOR_FMT_NV12,
+          track_parms.width);
+        vaapi_info.frame_l_scanline[1] = VENUS_UV_SCANLINES(COLOR_FMT_NV12,
+          track_parms.height);
+        ret = StartVAM(&vaapi_info);
+        if (VAM_OK != ret) {
+          ALOGE("%s: Failed to start VAM!", __func__);
+          goto exit;
+        }
+        vam_context_.active = true;
+        wait_for_vam_to_init_.signal();
+        ALOGD("%s: VAM track started successfully!", __func__);
       }
-
       stat = AddRTSPVideoLocked(track_parms.session_id, track_parms.track_id,
                                 video_track_param,
                                 (qmmf_video_track_output) track_parms.output);
@@ -1252,10 +1283,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
               stat);
         ret = stat;
         goto exit;
-      }
-      {
-        Mutex::Autolock lock(vam_lock_);
-        vam_track_created_ = true;
       }
       break;
     case TRACK_OUTPUT_MP4:
@@ -1326,10 +1353,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         if (NO_ERROR != ret) {
           ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
                 __func__, ret);
-        }
-        {
-          Mutex::Autolock lock(vam_lock_);
-          vam_track_created_ = false;
         }
         break;
       case TRACK_OUTPUT_MP4:
@@ -2448,6 +2471,7 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
     vam_context_.present = true;
     vam_context_.session_id = param.session_id;
     vam_context_.track_id = param.track_id;
+    vam_context_.active = false;
   } else {
     ALOGE("%s: VAM enabled track with id: %d already present!\n",
           __func__, vam_context_.track_id);
@@ -2457,48 +2481,15 @@ int32_t HTTPInterface::InitVAMLocked(const qmmf_video_track_status &param) {
   return ret;
 }
 
-int32_t HTTPInterface::StartVAMLocked(CameraBufferMetaData *meta_data) {
-  vaapi_source_info info;
-  if (NULL == meta_data) {
+
+int32_t HTTPInterface::StartVAM(vaapi_source_info *info) {
+
+  ALOGD("%s: Enter", __func__);
+  if (!info) {
     return BAD_VALUE;
   }
-
-  memset(&info, 0, sizeof(info));
-  snprintf(info.data_folder, sizeof(info.data_folder), kVAMDataPath);
-  info.frame_l_enable = 1;
-
-  switch (meta_data->format) {
-    case BufferFormat::kNV12:
-      info.img_format = vaapi_format_nv12;
-      assert(2 == meta_data->num_planes);
-      info.frame_l_width[0] = meta_data->plane_info[0].width;
-      info.frame_l_height[0] = meta_data->plane_info[0].height;
-      info.frame_l_pitch[0] = meta_data->plane_info[0].stride;
-      info.frame_l_width[1] = meta_data->plane_info[1].width;
-      info.frame_l_height[1] = meta_data->plane_info[1].height;
-      info.frame_l_pitch[1] = meta_data->plane_info[1].stride;
-      break;
-    case BufferFormat::kNV21:
-      info.img_format = vaapi_format_nv21;
-      assert(2 == meta_data->num_planes);
-      info.frame_l_width[0] = meta_data->plane_info[0].width;
-      info.frame_l_height[0] = meta_data->plane_info[0].height;
-      info.frame_l_pitch[0] = meta_data->plane_info[0].stride;
-      info.frame_l_width[1] = meta_data->plane_info[1].width;
-      info.frame_l_height[1] = meta_data->plane_info[1].height;
-      info.frame_l_pitch[1] = meta_data->plane_info[1].stride;
-      break;
-    case BufferFormat::kBLOB:// These don't seem supported
-    case BufferFormat::kRAW10:// by VAM currently!
-    case BufferFormat::kRAW16:
-    default:
-      ALOGE("%s: Unsupported format: %d\n", __func__,
-            meta_data->format);
-      return BAD_VALUE;
-  }
-
   vam_pending_buffers_.clear();
-  auto ret = vaapi_init(&info, kVAMDynamicPath);
+  auto ret = vaapi_init(info, kVAMDynamicPath);
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to initialize VAM: %d\n", __func__, ret);
     return ret;
@@ -2529,12 +2520,12 @@ int32_t HTTPInterface::StartVAMLocked(CameraBufferMetaData *meta_data) {
     goto exit;
   }
 
+  ALOGD("%s: Exit", __func__);
   return ret;
 
 exit:
 
   vaapi_deinit();
-
   return ret;
 }
 
@@ -2560,19 +2551,6 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
       }
       CameraBufferMetaData camera_meta = meta_buffer.cam_buffer_meta_data;
 
-      {
-        Mutex::Autolock lock(vam_lock_);
-        if (!vam_context_.active) {
-          ret = StartVAMLocked(&camera_meta);
-          if (VAM_OK != ret) {
-            ALOGE("%s: Failed to initialize VAM!\n",
-                  __func__);
-            return ret;
-          }
-          vam_context_.active = true;
-          wait_for_vam_to_init_.signal();
-        }
-      }
       struct vaapi_frame_info buffer_info;
       memset(&buffer_info, 0, sizeof(buffer_info));
 
@@ -2738,10 +2716,6 @@ int32_t HTTPInterface::VAMConfig(const char *json_config) {
     return BAD_VALUE;
   }
   Mutex::Autolock lock(vam_lock_);
-  if (!vam_track_created_) {
-    ALOGE("%s: VAM track is not created!!", __func__);
-    return NO_INIT;
-  }
   if (!vam_context_.active) {
     ALOGW("%s: VAM is not yet active, Wait!", __func__);
     auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
@@ -2782,10 +2756,6 @@ int32_t HTTPInterface::VAMRemoveConfig(const char *json_config) {
   }
 
   Mutex::Autolock lock(vam_lock_);
-  if (!vam_track_created_) {
-    ALOGE("%s: VAM track is not created!!", __func__);
-    return NO_INIT;
-  }
   if (!vam_context_.active) {
     ALOGW("%s: VAM is not yet active, Wait!", __func__);
     auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
@@ -2832,10 +2802,6 @@ int32_t HTTPInterface::VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info) {
   }
 
   Mutex::Autolock lock(vam_lock_);
-  if (!vam_track_created_) {
-    ALOGE("%s: VAM track is not created!!", __func__);
-    return NO_INIT;
-  }
   if (!vam_context_.active) {
     ALOGW("%s: VAM is not yet active, Wait!", __func__);
     auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
