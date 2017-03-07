@@ -27,6 +27,8 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+#define LOG_TAG "HTTPInterface"
+
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <qmmf_rtsp_server_interface.h>
@@ -36,8 +38,10 @@
 #include <utils/Mutex.h>
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
+#include <utils/Condition.h>
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
+
 #include "fpv_rave/fpv_config.hpp"
 #include "fpv_rave/fpv_queue.hpp"
 #include "fpv_rave/fpv_dbg.hpp"
@@ -140,6 +144,8 @@ typedef struct OverlayTimeEntry_t {
   OverlayTimeFormatType qmmf_entry;
   qmmf_overlay_time entry;
 } OverlayTimeEntry;
+
+static const nsecs_t kWaitDuration = 1000000000; // 1 sec.
 
 class HTTPInterface {
  public:
@@ -321,6 +327,9 @@ class HTTPInterface {
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
   VAMContext vam_context_;
+  bool vam_track_created_ = false;
+  Mutex vam_lock_;
+  Condition wait_for_vam_to_init_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
   struct vaapi_configuration vam_config_;
   pthread_mutex_t snapshot_lock_;
@@ -1244,6 +1253,10 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         ret = stat;
         goto exit;
       }
+      {
+        Mutex::Autolock lock(vam_lock_);
+        vam_track_created_ = true;
+      }
       break;
     case TRACK_OUTPUT_MP4:
     case TRACK_OUTPUT_3GP:
@@ -1313,6 +1326,10 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         if (NO_ERROR != ret) {
           ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
                 __func__, ret);
+        }
+        {
+          Mutex::Autolock lock(vam_lock_);
+          vam_track_created_ = false;
         }
         break;
       case TRACK_OUTPUT_MP4:
@@ -2543,16 +2560,19 @@ int32_t HTTPInterface::QueueVAMBuffersLocked(uint32_t track_id,
       }
       CameraBufferMetaData camera_meta = meta_buffer.cam_buffer_meta_data;
 
-      if (!vam_context_.active) {
-        ret = StartVAMLocked(&camera_meta);
-        if (VAM_OK != ret) {
-          ALOGE("%s: Failed to initialize VAM!\n",
-                __func__);
-          return ret;
+      {
+        Mutex::Autolock lock(vam_lock_);
+        if (!vam_context_.active) {
+          ret = StartVAMLocked(&camera_meta);
+          if (VAM_OK != ret) {
+            ALOGE("%s: Failed to initialize VAM!\n",
+                  __func__);
+            return ret;
+          }
+          vam_context_.active = true;
+          wait_for_vam_to_init_.signal();
         }
-        vam_context_.active = true;
       }
-
       struct vaapi_frame_info buffer_info;
       memset(&buffer_info, 0, sizeof(buffer_info));
 
@@ -2711,72 +2731,89 @@ int32_t HTTPInterface::VAMMetadataCb(struct vaapi_metadata_frame *frame,
 }
 
 int32_t HTTPInterface::VAMConfig(const char *json_config) {
+
   int32_t ret = NO_ERROR;
   if (NULL == json_config) {
     ALOGE("%s: Invalid json config!\n", __func__);
     return BAD_VALUE;
   }
+  Mutex::Autolock lock(vam_lock_);
+  if (!vam_track_created_) {
+    ALOGE("%s: VAM track is not created!!", __func__);
+    return NO_INIT;
+  }
+  if (!vam_context_.active) {
+    ALOGW("%s: VAM is not yet active, Wait!", __func__);
+    auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
+    if (ret == TIMED_OUT) {
+      ALOGE("%s: Timed out! VAM is not initialized!", __func__);
+      return NO_INIT;
+    }
+  }
+  ALOGD("%s: VAM is in init state!", __func__);
+  VAMConfigParser parser;
+  ret = parser.Init();
+  if (NO_ERROR == ret) {
+    memset(&vam_config_, 0, sizeof(vam_config_));
 
-  Mutex::Autolock l(lock_);
-  if (vam_context_.active) {
-    VAMConfigParser parser;
-    ret = parser.Init();
+    ret = parser.ParseConfig(json_config, vam_config_);
     if (NO_ERROR == ret) {
-      memset(&vam_config_, 0, sizeof(vam_config_));
-
-      ret = parser.ParseConfig(json_config, vam_config_);
-      if (NO_ERROR == ret) {
-          ret = vaapi_set_config(&vam_config_);
-          if (VAM_OK != ret) {
-            ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
-          }
-          memset(&vam_config_, 0, sizeof(vam_config_));
-      } else {
-        ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
-      }
+        ret = vaapi_set_config(&vam_config_);
+        if (VAM_OK != ret) {
+          ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
+        }
+        memset(&vam_config_, 0, sizeof(vam_config_));
     } else {
-      ALOGE("%s: Failed to initialize json config parser: %d\n",
-            __func__, ret);
+      ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
     }
   } else {
-    ALOGE("%s: VAM is not yet active!\n", __func__);
-    ret = NO_INIT;
+    ALOGE("%s: Failed to initialize json config parser: %d\n",
+          __func__, ret);
   }
-
   return ret;
 }
 
 int32_t HTTPInterface::VAMRemoveConfig(const char *json_config) {
+
   int32_t ret = NO_ERROR;
   if (NULL == json_config) {
     ALOGE("%s: Invalid json config!\n", __func__);
     return BAD_VALUE;
   }
 
-  Mutex::Autolock l(lock_);
-  if (vam_context_.active) {
-    VAMConfigParser parser;
-    ret = parser.Init();
-    if (NO_ERROR == ret) {
-      memset(&vam_config_, 0, sizeof(vam_config_));
+  Mutex::Autolock lock(vam_lock_);
+  if (!vam_track_created_) {
+    ALOGE("%s: VAM track is not created!!", __func__);
+    return NO_INIT;
+  }
+  if (!vam_context_.active) {
+    ALOGW("%s: VAM is not yet active, Wait!", __func__);
+    auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
+    if (ret == TIMED_OUT) {
+      ALOGE("%s: Timed out! VAM is not initialized!", __func__);
+      return NO_INIT;
+    }
+  }
+  ALOGD("%s: VAM is in init state!", __func__);
 
-      ret = parser.ParseConfig(json_config, vam_config_);
-      if (NO_ERROR == ret) {
-          ret = vaapi_del_config(&vam_config_);
-          if (VAM_OK != ret) {
-            ALOGE("%s: Failed to remove VAM config: %d\n", __func__, ret);
-          }
-          memset(&vam_config_, 0, sizeof(vam_config_));
-      } else {
-        ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
-      }
+  VAMConfigParser parser;
+  ret = parser.Init();
+  if (NO_ERROR == ret) {
+    memset(&vam_config_, 0, sizeof(vam_config_));
+
+    ret = parser.ParseConfig(json_config, vam_config_);
+    if (NO_ERROR == ret) {
+        ret = vaapi_del_config(&vam_config_);
+        if (VAM_OK != ret) {
+          ALOGE("%s: Failed to remove VAM config: %d\n", __func__, ret);
+        }
+        memset(&vam_config_, 0, sizeof(vam_config_));
     } else {
-      ALOGE("%s: Failed to initialize json config parser: %d\n",
-            __func__, ret);
+      ALOGE("%s: Configuration parsing failed: %d\n", __func__, ret);
     }
   } else {
-    ALOGE("%s: VAM is not yet active!\n", __func__);
-    ret = NO_INIT;
+    ALOGE("%s: Failed to initialize json config parser: %d\n",
+          __func__, ret);
   }
 
   return ret;
@@ -2794,60 +2831,69 @@ int32_t HTTPInterface::VAMEnroll(qmmf_vam_enrollment_info_t *enroll_info) {
     return BAD_VALUE;
   }
 
-  Mutex::Autolock l(lock_);
-  if (vam_context_.active) {
-    vaapi_enrollment_info eInfo;
-    memset(&eInfo, 0, sizeof(eInfo));
-
-    if (enroll_info->id) {
-      strncpy(eInfo.id, enroll_info->id, sizeof(eInfo.id) - 1);
-      eInfo.id[sizeof(eInfo.id) - 1] = '\0';
-    }
-    if (enroll_info->display_name) {
-      strncpy(eInfo.display_name, enroll_info->display_name,
-              sizeof(eInfo.display_name)-1);
-      eInfo.display_name[sizeof(eInfo.display_name)-1] = '\0';
-    }
-    if (enroll_info->img_id) {
-      strncpy(eInfo.img_id, enroll_info->img_id, sizeof(eInfo.img_id)-1);
-      eInfo.img_id[sizeof(eInfo.img_id)-1] = '\0';
-    }
-
-    eInfo.type = (vaapi_object_type)enroll_info->object_type;
-    eInfo.img_format = (vaapi_img_format)enroll_info->image_format;
-
-    switch (eInfo.img_format) {
-      case vaapi_format_GRAY8:
-        eInfo.img_width[0] = enroll_info->image_width;
-        eInfo.img_height[0] = enroll_info->image_height;
-        eInfo.img_pitch[0] = enroll_info->image_width;
-        eInfo.img_data[0] = enroll_info->data;
-        break;
-      case vaapi_format_nv12:
-      case vaapi_format_nv21:
-      case vaapi_format_yv12:
-        //TODO: Add support for additional pixelformats
-      default:
-        ALOGE("%s: Unsupported format: %d\n", __func__, eInfo.img_format);
-        return BAD_VALUE;
-    }
-
-    ret = vaapi_enroll_obj((vaapi_event_type)enroll_info->event_type, &eInfo);
-    if (VAM_OK != ret) {
-      ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
-    }
-
-  } else {
-    ALOGE("%s: VAM is not active!\n", __func__);
+  Mutex::Autolock lock(vam_lock_);
+  if (!vam_track_created_) {
+    ALOGE("%s: VAM track is not created!!", __func__);
     return NO_INIT;
+  }
+  if (!vam_context_.active) {
+    ALOGW("%s: VAM is not yet active, Wait!", __func__);
+    auto ret = wait_for_vam_to_init_.waitRelative(vam_lock_, kWaitDuration);
+    if (ret == TIMED_OUT) {
+      ALOGE("%s: Timed out! VAM is not initialized!", __func__);
+      return NO_INIT;
+    }
+  }
+  ALOGD("%s: VAM is in init state!", __func__);
+
+  vaapi_enrollment_info eInfo;
+  memset(&eInfo, 0, sizeof(eInfo));
+
+  if (enroll_info->id) {
+    strncpy(eInfo.id, enroll_info->id, sizeof(eInfo.id) - 1);
+    eInfo.id[sizeof(eInfo.id) - 1] = '\0';
+  }
+  if (enroll_info->display_name) {
+    strncpy(eInfo.display_name, enroll_info->display_name,
+            sizeof(eInfo.display_name)-1);
+    eInfo.display_name[sizeof(eInfo.display_name)-1] = '\0';
+  }
+  if (enroll_info->img_id) {
+    strncpy(eInfo.img_id, enroll_info->img_id, sizeof(eInfo.img_id)-1);
+    eInfo.img_id[sizeof(eInfo.img_id)-1] = '\0';
+  }
+
+  eInfo.type = (vaapi_object_type)enroll_info->object_type;
+  eInfo.img_format = (vaapi_img_format)enroll_info->image_format;
+
+  switch (eInfo.img_format) {
+    case vaapi_format_GRAY8:
+      eInfo.img_width[0] = enroll_info->image_width;
+      eInfo.img_height[0] = enroll_info->image_height;
+      eInfo.img_pitch[0] = enroll_info->image_width;
+      eInfo.img_data[0] = enroll_info->data;
+      break;
+    case vaapi_format_nv12:
+    case vaapi_format_nv21:
+    case vaapi_format_yv12:
+      //TODO: Add support for additional pixelformats
+    default:
+      ALOGE("%s: Unsupported format: %d\n", __func__, eInfo.img_format);
+      return BAD_VALUE;
+  }
+
+  ret = vaapi_enroll_obj((vaapi_event_type)enroll_info->event_type, &eInfo);
+  if (VAM_OK != ret) {
+    ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
   }
 
   return ret;
 }
 
 int32_t HTTPInterface::CloseVAMLocked() {
-  int32_t ret = NO_ERROR;
 
+  int32_t ret = NO_ERROR;
+  Mutex::Autolock lock(vam_lock_);
   if (vam_context_.present) {
     if (vam_context_.active) {
       ret = vaapi_stop();
