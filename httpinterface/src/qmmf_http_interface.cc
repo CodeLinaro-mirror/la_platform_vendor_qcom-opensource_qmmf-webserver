@@ -427,7 +427,7 @@ qmmf_http_interface QMMF_MODULE = {
 };
 }
 
-const char HTTPInterface::kVAMDynamicPath[] = "/data/misc/camera";
+const char HTTPInterface::kVAMDynamicPath[] = "/usr/lib/vam_engines";
 const char HTTPInterface::kVAMDataPath[] = "/data/misc/camera";
 
 HTTPInterface::HTTPInterface() :
@@ -1061,6 +1061,7 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   ssize_t idx = muxers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     MuxInterface *mux = muxers_.valueAt(idx);
+    muxers_.removeItem(session_id);
     delete mux;
     muxer_params_.removeItem(session_id);
   }
