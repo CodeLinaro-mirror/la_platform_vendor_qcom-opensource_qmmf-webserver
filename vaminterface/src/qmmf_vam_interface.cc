@@ -90,6 +90,7 @@ private:
 
   int32_t StartVAM(CameraBufferMetaData &meta_data) override;
   int32_t VAMEnroll(VAMEnrollmentInfo &enroll_info) override;
+  int32_t VAMDisenroll(uint32_t event_type, const char *id) override;
   int32_t VAMConfig(const char *json_config) override;
   int32_t VAMRemoveConfig(const char *json_config) override;
   int32_t QueueVAMBuffers(uint32_t track_id, uint32_t session_id,
@@ -275,6 +276,19 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   }
 
   return RcConvert(ret);
+}
+
+int32_t VAMInstance::VAMDisenroll(uint32_t event_type, const char *id) {
+  int32_t ret = VAMWaitForInit();
+  if (NO_ERROR != ret)
+    return ret;
+
+  ret = vaapi_disenroll_obj((vaapi_event_type)event_type, id);
+  if (VAM_OK != ret) {
+    ALOGE("%s: Failed to disentroll data to VAM: %d\n", __func__, ret);
+  }
+
+  return ret;
 }
 
 int32_t VAMInstance::VAMConfig(const char *json_config) {

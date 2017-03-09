@@ -20,6 +20,8 @@
 - FD rule remove
 >curl 'http://<device-ip>:4000/vamremoveconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b59","event_type":7,"name":"face recognized","sensitivity":1,"status":1}]}' -i
 
+- Disenroll image to VAM
+>curl 'http://device-ip:4000/vamdisenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_disenroll_event_type=8&vam_disenroll_id=0' -i
 
 - Enroll image to VAM
 >(echo -n "vam_enroll_object_type=3&vam_enroll_event_type=8&vam_enroll_format=7&vam_enroll_width=320&vam_enroll_height=400&vam_enroll_id=1&vam_enroll_name=testface&vam_enroll_image_id=1&vam_enroll_data="; cat <path-to-base64-url-encoded_grayscale_face>) | curl --data @- 'http://device-ip:4000/vamenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' -i
@@ -126,6 +128,13 @@
 * __vamremoveconfig__ - Remove VAM configuration. The configuration will removed only in case VAM is active otherwise it will return error.
  * Arguments
    * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamdisenroll__ - VAM image disenroll. This should get called only after a session with YUV track and VAM output gets started.
+ * Arguments
+   * vam_enroll_event_type - Enroll event type.
+   * vam_enroll_id - This parameter could be the enrolled feature display name, or the enrolled image id. This is so because
+                     for each enrolled feature there could be multiple images with unique ids. Passing the display name will
+                     remove all enrolled images for that feature, while passing image id will remove just the unique id.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __vamenroll__ - VAM image enroll. This should get called only after a session with YUV track and VAM output gets started.
  * Arguments

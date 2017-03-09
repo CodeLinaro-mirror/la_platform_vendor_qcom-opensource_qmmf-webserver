@@ -56,6 +56,10 @@ private:
   int32_t VAMEnroll(UNUSED VAMEnrollmentInfo &enroll_info) override {
     return NO_ERROR;
   }
+  int32_t VAMDisenroll(UNUSED uint32_t event_type,
+                       UNUSED const char *id) override {
+    return NO_ERROR;
+  }
   int32_t VAMConfig(UNUSED const char *json_config) override {
     return NO_ERROR;
   }
