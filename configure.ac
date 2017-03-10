@@ -31,6 +31,11 @@ AC_SUBST([CFLAGS])
 AC_SUBST([CPPFLAGS])
 AC_SUBST([LIBS])
 
+AC_ARG_WITH(sanitized-headers,
+      AS_HELP_STRING([--with-sanitized-headers=DIR],
+         [Specify the location of the sanitized Linux headers]),
+      [CPPFLAGS="$CPPFLAGS -idirafter $withval"])
+
 AC_ARG_WITH([camerahal],
       AC_HELP_STRING([with-camerahal=@<:@dir@:>@],
          [Specify the location of CameraHal]),
