@@ -331,7 +331,7 @@ class HTTPInterface : public VAMCb {
   static const OverlayTimeEntry kOverlayTimeTable[];
 };
 
-const char HTTPInterface::kMuxedFileName[] = "/data/session_%d.%s";
+const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/session_%d.%s";
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
     {AVCProfileType::kBaseline, 66},
@@ -3084,7 +3084,7 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
   String8 file_path;
   size_t written_len;
   static uint32_t snapshot_count = 0;
-  file_path.appendFormat("/data/qmmf_snapshot_%u.jpg", snapshot_count);
+  file_path.appendFormat("/data/misc/qmmf/snapshot_%u.jpg", snapshot_count);
 
   FILE *file = fopen(file_path.string(), "w+");
   if (!file) {
