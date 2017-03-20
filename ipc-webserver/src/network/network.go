@@ -414,7 +414,7 @@ func Exec_wlan0_cmd(cmd string) error {
 func __exec_hostapd_cmd() {
     log.Printf("exec hostapd cmd\n")
 
-    __hostapdCmd = Command("hostapd", "-B", "-P", "/var/run/hostapd.wlan0.pid", "/etc/hostapd.conf")
+    __hostapdCmd = Command("hostapd", "-B", "-P", "/var/run/hostapd.wlan0.pid", "/data/misc/wifi/hostapd.conf")
 
     stdout, err := __hostapdCmd.StdoutPipe()
 
@@ -464,7 +464,7 @@ func __exec_kill_cmd(pid string) *os.Process {
 }
 
 func __exec_rm_cmd() error {
-    exec_cmd := Command("/bin/sh", "-c", "rm -rf /var/run/hostapd/")
+    exec_cmd := Command("/bin/sh", "-c", "rm -rf /data/misc/wifi/hostapd/")
 
     err := exec_cmd.Run()
 
@@ -497,8 +497,8 @@ func __deal_wifi_ap_cmd(w http.ResponseWriter, body []byte) bool {
         return false
     }
 
-    var __change_ssid_cmd string = "sed -i '/^ssid=/s/=.*$/=" + ssid + "/' /etc/hostapd.conf"
-    var __change_passwd_cmd string = "sed -i '/^wpa_passphrase=/s/=.*$/=" + passwd + "/' /etc/hostapd.conf"
+    var __change_ssid_cmd string = "sed -i '/^ssid=/s/=.*$/=" + ssid + "/' /data/misc/wifi/hostapd.conf"
+    var __change_passwd_cmd string = "sed -i '/^wpa_passphrase=/s/=.*$/=" + passwd + "/' /data/misc/wifi/hostapd.conf"
 
     if __exec_wifi_change_cmd(__change_ssid_cmd) != nil {
         return false

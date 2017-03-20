@@ -56,7 +56,7 @@ const (
 
 const (
     // webserver dir
-    Webserver_dir string = "/webserver"
+    Webserver_dir string = "/data/ipc_webserver"
     // server config
     CHANEEL_ONE_VIDEO_CONF   string = Webserver_dir + "/channel1/video_config"
     CHANEEL_TWO_VIDEO_CONF   string = Webserver_dir + "/channel2/video_config"
@@ -81,7 +81,7 @@ const (
     // net config
     NET_CONF     string = Webserver_dir + "/net_config"
     WIFI_CONF    string = Webserver_dir + "/wifi_config"
-    HOSTAPD_CONF string = "/etc/hostapd.conf"
+    HOSTAPD_CONF string = "/data/misc/wifi/hostapd.conf"
 
     // media config
     VIDEO_CONF string = Webserver_dir + "/video_config"
@@ -100,7 +100,7 @@ const (
     VIDEO_ID_FILE = Webserver_dir + "/video/video_id"
 
     // Onvif flag file
-    ONVIF_FLAG_FILE string = "/webserver/onvif_mode.flag"
+    ONVIF_FLAG_FILE string = Webserver_dir + "/onvif_mode.flag"
 
     // tmp video id file
     TMP_VIDEO_ID_FILE = "/data/video_id"

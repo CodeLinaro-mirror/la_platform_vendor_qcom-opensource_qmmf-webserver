@@ -52,8 +52,8 @@ const (
     __start_camera_URL string = "http://127.0.0.1:4000/startcamera"
 
     // cmd
-    __GET_SSID_CMD   string = "cat /etc/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
-    __GET_PASSWD_CMD string = "cat /etc/hostapd.conf | grep \"^wpa_passphrase=\" | sed 's/^.*wpa_passphrase=//g'"
+    __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
+    __GET_PASSWD_CMD string = "cat /data/misc/wifi/hostapd.conf | grep \"^wpa_passphrase=\" | sed 's/^.*wpa_passphrase=//g'"
 )
 
 func __connect() bool {
