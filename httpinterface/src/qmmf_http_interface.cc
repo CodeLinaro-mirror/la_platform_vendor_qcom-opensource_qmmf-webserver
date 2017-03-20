@@ -1114,7 +1114,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
-  video_track_param.out_device    = 0x01;
   video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
       false : true;
   switch (track_parms.codec) {
@@ -1447,7 +1446,6 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   audio_track_params.in_devices_num = 0;
   audio_track_params.in_devices[audio_track_params.in_devices_num++] =
     static_cast<DeviceId>(AudioDeviceId::kBuiltIn);
-  audio_track_params.out_device  = 0;
   audio_track_params.flags       = 0;
 
   audio_track_params.sample_rate = track_parms.sample_rate;
