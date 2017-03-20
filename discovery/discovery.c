@@ -39,8 +39,8 @@
 #include <uv.h>
 
 #define BUF_SIZE 64
-#define PORT_RECV_CB 3704
-#define PORT 3702
+#define PORT_RECV_CB 3702
+#define PORT 3704
 #define ADDRESS "239.255.255.250"
 
 static uv_tcp_t sub;
