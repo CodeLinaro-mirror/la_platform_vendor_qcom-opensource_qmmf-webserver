@@ -1403,5 +1403,415 @@ int32_t EventDB::GetAllRulesIds(std::vector<std::string> *ids) {
   return GetMultipleIds("Rules", "Id", ids);
 }
 
+/* ##########################################################################
+ * ###### Class for storing enrolled images for FaceRecognition engine ######
+ * ##########################################################################
+ */
+EnrolledFacesDB::EnrolledFacesDB() {
+}
+
+EnrolledFacesDB::~EnrolledFacesDB() {
+  db_.CloseDB();
+}
+
+int32_t EnrolledFacesDB::OpenDB() {
+  std::stringstream db_dir;
+  db_dir << VAM_ENROLLDB_DIR;
+  mkdir(db_dir.str().c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+
+  images_dir_ = db_dir.str() + "/images";
+  mkdir(images_dir_.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+
+  std::stringstream db_name;
+  db_name << db_dir.str() << "/enrolledfaces.db";
+
+  int res = db_.OpenDB(db_name.str().c_str());
+  if (res != SQLITE_OK) {
+    VAM_DB_LOGE("%s: could not open database '%s'", __func__, db_name.str().c_str());
+    return res;
+  }
+
+  if (!db_.checkIfExisting("EnrollInfo", NULL)) {
+    std::stringstream sql;
+    sql << "CREATE TABLE EnrollInfo( ";
+    sql << "Id TEXT NOT NULL, ";
+    sql << "DisplayName TEXT, ";
+    sql << "ImageId TEXT PRIMARY KEY NOT NULL, ";
+    sql << "Type INT, ";
+    sql << "ImageFormat INT, ";
+    sql << "ImageWidth1 INT, ImageHeight1 INT, ImageStride1 INT, ";
+    sql << "ImageWidth2 INT, ImageHeight2 INT, ImageStride2 INT, ";
+    sql << "ImageWidth3 INT, ImageHeight3 INT, ImageStride3 INT);";
+    SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+    SQLiteQueryCleanup qc(q, &db_);
+    if (!q) {
+      VAM_DB_LOGE("%s: could not create query for enrollment table", __func__);
+      return SQLITE_ERROR;
+    }
+
+    res = db_.GetNextResult(q, NULL);
+    if (res != SQLITE_DONE && res != SQLITE_ROW) {
+      VAM_DB_LOGE("%s: could not create enrollment table", __func__);
+      return res;
+    }
+  }
+
+  return SQLITE_OK;
+}
+
+int32_t EnrolledFacesDB::CloseDB() {
+  return db_.CloseDB();
+}
+
+bool EnrolledFacesDB::IsVAAPIIdValid(const char *vaapi_id) {
+    if (!vaapi_id) return false;
+    if (strlen(vaapi_id) != VAAPI_UUID_LEN - 1) return false;
+    for (int j = 0; j < 8; j++) {
+      for (int i = 0; i < 4; i++, vaapi_id++) {
+        if (!isxdigit(*vaapi_id)) return false;
+      }
+      if (j > 0 && j < 5) {
+        if(*vaapi_id != '-') return false;
+        vaapi_id++;
+      }
+    }
+
+    return true;
+}
+
+int32_t EnrolledFacesDB::WriteImage(const vaapi_enrollment_info *enroll_info) {
+  if (!IsVAAPIIdValid(enroll_info->img_id) || !enroll_info->img_data[0]) {
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream path;
+  path << images_dir_ << "/" << enroll_info->img_id;
+
+  std::ofstream fs(path.str().c_str(), std::ofstream::binary | std::ofstream::app);
+  for (int i = 0; i < 3; i++) {
+    fs.write((const char *)enroll_info->img_data[i],
+            enroll_info->img_pitch[i] * enroll_info->img_height[i]);
+  }
+  fs.close();
+
+
+  return SQLITE_OK;
+}
+
+int32_t EnrolledFacesDB::ReadImage(vaapi_enrollment_info *enroll_info) {
+  std::lock_guard<std::mutex> lg(delete_lock_);
+  if (!IsVAAPIIdValid(enroll_info->img_id)) {
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream path;
+  path << images_dir_ << "/" << enroll_info->img_id;
+
+  std::ifstream fs(path.str().c_str(), std::ifstream::binary);
+  if (!fs.is_open() || fs.eof()) {
+    return SQLITE_ERROR;
+  }
+
+  for (int i = 0; i < 3; i++) {
+    uint32_t p_size = enroll_info->img_pitch[i] * enroll_info->img_height[i];
+    if (p_size) {
+      enroll_info->img_data[i] = new uint8_t[p_size];
+    }
+  }
+
+  for (int i = 0; i < 3; i++) {
+    uint32_t p_size = enroll_info->img_pitch[i] * enroll_info->img_height[i];
+    if (!enroll_info->img_data[i] || !p_size) {
+      continue;
+    }
+    fs.read((char *)enroll_info->img_data[i], p_size);
+  }
+  fs.close();
+
+  return SQLITE_OK;
+}
+
+int32_t EnrolledFacesDB::DeleteImage(const char *img_id) {
+  if (!IsVAAPIIdValid(img_id)) {
+    return SQLITE_ERROR;
+  }
+
+  std::lock_guard<std::mutex> lg(delete_lock_);
+  std::stringstream path;
+  path << images_dir_ << "/" << img_id;
+  remove(path.str().c_str());
+  return SQLITE_OK;
+}
+
+int32_t EnrolledFacesDB::GetMultipleIDs(const char *sql_condition,
+                                        const char *column,
+                                        std::vector<std::string> *ids) {
+    vector<SQLiteDataEntry> dbRes;
+    SQLiteDataEntry e;
+
+    // enrolled image id
+    e.type = SQLiteDataType::TEXT;
+    e.addr = NULL;
+    dbRes.push_back(e);
+
+    std::stringstream sql;
+    sql << "SELECT " << column << " FROM EnrollInfo ";
+    if (sql_condition) {
+      sql << sql_condition;
+    }
+    sql << ";";
+
+    SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+    SQLiteQueryCleanup qc(q, &db_);
+    int32_t res;
+    do {
+      res = db_.GetNextResult(q, &dbRes);
+      if (res == SQLITE_ROW) {
+        ids->push_back((char *)dbRes[0].addr);
+        delete [] (uint8_t *)dbRes[0].addr;
+        dbRes[0].addr = NULL;
+      } else if (res != SQLITE_DONE) {
+        return res;
+      }
+    } while (res == SQLITE_ROW);
+
+    return SQLITE_OK;
+}
+
+/* ############################
+ * ###### Public methods ######
+ * ############################
+ */
+
+int32_t EnrolledFacesDB::Insert(const vaapi_enrollment_info *enroll_info) {
+  if (!enroll_info ||
+      !IsVAAPIIdValid(enroll_info->id) ||
+      !IsVAAPIIdValid(enroll_info->img_id)) {
+    VAM_DB_LOGE("%s: invalid input arguments.", __func__);
+    return SQLITE_ERROR;
+  }
+
+  int32_t res = WriteImage(enroll_info);
+  if (res != SQLITE_OK) {
+    VAM_DB_LOGE("%s: could not save the enrolled image.", __func__);
+    return res;
+  }
+
+  std::stringstream sql;
+  sql << "INSERT INTO EnrollInfo(Id, DisplayName, ImageId, Type, ImageFormat, ";
+  sql << "ImageWidth1, ImageHeight1, ImageStride1, ";
+  sql << "ImageWidth2, ImageHeight2, ImageStride2, ";
+  sql << "ImageWidth3, ImageHeight3, ImageStride3) ";
+  sql << "VALUES (";
+  sql << "'" << enroll_info->id << "', ";
+  sql << "'" << enroll_info->display_name << "', ";
+  sql << "'" << enroll_info->img_id << "', ";
+  sql << (int32_t)enroll_info->type << ", ";
+  sql << (int32_t)enroll_info->img_format << ", ";
+  for (int i = 0; i < 3; i++) {
+      sql << enroll_info->img_width[i] << ", ";
+      sql << enroll_info->img_height[i] << ", ";
+      sql << enroll_info->img_pitch[i];
+      if (i < 2) sql << ", "; else sql << ");";
+  }
+
+  vector<SQLiteDataEntry> arguments;
+  SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+  SQLiteQueryCleanup qc(q, &db_);
+  res = db_.GetNextResult(q, &arguments);
+
+  if (res != SQLITE_DONE && res != SQLITE_ROW && res != SQLITE_OK) {
+    VAM_DB_LOGE("%s: could not insert enroll info to database.", __func__);
+    return res;
+  }
+
+  return SQLITE_OK;
+}
+
+int32_t EnrolledFacesDB::Remove(const char *id) {
+  if (!IsVAAPIIdValid(id)) {
+    VAM_DB_LOGE("%s: invalid input arguments.", __func__);
+    return SQLITE_ERROR;
+  }
+
+  {
+    std::vector<std::string> imageIds;
+    std::stringstream sql_condition;
+    sql_condition << "WHERE Id='" << id << "' OR ImageId='" << id << "'";
+    GetMultipleIDs(sql_condition.str().c_str(), "ImageId", &imageIds);
+
+    for (size_t i = 0; i < imageIds.size(); i++) {
+      DeleteImage(imageIds[i].c_str());
+    }
+  }
+
+  {
+    std::stringstream sql;
+    sql << "DELETE FROM EnrollInfo ";
+    sql << "WHERE Id='" << id << "' OR ImageId='" << id << "';";
+
+    SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+    SQLiteQueryCleanup qc(q, &db_);
+    int32_t res = db_.GetNextResult(q, NULL);
+    if (res != SQLITE_DONE && res != SQLITE_ROW && res != SQLITE_OK) {
+      VAM_DB_LOGE("%s: could not remove enroll %s.", __func__, id);
+      return res;
+    }
+  }
+
+  return SQLITE_OK;
+}
+
+int32_t EnrolledFacesDB::GetFeatureIds(std::vector<std::string> *ids) {
+  if (!ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  return GetMultipleIDs(nullptr, "Id", ids);
+}
+
+int32_t EnrolledFacesDB::GetImageIds(std::vector<std::string> *ids) {
+  if (!ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  return GetMultipleIDs(nullptr, "ImageId", ids);
+}
+
+int32_t EnrolledFacesDB::GetImageIdsForFeature(const char *feature_id,
+                                               std::vector<std::string> *ids) {
+  if (!IsVAAPIIdValid(feature_id) || !ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  sql_condition << "WHERE Id='" << feature_id << "'";
+
+  return GetMultipleIDs(sql_condition.str().c_str(), "ImageId", ids);
+}
+
+int32_t EnrolledFacesDB::GetImageIdsForDisplayName(const char *display_name,
+                                               std::vector<std::string> *ids) {
+  if (!display_name || !ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  sql_condition << "WHERE DisplayName='" << display_name << "'";
+
+  return GetMultipleIDs(sql_condition.str().c_str(), "ImageId", ids);
+}
+
+int32_t EnrolledFacesDB::GetFeatureIdForImage(const char *image_id,
+                             std::vector<std::string> *ids) {
+  if (!IsVAAPIIdValid(image_id) || !ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  sql_condition << "WHERE ImageId='" << image_id << "'";
+
+  return GetMultipleIDs(sql_condition.str().c_str(), "Id", ids);
+}
+
+int32_t EnrolledFacesDB::GetFeatureIdsForDisplayName(const char *display_name,
+                                             std::vector<std::string> *ids) {
+  if (!display_name || !ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  sql_condition << "WHERE DisplayName='" << display_name << "'";
+
+  return GetMultipleIDs(sql_condition.str().c_str(), "Id", ids);
+}
+
+int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
+                                       vaapi_enrollment_info *enroll_info,
+                                       bool read_image_data) {
+  if (!IsVAAPIIdValid(img_id) || !enroll_info) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  memset(enroll_info, 0, sizeof(*enroll_info));
+
+  int32_t res = SQLITE_OK;
+  {
+    vector<SQLiteDataEntry> dbRes;
+    SQLiteDataEntry e;
+
+    // enrolled id
+    e.type = SQLiteDataType::TEXT;
+    e.addr = NULL;
+    dbRes.push_back(e);
+
+    // enrolled display_name
+    e.type = SQLiteDataType::TEXT;
+    e.addr = NULL;
+    dbRes.push_back(e);
+
+    // enrolled image id
+    e.type = SQLiteDataType::TEXT;
+    e.addr = NULL;
+    dbRes.push_back(e);
+
+    // enrolled type
+    e.type = SQLiteDataType::INTEGER;
+    e.addr = NULL;
+    dbRes.push_back(e);
+
+    // enrolled image format
+    e.type = SQLiteDataType::INTEGER;
+    e.addr = NULL;
+    dbRes.push_back(e);
+
+    // enrolled image width, height and stride
+    e.type = SQLiteDataType::INTEGER;
+    e.addr = NULL;
+    for (int i = 0; i < 9; i++) {
+        dbRes.push_back(e);
+    }
+
+    std::stringstream sql;
+    sql << "SELECT * FROM EnrollInfo ";
+    sql << "WHERE ImageId='" << img_id << "';";
+
+    SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+    SQLiteQueryCleanup qc(q, &db_);
+    res = db_.GetNextResult(q, &dbRes);
+    if (res != SQLITE_DONE && res != SQLITE_ROW && res != SQLITE_OK) {
+      VAM_DB_LOGE("%s: could not read enroll info for %s.", __func__, img_id);
+      return res;
+    }
+
+    int iArg = 0;
+    strncpy(enroll_info->id, (char *)dbRes[iArg++].addr, VAAPI_UUID_LEN);
+    strncpy(enroll_info->display_name, (char *)dbRes[iArg++].addr, VAAPI_NAME_LEN);
+    strncpy(enroll_info->img_id, (char *)dbRes[iArg++].addr, VAAPI_UUID_LEN);
+    enroll_info->type = *((vaapi_object_type *)dbRes[iArg++].addr);
+    enroll_info->img_format = *((vaapi_img_format *)dbRes[iArg++].addr);
+    for (int i = 0; i < 3; i++) {
+        enroll_info->img_width[i]  = *((uint32_t *)dbRes[iArg++].addr);
+        enroll_info->img_height[i] = *((uint32_t *)dbRes[iArg++].addr);
+        enroll_info->img_pitch[i]  = *((uint32_t *)dbRes[iArg++].addr);
+    }
+
+    res = SQLITE_OK;
+  }
+
+  if (read_image_data) {
+    res = ReadImage(enroll_info);
+  }
+
+  return res;
+}
+
 } //namespace database ends here
 } //namespace qmmf ends here

@@ -45,6 +45,7 @@
  */
 #define VAM_DATABASE_LOGLEVEL_PROP "vam.database.log_level"
 #define VAM_DIR "/data/misc/vam"
+#define VAM_ENROLLDB_DIR "/data/misc/vam/facereco"
 
 namespace qmmf {
 
@@ -172,6 +173,46 @@ public:
 
   int32_t GetCurrentSession(std::string *session);
   static int32_t GetAllSessions(std::vector<std::string> *sessions);
+};
+
+class EnrolledFacesDB {
+private:
+  SQLiteDB db_;
+  std::string images_dir_;
+
+  std::mutex delete_lock_;
+
+  bool IsVAAPIIdValid(const char *vaapi_id);
+  int32_t WriteImage(const vaapi_enrollment_info *enroll_info);
+  int32_t ReadImage(vaapi_enrollment_info *enroll_info);
+  int32_t DeleteImage(const char *img_id);
+  int32_t GetMultipleIDs(const char *sql_condition,
+                         const char *column,
+                         std::vector<std::string> *ids);
+public:
+  EnrolledFacesDB();
+  ~EnrolledFacesDB();
+
+  int32_t OpenDB();
+  int32_t CloseDB();
+
+  int32_t Insert(const vaapi_enrollment_info *enroll_info);
+
+  int32_t Remove(const char *id);
+
+  int32_t GetFeatureIds(std::vector<std::string> *ids);
+  int32_t GetImageIds(std::vector<std::string> *ids);
+  int32_t GetImageIdsForFeature(const char *feature_id,
+                                std::vector<std::string> *ids);
+  int32_t GetImageIdsForDisplayName(const char *display_name,
+                                    std::vector<std::string> *ids);
+  int32_t GetFeatureIdForImage(const char *image_id,
+                                 std::vector<std::string> *ids);
+  int32_t GetFeatureIdsForDisplayName(const char *display_name,
+                                      std::vector<std::string> *ids);
+  int32_t GetEnrollInfo(const char *img_id,
+                        vaapi_enrollment_info *enroll_info,
+                        bool read_image_data = false);
 };
 
 } //namespace database ends here

@@ -139,6 +139,7 @@ private:
   Mutex vam_video_queue_lock_;
   uint32_t vam_video_log_duration_;
   int32_t vam_video_log_size_;
+  EnrolledFacesDB vam_enroll_db_;
 };
 
 VAMInterface *VAMInterfaceFactory::NewInstance(VAMCb *vam_cb) {
@@ -229,6 +230,43 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   ret = vaapi_enroll_obj((vaapi_event_type)enroll_info.event_type, &eInfo);
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
+  }
+
+  if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
+    JpegEncoderConfiguration jcfg;
+    jcfg.width[0] = enroll_info.image_width;
+    jcfg.height[0] = enroll_info.image_height;
+    jcfg.stride[0] = enroll_info.image_width;
+    jcfg.scanline[0] = (enroll_info.image_height + 7) & (~7);
+    jcfg.num_planes = 1;
+    jcfg.format = JpegEncoderFormat::NV12;
+    JpegEncoder encoder(&jcfg);
+
+    struct JpegFrameInfo encInfo = { 0 };
+    size_t lumaSize = jcfg.stride[0] * jcfg.scanline[0];
+    encInfo.plane_addr[0] = new uint8_t[3 * lumaSize / 2];
+    memcpy(encInfo.plane_addr[0], enroll_info.data, jcfg.width[0] * jcfg.height[0]);
+    memset(&encInfo.plane_addr[0][lumaSize], 0x7F, lumaSize / 2);
+
+    size_t eJpegSize;
+    vaapi_enrollment_info e = eInfo;
+    e.img_data[0] = (uint8_t *)encoder.Encode(&encInfo, &eJpegSize, 0.0f);
+    e.img_width[0] = e.img_pitch[0] = eJpegSize;
+    e.img_height[0] = 1;
+
+    delete [] encInfo.plane_addr[0];
+
+    if (vam_enroll_db_.Insert(&e) != SQLITE_OK) {
+      ALOGE("%s: could not save enroll info in global database", __func__);
+    } else {
+      ALOGE("%s: saved enroll info in global database", __func__);
+    }
+
+    vam_enroll_db_.CloseDB();
+  } else {
+    if (ret == VAM_OK) {
+      ALOGE("%s: could not open global enroll database", __func__);
+    }
   }
 
   return RcConvert(ret);
@@ -835,6 +873,19 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
   std::vector<std::string> all_sessions;
   std::vector<std::string> session_list;
   std::string current_session;
+  bool isEnrollCmd = false;
+
+  if (params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS ||
+      params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE ||
+      params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME ||
+      params->command == VAMDatabaseCommand::FRDB_GET_FEATURE_IDS ||
+      params->command == VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE ||
+      params->command == VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME ||
+      params->command == VAMDatabaseCommand::FRDB_GET_ENROLL_INFO ||
+      params->command == VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA ||
+      params->command == VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE) {
+      isEnrollCmd = true;
+  }
 
   EventDB::GetAllSessions(&all_sessions);
   vam_event_db_.GetCurrentSession(&current_session);
@@ -875,17 +926,26 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
     }
   }
 
+  if (isEnrollCmd) {
+    session_list.clear();
+    session_list.push_back(current_session);
+  }
+
+  vaapi_enrollment_info eInfo;
   for (size_t i = 0; i < session_list.size(); i++) {
     vaapi_metadata_frame meta;
     std::vector<vaapi_event> events;
     EventDB database, *db_ptr;
 
-    if (!session_list[i].compare(current_session)) {
-      db_ptr = &vam_event_db_;
+    if (!isEnrollCmd) {
+      if (!session_list[i].compare(current_session)) {
+        db_ptr = &vam_event_db_;
+      } else {
+        database.OpenDB(session_list[i].c_str());
+        db_ptr = &database;
+      }
     } else {
-      database.OpenDB(session_list[i].c_str());
-      ALOGE("SSSSS open db %s", session_list[i].c_str());
-      db_ptr = &database;
+      vam_enroll_db_.OpenDB();
     }
 
     switch (params->command) {
@@ -1013,6 +1073,34 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::REMOVE_RULE:
         ret = db_ptr->RemoveRule(params->id);
         break;
+      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
+        ret = vam_enroll_db_.GetImageIds(&results);
+        break;
+      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
+        ret = vam_enroll_db_.GetImageIdsForFeature(params->id, &results);
+        break;
+      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
+        ret = vam_enroll_db_.GetImageIdsForDisplayName(params->id, &results);
+        break;
+      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS:
+        ret = vam_enroll_db_.GetFeatureIds(&results);
+        break;
+      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE:
+        ret = vam_enroll_db_.GetFeatureIdForImage(params->id, &results);
+        break;
+      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
+        ret = vam_enroll_db_.GetFeatureIdsForDisplayName(params->id, &results);
+        break;
+      case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
+        ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, false);
+        results.push_back(getStrFromEnrollInfo(&eInfo));
+        break;
+      case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
+        ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
+        break;
+      case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE:
+        ret = vam_enroll_db_.Remove(params->id);
+        break;
       default:
         ALOGE("%s: unsupported database operation: %d", __func__, params->command);
         ret = SQLITE_ERROR;
@@ -1039,7 +1127,14 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
-      case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
+      case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT:
+      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
+      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
+      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
+      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS:
+      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE:
+      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
+      case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO: {
         std::stringstream ss;
         result->elements_count = results.size();
         ss << "{";
@@ -1072,9 +1167,23 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         result->data_size = blob_size;
         result->elements_count = (result->data_size) ? 1 : 0;
         break;
+      case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA: {
+          blob_size = 0;
+          for (int i = 0; i < 3; i++) {
+            blob_size += eInfo.img_pitch[i] * eInfo.img_height[i];
+          }
+          result->data = (char *)eInfo.img_data[0];
+          result->data_size = blob_size;
+          result->elements_count = (result->data_size) ? 1 : 0;
+        }
+        break;
       default:
         break;
     }
+  }
+
+  if (isEnrollCmd) {
+    vam_enroll_db_.CloseDB();
   }
 
   return OK;

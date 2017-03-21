@@ -167,7 +167,16 @@
         GET_VIDEO_FOR_EVENT             = 20- Input params: 'db_id' - the event id. Returns the last few moments that caused the event in video format H264 binary format
         GET_THUMBNAIL                   = 21- Input params: 'db_id' - the frame id. Returns the thumbnail of the snapshot of the frame in JPEG binary data
         GET_THUMBNAIL_FOR_EVENT         = 22- Input params: 'db_id' - the event id. Returns the thumbnail of the snapshot of the event in JPEG binary data
-   * db_id - An event/frame/rule ID parameter used by some of the DB queries
+        FRDB_GET_IMAGE_IDS                      = 100- Input params: none. Returns a list of the image ids for all enrolled images
+        FRDB_GET_IMAGE_IDS_FOR_FEATURE          = 101- Input params: 'db_id'. For the provided feature id, returns a list of all image ids for that feature
+        FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME     = 102- Input params: 'db_id'. For the provided display name, returns a list of all image ids for features with that display name
+        FRDB_GET_FEATURE_IDS                    = 103- Input params: none. Returns a list of the feature ids that were enrolles
+        FRDB_GET_FEATURE_IDS_FOR_IMAGE          = 104- Input params: 'db_id'. For the provided image id, returns a list of all feature ids
+        FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME   = 105- Input params: 'db_id'. For the provided display name, returns a list of all feature ids
+        FRDB_GET_ENROLL_INFO                    = 106- Input params: 'db_id'. Returns the enrollment information in JSON format for the requested image with image id 'db_id'
+        FRDB_GET_ENROLL_IMAGE_DATA              = 107- Input params: 'db_id'. Returns the image data for the requested image with image id 'db_id'
+        FRDB_REMOVE_ENROLLED_IMAGE              = 108- Input params: 'db_id'. Removes the enrollment information for the requested image with image id 'db_id'
+   * db_id - An event/frame/rule/enroll ID parameter used by some of the DB queries
    * db_event_type - An event type parameter used by some of the DB queries
    * db_max_event_cnt - The maximum number of event entries to be returned by the database
    * db_frame_ts - A frame timestamp parameter used by some of the DB queries (start time for time intervals)
