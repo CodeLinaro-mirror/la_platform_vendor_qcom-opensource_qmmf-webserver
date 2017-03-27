@@ -91,7 +91,7 @@ class MuxInterface {
 
   int32_t Init(const qmmf_muxer_init & params);
   int32_t WriteBuffer(uint32_t track_id, uint32_t session_id,
-                      BufferDescriptor &buffer);
+                      BufferDescriptor &buffer, MetaData &meta_data);
   int32_t Stop();
 
  private:
@@ -109,9 +109,11 @@ class MuxInterface {
   void ReleaseBuffer(uint32_t track_id, uint32_t session_id,
                      BufferDescriptor &buffer);
   int32_t WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
-                           BufferDescriptor &buffer,  int32_t idx);
+                           BufferDescriptor &buffer,
+                           MetaData &meta_data, int32_t idx);
   int32_t WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
-                           BufferDescriptor &buffer,  int32_t idx);
+                           BufferDescriptor &buffer,
+                           MetaData &meta_data, int32_t idx);
 
   FileMux *mux_;
   ReleaseCb release_cb_;
