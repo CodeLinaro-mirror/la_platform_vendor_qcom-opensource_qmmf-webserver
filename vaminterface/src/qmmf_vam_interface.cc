@@ -305,9 +305,11 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
       info.frame_l_width[0] = meta_data.plane_info[0].width;
       info.frame_l_height[0] = meta_data.plane_info[0].height;
       info.frame_l_pitch[0] = meta_data.plane_info[0].stride;
+      info.frame_l_scanline[0] = meta_data.plane_info[0].scanline;
       info.frame_l_width[1] = meta_data.plane_info[1].width;
       info.frame_l_height[1] = meta_data.plane_info[1].height;
       info.frame_l_pitch[1] = meta_data.plane_info[1].stride;
+      info.frame_l_scanline[1] = meta_data.plane_info[1].scanline;
       break;
     case BufferFormat::kNV21:
       info.img_format = vaapi_format_nv21;
@@ -315,9 +317,11 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
       info.frame_l_width[0] = meta_data.plane_info[0].width;
       info.frame_l_height[0] = meta_data.plane_info[0].height;
       info.frame_l_pitch[0] = meta_data.plane_info[0].stride;
+      info.frame_l_scanline[0] = meta_data.plane_info[0].scanline;
       info.frame_l_width[1] = meta_data.plane_info[1].width;
       info.frame_l_height[1] = meta_data.plane_info[1].height;
       info.frame_l_pitch[1] = meta_data.plane_info[1].stride;
+      info.frame_l_scanline[1] = meta_data.plane_info[1].scanline;
       break;
     case BufferFormat::kBLOB:// These don't seem supported
     case BufferFormat::kRAW10:// by VAM currently!
