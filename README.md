@@ -146,7 +146,7 @@
     * framerate - Framerate with which ZSL will run.
     * flags - Additional flags. Not used currently.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
-* __captureimage__ - Takes a camera snapshot. The resulting Jpeg will get stored locally in the device '/data' folder.
+* __captureimage__ - Takes a camera snapshot. The resulting Jpeg will get stored locally in the device '/data/misc/qmmf' folder.
  * Arguments
    * camera_id - Index of the camera that needs to capture an image.
    * image_width - Width of the captured image.
@@ -182,7 +182,7 @@
     * bitrate - In case of HEVC or AVC
     * framerate - Framerate with which the track will run.
     * low_power_mode - Enables low power mode (preview camera stream). Possible values {0 (Default disabled), 1 (Enabled)}.
-    * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data' directory), 3 (->3GP muxing, stored in the local device '/data' directory), 4 (->MpegTs muxing and streaming over RTSP), 5 (->RTMP streaming)}
+    * track_output - The sink which will receive, process and potentially stream the track data. Values should be within this range {0 (->RTSP streaming), 1 (->Input in VAM), 2 (->MP4 muxing, stored in the local device '/data/misc/qmmf' directory), 3 (->3GP muxing, stored in the local device '/data/misc/qmmf' directory), 4 (->MpegTs muxing and streaming over RTSP), 5 (->RTMP streaming)}
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __startsession__ - Starts a particular recording session. All tracks added inside this session will start too.
  * Arguments
