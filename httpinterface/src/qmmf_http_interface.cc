@@ -131,6 +131,8 @@ typedef struct OverlayTimeEntry_t {
   qmmf_overlay_time entry;
 } OverlayTimeEntry;
 
+static const int kSnapshotTimeout = 4; // 4 sec.
+
 class HTTPInterface : public VAMCb {
  public:
 
@@ -1719,8 +1721,16 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
     goto exit;
   }
 
+  int ret;
+  struct timespec tv;
+  clock_gettime(CLOCK_MONOTONIC, &tv);
+  tv.tv_sec += kSnapshotTimeout;
   while(!snapshot_completed_) {
-    pthread_cond_wait(&snapshot_cond_, &snapshot_lock_);
+    ret = pthread_cond_timedwait(&snapshot_cond_, &snapshot_lock_, &tv);
+    if (ret == ETIMEDOUT) {
+        ALOGE("%s: Failed! Capture image timeout in %d seconds\n", __func__, kSnapshotTimeout);
+        goto exit;
+    }
   }
 
 exit:
