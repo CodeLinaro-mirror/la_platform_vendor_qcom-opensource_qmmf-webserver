@@ -29,6 +29,8 @@
 
 #define LOG_TAG "HTTPInterface"
 
+#include <qmmf-sdk/qmmf_display.h>
+#include <qmmf-sdk/qmmf_display_params.h>
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf_rtsp_server_interface.h>
 #include <qmmf_mux_interface.h>
@@ -62,6 +64,16 @@ using namespace android;
 using namespace muxinterface;
 using namespace vaminterface;
 using namespace std;
+
+using ::qmmf::display::DisplayEventType;
+using ::qmmf::display::DisplayType;
+using ::qmmf::display::Display;
+using ::qmmf::display::DisplayCb;
+using ::qmmf::display::SurfaceBuffer;
+using ::qmmf::display::SurfaceParam;
+using ::qmmf::display::SurfaceConfig;
+using ::qmmf::display::SurfaceBlending;
+using ::qmmf::display::SurfaceFormat;
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
@@ -271,6 +283,13 @@ class HTTPInterface : public VAMCb {
                           qmmf_muxer_init &init_params);
   int32_t AddAudMuxParmsLocked(const qmmf_audio_track_param &audio);
   int32_t RemoveAudMuxParmsLocked(uint32_t session_id);
+  int32_t AddVidDisplayLocked(DisplayType display_type, qmmf_video_track_param track_parms);
+  int32_t RemoveVidDisplayLocked(DisplayType display_type);
+  void DisplayCallbackHandler(DisplayEventType event_type,
+    void *event_data, size_t event_data_size);
+  void DisplayVSyncHandler(int64_t time_stamp);
+  void PushFrameToDisplay(BufferDescriptor& buffer,
+    CameraBufferMetaData& meta_data);
   int32_t getAVCProfileLevel(const VideoTrackCreateParam &video,
                              uint8_t &level, uint8_t &profile);
   int32_t getHEVCProfileLevel(const VideoTrackCreateParam &video,
@@ -333,6 +352,13 @@ class HTTPInterface : public VAMCb {
 #endif
 
   VAMInterface *vam_interface_;
+
+  Display* display_;
+  uint32_t surface_id_;
+  SurfaceParam surface_param_;
+  SurfaceBuffer surface_buffer_;
+  bool display_started_;
+  uint32_t dsi_counter_ = 0;
 
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
@@ -1275,7 +1301,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
                ret);
     return ret;
   }
-
   Mutex::Autolock l(lock_);
 
   qmmf_video_track_status status;
@@ -1386,6 +1411,19 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       break;
+    case TRACK_OUT_DSI:
+      if (dsi_counter_ > 0) {
+        ALOGE("%s: Only one DSI track is allowed!\n", __func__);
+        ret = BAD_VALUE;
+        goto exit;
+      }
+      ret = AddVidDisplayLocked(DisplayType::kPrimary, track_parms);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to setup dsi parameters!\n", __func__);
+        goto exit;
+      }
+      dsi_counter_++;
+      break;
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
             track_parms.output);
@@ -1412,7 +1450,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
     ALOGE("%s: Unable to delete video track: %d\n", __func__, ret);
     return ret;
   }
-
   session_map_.removeItem(track_id);
   ssize_t idx = video_tracks_.indexOfKey(track_id);
   if (0 <= idx) {
@@ -1461,6 +1498,15 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         }
 
         break;
+      case TRACK_OUT_DSI:
+        if (display_started_ == 1) {
+          ret = RemoveVidDisplayLocked(DisplayType::kPrimary);
+          if (ret != NO_ERROR) {
+            ALOGE("%s Stop Display Failed\n", __func__);
+          }
+          dsi_counter_--;
+        }
+        break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
               status.output);
@@ -1471,7 +1517,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
                track_id);
     ret = BAD_VALUE;
   }
-
   return ret;
 }
 
@@ -2269,6 +2314,117 @@ int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
   level = kHEVCMuxerLevels[level_idx].value;
 
   return NO_ERROR;
+}
+
+int32_t HTTPInterface::AddVidDisplayLocked(DisplayType display_type,
+                                           qmmf_video_track_param track_parms) {
+  int32_t ret = BAD_VALUE;
+  SurfaceConfig surface_config;
+  DisplayCb  display_status_cb;
+
+  display_ = new Display();
+  if (display_ == NULL) {
+    ALOGE("%s: new Display failed\n", __func__);
+    return NO_MEMORY;
+  }
+
+  ret = display_->Connect();
+  if (ret != NO_ERROR) {
+    ALOGE("%s: Connect to display error\n", __func__);
+    delete display_;
+    display_ = NULL;
+    return ret;
+  }
+
+  display_status_cb.EventCb = [&] (__attribute__((unused)) DisplayEventType event_type,
+                                   __attribute__((unused)) void *event_data,
+                                   __attribute__((unused)) size_t event_data_size)
+                                  { };
+
+  display_status_cb.VSyncCb = [&] ( __attribute__((unused)) int64_t time_stamp)
+                                  { };
+
+  ret = display_->CreateDisplay(display_type, display_status_cb);
+  if (ret != NO_ERROR) {
+    ALOGE("%s: Create Display error\n", __func__);
+    display_->Disconnect();
+    delete display_;
+    display_ = NULL;
+    return ret;
+  }
+
+  memset(&surface_config, 0x0, sizeof surface_config);
+
+  surface_config.width = track_parms.width;
+  surface_config.height = track_parms.height;
+  surface_config.format = SurfaceFormat::kFormatYCbCr420SemiPlanarVenus;
+  surface_config.buffer_count = 1;
+  surface_config.cache = 0;
+  surface_config.use_buffer = 1;
+  ret = display_->CreateSurface(surface_config, &surface_id_);
+  if (ret != NO_ERROR) {
+    ALOGE("%s: Create Surface error\n", __func__);
+    display_->DestroyDisplay(display_type);
+    display_->Disconnect();
+    delete display_;
+    display_ = NULL;
+    return ret;
+  }
+
+  surface_param_.src_rect = { 0.0, 0.0, (float)track_parms.width, (float)track_parms.height };
+  surface_param_.dst_rect = { 0.0, 0.0, (float)track_parms.width, (float)track_parms.height };
+  surface_param_.surface_blending = SurfaceBlending::kBlendingCoverage;
+  surface_param_.surface_flags.cursor = 0;
+  surface_param_.frame_rate = track_parms.framerate;
+  surface_param_.z_order = 0;
+  surface_param_.solid_fill_color = 0;
+  surface_param_.surface_transform.rotation = 0.0f;
+  surface_param_.surface_transform.flip_horizontal = 0;
+  surface_param_.surface_transform.flip_vertical = 0;
+  display_started_ = 1;
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::RemoveVidDisplayLocked(DisplayType display_type) {
+  if (display_ == NULL) {
+    ALOGE("%s: display_ is NULL", __func__, display_);
+    return NO_INIT;
+  }
+  display_->DestroySurface(surface_id_);
+  display_->DestroyDisplay(display_type);
+  display_->Disconnect();
+
+  ALOGD("%s: DELETE display_ : %p\n", __func__, display_);
+  delete display_;
+  display_ = NULL;
+  display_started_ = 0;
+  return NO_ERROR;
+}
+
+void HTTPInterface::PushFrameToDisplay(BufferDescriptor& buffer,
+                                       CameraBufferMetaData& meta_data) {
+  surface_buffer_.plane_info[0].ion_fd = buffer.fd;
+  surface_buffer_.buf_id = 0;
+  surface_buffer_.format = SurfaceFormat::kFormatYCbCr420SemiPlanarVenus;
+  surface_buffer_.plane_info[0].stride = meta_data.plane_info[0].stride;
+  surface_buffer_.plane_info[0].size = buffer.size;
+  surface_buffer_.plane_info[0].width = meta_data.plane_info[0].width;
+  surface_buffer_.plane_info[0].height = meta_data.plane_info[0].height;
+  surface_buffer_.plane_info[0].offset = 0;
+  surface_buffer_.plane_info[0].buf = buffer.data;
+
+  auto ret = display_->QueueSurfaceBuffer(surface_id_,
+                    surface_buffer_, surface_param_);
+  if (ret != 0) {
+    ALOGE("%s QueueSurfaceBuffer Failed!!", __func__);
+    return;
+  }
+
+  ret = display_->DequeueSurfaceBuffer(surface_id_, surface_buffer_);
+  if (ret != 0) {
+    ALOGE("%s DequeueSurfaceBuffer Failed!!", __func__);
+  }
 }
 
 int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
@@ -3237,6 +3393,19 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
         }
       }
         break;
+      case TRACK_OUT_DSI:
+         if (!display_started_)
+           break;
+         for (uint32_t i = 0; i < meta_data.size(); i++) {
+           MetaData meta_data_dsi = meta_data[i];
+           if (meta_data_dsi.meta_flag &
+                  static_cast<uint32_t>(MetaParamType::kCamBufMetaData)) {
+             CameraBufferMetaData cam_buf_meta =
+                  meta_data_dsi.cam_buffer_meta_data;
+             PushFrameToDisplay(buffers[i], cam_buf_meta);
+           }
+         }
+       break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
               status.output);
