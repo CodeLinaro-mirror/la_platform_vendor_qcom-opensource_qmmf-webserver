@@ -64,6 +64,7 @@ typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_3GP,
   TRACK_OUTPUT_MPEGTS,
   TRACK_OUTPUT_RTMP,
+  TRACK_OUT_DSI,
   TRACK_OUTPUT_MAX,
 } qmmf_video_track_output;
 
