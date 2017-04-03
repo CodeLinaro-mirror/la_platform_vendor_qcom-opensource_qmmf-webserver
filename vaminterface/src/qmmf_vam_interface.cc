@@ -454,8 +454,8 @@ int32_t VAMInstance::VAMFrameProcessed(uint64_t time_stamp) {
   if (0 <= idx) {
     VAMPendingBuffer pending_buffer = vam_pending_buffers_.valueAt(idx);
     vam_pending_buffers_.removeItem(time_stamp);
-    auto ret = vam_cb_->ReturnTrackBuffer(pending_buffer.session_id,
-                                          pending_buffer.track_id,
+    auto ret = vam_cb_->ReturnTrackBuffer(pending_buffer.track_id,
+                                          pending_buffer.session_id,
                                           pending_buffer.buffer);
     if(NO_ERROR != ret) {
       ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
