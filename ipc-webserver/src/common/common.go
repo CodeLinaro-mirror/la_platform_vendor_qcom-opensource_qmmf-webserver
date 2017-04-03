@@ -108,6 +108,9 @@ const (
     // tmp image id file
     TMP_IMAGE_ID_FILE = "/data/image_id"
 
+    // tmp cameraip file
+    TMP_CAMERA_IP_FILE string = "/data/cameraip"
+
     // post common url
     __crate_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
     __start_session_URL      string = "http://127.0.0.1:4000/startsession"
@@ -246,6 +249,9 @@ var OnvifSt bool = false
 
 // Camera port
 var CameraPort string = ":1080"
+
+// Camera recovery
+var IsRecovery bool = false
 
 func Http_post(url string, reader io.Reader) *http.Response {
     // Create request

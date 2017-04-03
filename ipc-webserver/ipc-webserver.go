@@ -33,6 +33,7 @@ import "system/router"
 import "system/slog"
 import "system/monitor"
 import "system/inotify"
+import "system/recovery"
 import "camera/media"
 import "server"
 import "sync"
@@ -85,6 +86,10 @@ func main() {
 
     Launch(func() {
         router.ListenHttp()
+    })
+
+    Launch(func() {
+        recovery.Monitor_qmmf_webserver()
     })
 
     servers.Wait()
