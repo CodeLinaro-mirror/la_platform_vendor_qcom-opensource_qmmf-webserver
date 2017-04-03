@@ -191,10 +191,10 @@ var ResolutionList = []string{"4K", "1080P", "720P"}
 var EncodeList = []string{"HEVC/H.265", "AVC/H.264"}
 
 // Bitrate list
-var BitRateList = []int{512000, 1000000, 2000000, 4000000, 6000000, 8000000, 10000000, 20000000}
+var BitRateList = []int{512000, 768000, 1000000, 1500000, 2000000, 3000000, 4000000, 6000000, 8000000, 10000000, 20000000}
 
 // Bitrate show list
-var BitRateShowList = []string{"512Kbps", "1Mbps", "2Mbps", "4Mbps", "6Mbps", "8Mbps", "10Mbps", "20Mbps"}
+var BitRateShowList = []string{"512Kbps", "768Kbps", "1Mbps", "1.5Mbps", "2Mbps", "3Mbps", "4Mbps", "6Mbps", "8Mbps", "10Mbps", "20Mbps"}
 
 // Fps list
 var FpsList = []int{24, 30}
