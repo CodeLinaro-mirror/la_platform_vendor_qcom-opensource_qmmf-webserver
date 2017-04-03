@@ -42,6 +42,7 @@ import (
     "strings"
     . "system/smap"
     "time"
+    "os"
 )
 
 const (
@@ -80,7 +81,16 @@ func __start_camera() bool {
 }
 
 func __sync_camera_config() {
-    // TODO
+    if Exist(TMP_CAMERA_IP_FILE) {
+        IsRecovery = true
+        ip,_ := ioutil.ReadFile(TMP_CAMERA_IP_FILE)
+        // sync cameraip
+        CameraIp = string(ip)
+        // delete tmp cameraip file
+        os.Remove(TMP_CAMERA_IP_FILE)
+        // Insert media list
+        Scan_media_file()
+    }
 }
 
 func __set_video_default_conf(index int, preview_sid int, recording_sid int, vam_sid int) {
@@ -110,7 +120,7 @@ func __sync_channel_config() {
 
             log.Printf("video config length is :%v\n", len(body))
 
-            if len(body) != 87 {
+            if len(body) == 0 {
                 log.Printf("Error video config is error\n")
                 // default 4K HEVC
                 __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
@@ -186,12 +196,15 @@ func __sync_network_config() {
         NetConf.Mode, _ = js.Get("modeSelectVal").Int()
 
         log.Printf("NetWork mode: %v", NetConf.Mode)
+        log.Printf("Recoverymode is %v", IsRecovery)
 
         if NetConf.Mode == 0 {
             NetConf.Ip = ""
             NetConf.Mask = ""
             // exec dhcp cmd
-            Deal_dhcp_cmd()
+            if !IsRecovery {
+                Deal_dhcp_cmd()
+            }
             return
         }
 
@@ -201,12 +214,17 @@ func __sync_network_config() {
             NetConf.RangeStart, _ = js.Get("range_start").String()
             NetConf.RangeEnd, _ = js.Get("range_end").String()
             // exec ip config cmd
-            Deal_static_cmd(body)
+            if !IsRecovery {
+                Deal_static_cmd(body)
+            }
             return
         }
     } else {
         // default dhcp
-        Deal_dhcp_cmd()
+        log.Printf("Recoverymode is %v", IsRecovery)
+        if !IsRecovery {
+            Deal_dhcp_cmd()
+        }
     }
 }
 
