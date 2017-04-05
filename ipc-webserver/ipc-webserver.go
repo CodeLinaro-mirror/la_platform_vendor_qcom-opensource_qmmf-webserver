@@ -41,7 +41,7 @@ import "os"
 import "fmt"
 
 const (
-    WATCH_PATH string = "/data"
+    WATCH_PATH string = "/data/misc/qmmf"
     __ver      string = "1.0.3"
 )
 
