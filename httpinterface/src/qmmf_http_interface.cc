@@ -361,9 +361,9 @@ class HTTPInterface : public VAMCb {
   static const char imageIdFileName[];
 };
 
-const char HTTPInterface::kMuxedFileName[] = "/data/qmmf_video_%d.%s";
-const char HTTPInterface::videoIdFileName[] = "/data/video_id";
-const char HTTPInterface::imageIdFileName[] = "/data/image_id";
+const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
+const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
+const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
     {AVCProfileType::kBaseline, 66},
@@ -3278,7 +3278,7 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
   if (File) {
       File >> image_id;
   }
-  file_path.appendFormat("/data/qmmf_snapshot_%u.jpg", image_id);
+  file_path.appendFormat("/data/misc/qmmf/qmmf_snapshot_%u.jpg", image_id);
 
   FILE *file = fopen(file_path.string(), "w+");
   if (!file) {
