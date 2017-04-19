@@ -196,13 +196,6 @@ class HTTPInterface : public VAMCb {
                                             uint32_t bitrate);
 #endif
 
-  static int32_t CreateMultiCameraOp(struct qmmf_module_t *module,
-                                     const uint32_t *camera_ids,
-                                     uint32_t num_camera,
-                                     uint32_t *virtual_camera_id);
-
-  static int32_t ConfigureMultiCameraOp(struct qmmf_module_t *module,
-                                        qmmf_multi_camera_param_t *params);
  private:
   HTTPInterface();
   ~HTTPInterface();
@@ -230,9 +223,7 @@ class HTTPInterface : public VAMCb {
                      struct qmmf_overlay_param_t *params);
   int32_t UpdateOverlay(uint32_t track_id, uint32_t overlay_id,
                         struct qmmf_overlay_param_t *params);
-  int32_t CreateMultiCamera(const uint32_t *camera_ids, uint32_t num_camera,
-                            uint32_t *virtual_camera_id);
-  int32_t ConfigureMultiCamera(qmmf_multi_camera_param_t *params);
+
   int32_t convertOvParams2QMMF(qmmf_overlay_param &ovParams,
                                     OverlayParam &params);
   int32_t convertQMMF2OvParams(qmmf_overlay_param &ovParams,
@@ -415,8 +406,8 @@ qmmf_http_interface QMMF_MODULE = {
 HTTPInterface::HTTPInterface() :
     snapshot_completed_(false) {
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
-  pthread_mutex_init(&snapshot_lock_, nullptr);
-  pthread_cond_init(&snapshot_cond_, nullptr);
+  pthread_mutex_init(&snapshot_lock_, NULL);
+  pthread_cond_init(&snapshot_cond_, NULL);
   vam_interface_ = VAMInterfaceFactory::NewInstance(this);
   assert(nullptr != vam_interface_);
 }
@@ -454,14 +445,14 @@ HTTPInterface::~HTTPInterface() {
 }
 
 int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
   memset(module, 0, sizeof(struct qmmf_module_t));
   module->priv = new HTTPInterface();
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No memory for module!", __func__);
     return NO_MEMORY;
   }
@@ -490,18 +481,17 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->remove_overlay = HTTPInterface::RemoveOverlayOp;
   module->get_overlay = HTTPInterface::GetOverlayOp;
   module->update_overlay = HTTPInterface::UpdateOverlayOp;
-  module->create_multicamera = HTTPInterface::CreateMultiCameraOp;
-  module->configure_multicamera = HTTPInterface::ConfigureMultiCameraOp;
+
   return NO_ERROR;
 }
 
 int32_t HTTPInterface::Close(struct qmmf_module_t *module) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -514,12 +504,12 @@ int32_t HTTPInterface::Close(struct qmmf_module_t *module) {
 }
 
 int32_t HTTPInterface::ConnectOp(struct qmmf_module_t *module) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -532,12 +522,12 @@ int32_t HTTPInterface::ConnectOp(struct qmmf_module_t *module) {
 int32_t HTTPInterface::StartCameraOp(struct qmmf_module_t *module,
                                      uint32_t camera_id,
                                      qmmf_camera_start_param start_parms) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -549,17 +539,17 @@ int32_t HTTPInterface::StartCameraOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::CreateSessionOp(struct qmmf_module_t *module,
                                        uint32_t *session_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == session_id) {
+  if (NULL == session_id) {
     ALOGE("%s: Invalid session Id!", __func__);
     return BAD_VALUE;
   }
@@ -571,12 +561,12 @@ int32_t HTTPInterface::CreateSessionOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::DeleteSessionOp(struct qmmf_module_t *module,
                                        uint32_t session_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -588,12 +578,12 @@ int32_t HTTPInterface::DeleteSessionOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::StopCameraOp(struct qmmf_module_t *module,
                                     uint32_t camera_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -605,12 +595,12 @@ int32_t HTTPInterface::StopCameraOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::CreateVideoTrackOp(struct qmmf_module_t *module,
                                           qmmf_video_track_param track_parm) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -622,12 +612,12 @@ int32_t HTTPInterface::CreateVideoTrackOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::DeleteVideoTrackOp(struct qmmf_module_t *module,
                                           uint32_t session_id, uint32_t track_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -639,12 +629,12 @@ int32_t HTTPInterface::DeleteVideoTrackOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::CreateAudioTrackOp(struct qmmf_module_t *module,
                                           qmmf_audio_track_param track_parm) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -656,12 +646,12 @@ int32_t HTTPInterface::CreateAudioTrackOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::DeleteAudioTrackOp(struct qmmf_module_t *module,
                                           uint32_t session_id, uint32_t track_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -673,12 +663,12 @@ int32_t HTTPInterface::DeleteAudioTrackOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::StartSessionOp(struct qmmf_module_t *module,
                                       uint32_t session_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -690,12 +680,12 @@ int32_t HTTPInterface::StartSessionOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::StopSessionOp(struct qmmf_module_t *module,
                                      uint32_t session_id, uint32_t flush) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -710,12 +700,12 @@ qmmf_image_result HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
   qmmf_image_result ret;
   memset(&ret, 0, sizeof(ret));
 
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return ret;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return ret;
   }
@@ -727,12 +717,12 @@ qmmf_image_result HTTPInterface::CaptureImageOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::VAMConfigOp(struct qmmf_module_t *module,
                                    const char *json_config) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -744,12 +734,12 @@ int32_t HTTPInterface::VAMConfigOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::VAMRemoveConfigOp(struct qmmf_module_t *module,
                                          const char *json_config) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -761,12 +751,12 @@ int32_t HTTPInterface::VAMRemoveConfigOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
                                    qmmf_vam_enrollment_info enroll_info) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -787,12 +777,12 @@ int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
 
 int32_t HTTPInterface::SetCameraParamsOp(struct qmmf_module_t *module,
                                          qmmf_camera_parameters params) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -806,12 +796,12 @@ int32_t HTTPInterface::CreateOverlayOp(struct qmmf_module_t *module,
                                        uint32_t track_id,
                                        uint32_t *overlay_id,
                                        struct qmmf_overlay_param_t *params) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -824,12 +814,12 @@ int32_t HTTPInterface::CreateOverlayOp(struct qmmf_module_t *module,
 int32_t HTTPInterface::DeleteOverlayOp (struct qmmf_module_t *module,
                                         uint32_t track_id,
                                         uint32_t overlay_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -842,12 +832,12 @@ int32_t HTTPInterface::DeleteOverlayOp (struct qmmf_module_t *module,
 int32_t HTTPInterface::SetOverlayOp(struct qmmf_module_t *module,
                                     uint32_t track_id,
                                     uint32_t overlay_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -860,12 +850,12 @@ int32_t HTTPInterface::SetOverlayOp(struct qmmf_module_t *module,
 int32_t HTTPInterface::RemoveOverlayOp(struct qmmf_module_t *module,
                                        uint32_t track_id,
                                        uint32_t overlay_id) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -875,16 +865,15 @@ int32_t HTTPInterface::RemoveOverlayOp(struct qmmf_module_t *module,
   return httpIntf->RemoveOverlay(track_id, overlay_id);
 }
 
-int32_t HTTPInterface::GetOverlayOp(struct qmmf_module_t *module,
-                                    uint32_t track_id,
+int32_t HTTPInterface::GetOverlayOp(struct qmmf_module_t *module, uint32_t track_id,
                                     uint32_t overlay_id,
                                     struct qmmf_overlay_param_t *params) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -897,12 +886,12 @@ int32_t HTTPInterface::GetOverlayOp(struct qmmf_module_t *module,
 int32_t HTTPInterface::UpdateOverlayOp(struct qmmf_module_t *module,
                                        uint32_t track_id, uint32_t overlay_id,
                                        struct qmmf_overlay_param_t *params) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -910,41 +899,6 @@ int32_t HTTPInterface::UpdateOverlayOp(struct qmmf_module_t *module,
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
   return httpIntf->UpdateOverlay(track_id, overlay_id, params);
-}
-
-int32_t HTTPInterface::CreateMultiCameraOp(struct qmmf_module_t *module,
-                                           const uint32_t *camera_ids,
-                                           uint32_t num_camera,
-                                           uint32_t *virtual_camera_id) {
-  if (nullptr == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (nullptr == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->CreateMultiCamera(camera_ids, num_camera, virtual_camera_id);
-}
-
-int32_t HTTPInterface::ConfigureMultiCameraOp(struct qmmf_module_t *module,
-                                              qmmf_multi_camera_param_t *params)
-                                                  {
-  if (nullptr == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (nullptr == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->ConfigureMultiCamera(params);
 }
 
 #ifdef QMMF_LE_BUILD
@@ -967,14 +921,14 @@ int32_t HTTPInterface::RaveTrackQualityChangeCbOp(void *handle,
 #endif
 
 qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
-    return nullptr;
+    return NULL;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
-    return nullptr;
+    return NULL;
   }
 
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
@@ -983,12 +937,12 @@ qmmf_status * HTTPInterface::GetStatusOp(struct qmmf_module_t *module) {
 }
 
 int32_t HTTPInterface::DisconnectOp(struct qmmf_module_t *module) {
-  if (nullptr == module) {
+  if (NULL == module) {
     ALOGE("%s: Bad module parameter!", __func__);
     return BAD_VALUE;
   }
 
-  if (nullptr == module->priv) {
+  if (NULL == module->priv) {
     ALOGE("%s: No valid module!", __func__);
     return BAD_VALUE;
   }
@@ -1040,7 +994,7 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
     ssize_t idx = camera_configs_.indexOfKey(camera_id);
     if (NAME_NOT_FOUND == idx) {
       CameraConfiguration *config = new CameraConfiguration(static_info);
-      if (nullptr == config) {
+      if (NULL == config) {
         ALOGE("%s: Unable to instantiate camera configuration!\n", __func__);
         return NO_MEMORY;
       }
@@ -1734,14 +1688,14 @@ exit:
 
 qmmf_status * HTTPInterface::GetStatus() {
   Mutex::Autolock l(lock_);
-  qmmf_status *ret = nullptr;
+  qmmf_status *ret = NULL;
   qmmf_camera_status camera_status;
   size_t camera_count;
   size_t video_track_count;
   size_t audio_track_count;
 
   ret = (qmmf_status *) malloc(sizeof(*ret));
-  if (nullptr == ret) {
+  if (NULL == ret) {
     ALOGE("%s: Unable to allocate status structure!\n", __func__);
     goto EXIT;
   }
@@ -1751,7 +1705,7 @@ qmmf_status * HTTPInterface::GetStatus() {
   if (0 < video_track_count) {
     ret->tracks = (qmmf_video_track_status *) malloc(
         sizeof(qmmf_video_track_status)*video_track_count);
-    if (nullptr == ret->tracks) {
+    if (NULL == ret->tracks) {
       ALOGE("%s: Unable to allocate video track status!\n", __func__);
       goto EXIT;
     }
@@ -1766,7 +1720,7 @@ qmmf_status * HTTPInterface::GetStatus() {
   if (0 < camera_count) {
     ret->cameras = (qmmf_camera_status *) malloc(
         sizeof(qmmf_camera_status) * camera_count);
-    if (nullptr == ret->cameras) {
+    if (NULL == ret->cameras) {
       ALOGE("%s: Unable to allocate camera status!\n", __func__);
       goto EXIT;
     }
@@ -1791,7 +1745,7 @@ qmmf_status * HTTPInterface::GetStatus() {
   if (0 < audio_track_count) {
     ret->audio_tracks = (qmmf_audio_track_param *) malloc(
         sizeof(qmmf_audio_track_param) * audio_track_count);
-    if (nullptr == ret->audio_tracks) {
+    if (NULL == ret->audio_tracks) {
       ALOGE("%s: Unable to allocate audio track status!\n", __func__);
       goto EXIT;
     }
@@ -1806,24 +1760,24 @@ qmmf_status * HTTPInterface::GetStatus() {
 
 EXIT:
 
-  if (nullptr != ret) {
+  if (NULL != ret) {
 
-    if (nullptr != ret->tracks) {
+    if (NULL != ret->tracks) {
       free(ret->tracks);
     }
 
-    if (nullptr != ret->cameras) {
+    if (NULL != ret->cameras) {
       free(ret->cameras);
     }
 
-    if (nullptr != ret->audio_tracks) {
+    if (NULL != ret->audio_tracks) {
       free(ret->audio_tracks);
     }
 
     free(ret);
   }
 
-  return nullptr;
+  return NULL;
 }
 
 int32_t HTTPInterface::UpdateTrackRTSPURLLocked(uint32_t track_id,
@@ -1856,13 +1810,13 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
     return NO_INIT;
   }
 
-  if (nullptr != rtsp_ctx.rtsp_server) {
+  if (NULL != rtsp_ctx.rtsp_server) {
     ALOGD("%s: RTSP server already initialized!\n", __func__);
     return NO_ERROR;
   }
 
   rtsp_ctx.rtsp_server = new RtspServerInterface(rtsp_ctx.rtsp_port);
-  if (nullptr == rtsp_ctx.rtsp_server) {
+  if (NULL == rtsp_ctx.rtsp_server) {
     ALOGE("%s: No memory for RTSP server!", __func__);
     return NO_MEMORY;
   }
@@ -1930,16 +1884,16 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id)
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     RTSPContext rtsp_ctx = rtsp_servers_.valueAt(idx);
-    if (nullptr != rtsp_ctx.rtsp_server) {
+    if (NULL != rtsp_ctx.rtsp_server) {
       rtsp_ctx.rtsp_server->StopTaskScheduler();
       rtsp_ctx.rtsp_server->ResetRtspServer();
       delete rtsp_ctx.rtsp_server;
-      rtsp_ctx.rtsp_server = nullptr;
+      rtsp_ctx.rtsp_server = NULL;
     }
 
-    if (nullptr != rtsp_ctx.rtsp_url) {
+    if (NULL != rtsp_ctx.rtsp_url) {
       free(rtsp_ctx.rtsp_url);
-      rtsp_ctx.rtsp_url = nullptr;
+      rtsp_ctx.rtsp_url = NULL;
     }
 
     rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
@@ -2100,7 +2054,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     rtsp_ctx = rtsp_servers_.valueAt(idx);
-    if (nullptr != rtsp_ctx.rtsp_video_queue) {
+    if (NULL != rtsp_ctx.rtsp_video_queue) {
       ALOGE("%s: Video stream already present in the RTSP session!\n",
             __func__);
       return ALREADY_EXISTS;
@@ -2156,21 +2110,21 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     rtsp_ctx = rtsp_servers_.valueAt(idx);
-    if ((nullptr == rtsp_ctx.rtsp_video_queue) &&
-        (nullptr == rtsp_ctx.rtsp_meta_queue)) {
+    if ((NULL == rtsp_ctx.rtsp_video_queue) &&
+        (NULL == rtsp_ctx.rtsp_meta_queue)) {
       ALOGE("%s: Video stream not present in RTSP session!\n",
             __func__);
       return NO_INIT;
     }
 
-    if (nullptr != rtsp_ctx.rtsp_video_queue) {
+    if (NULL != rtsp_ctx.rtsp_video_queue) {
       RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_video_queue);
-      rtsp_ctx.rtsp_video_queue = nullptr;
+      rtsp_ctx.rtsp_video_queue = NULL;
     }
 
-    if (nullptr != rtsp_ctx.rtsp_meta_queue) {
+    if (NULL != rtsp_ctx.rtsp_meta_queue) {
       RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_meta_queue);
-      rtsp_ctx.rtsp_meta_queue = nullptr;
+      rtsp_ctx.rtsp_meta_queue = NULL;
     }
 
     rtsp_ctx.video_codec_id = ES_FORMAT_MAX;
@@ -2178,9 +2132,9 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
     rtsp_ctx.rtsp_port = 0;
     rtsp_ctx.video_track_id = 0;
     rtsp_ctx.meta_track_id = 0;
-    if (nullptr != rtsp_ctx.rtsp_url) {
+    if (NULL != rtsp_ctx.rtsp_url) {
       free(rtsp_ctx.rtsp_url);
-      rtsp_ctx.rtsp_url = nullptr;
+      rtsp_ctx.rtsp_url = NULL;
     }
 
     rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
@@ -2197,14 +2151,14 @@ int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     rtsp_ctx = rtsp_servers_.valueAt(idx);
-    if (nullptr == rtsp_ctx.rtsp_audio_queue) {
+    if (NULL == rtsp_ctx.rtsp_audio_queue) {
       ALOGE("%s: Audio stream not present in RTSP session!\n",
             __func__);
       return NO_INIT;
     }
 
     RtspServerInterface::QueueDInit(&rtsp_ctx.rtsp_audio_queue);
-    rtsp_ctx.rtsp_audio_queue = nullptr;
+    rtsp_ctx.rtsp_audio_queue = NULL;
     rtsp_ctx.audio_codec_id = ES_FORMAT_MAX;
     rtsp_ctx.audio_idx = FS_IDX_MAX;
     rtsp_ctx.audio_channels = CH_CFG_MAX;
@@ -2240,7 +2194,7 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
   ssize_t idx = rtsp_servers_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != idx) {
     rtsp_ctx = rtsp_servers_.valueAt(idx);
-    if (nullptr != rtsp_ctx.rtsp_audio_queue) {
+    if (NULL != rtsp_ctx.rtsp_audio_queue) {
       ALOGE("%s: Audio stream already present in the RTSP session!\n",
             __func__);
       return ALREADY_EXISTS;
@@ -2420,7 +2374,7 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
   };
 
   MuxInterface *mux = new MuxInterface(brand, file.string());
-  if (nullptr == mux) {
+  if (NULL == mux) {
     ALOGE("%s: Unable to allocate muxer!\n", __func__);
     return NO_MEMORY;
   }
@@ -2597,7 +2551,7 @@ int32_t HTTPInterface::SetCameraParams(qmmf_camera_parameters params) {
 
 int32_t HTTPInterface::CreateOverlay(uint32_t track_id, uint32_t *overlay_id,
                                      struct qmmf_overlay_param_t *ov_params) {
-  if ((nullptr == ov_params) || (nullptr == overlay_id)) {
+  if ((NULL == ov_params) || (NULL == overlay_id)) {
       return BAD_VALUE;
   }
 
@@ -2632,7 +2586,7 @@ int32_t HTTPInterface::RemoveOverlay(uint32_t track_id, uint32_t overlay_id) {
 
 int32_t HTTPInterface::GetOverlay(uint32_t track_id, uint32_t overlay_id,
                                   struct qmmf_overlay_param_t *ov_params) {
-  if (nullptr == ov_params) {
+  if (NULL == ov_params) {
     return BAD_VALUE;
   }
 
@@ -2656,7 +2610,7 @@ int32_t HTTPInterface::GetOverlay(uint32_t track_id, uint32_t overlay_id,
 
 int32_t HTTPInterface::UpdateOverlay(uint32_t track_id, uint32_t overlay_id,
                                      struct qmmf_overlay_param_t *ov_params) {
-  if (nullptr == ov_params) {
+  if (NULL == ov_params) {
     return BAD_VALUE;
   }
 
@@ -2702,35 +2656,6 @@ template <typename entryType, class qmmfType, class entry> int32_t LookupValue(
     }
   }
 
-  return ret;
-}
-
-int32_t HTTPInterface::CreateMultiCamera(const uint32_t *camera_ids,
-                                         uint32_t num_camera,
-                                         uint32_t *virtual_camera_id) {
-  if (num_camera <= 1) {
-    ALOGE("%s: Invalid num camera(%d)", __func__, num_camera);
-    return BAD_VALUE;
-  }
-  std::vector<uint32_t> camera_id_vec;
-  for (uint32_t i = 0; i < num_camera; ++i) {
-    camera_id_vec.push_back(camera_ids[i]);
-  }
-
-  auto ret = recorder_.CreateMultiCamera(camera_id_vec, virtual_camera_id);
-  ALOGD("%s: virtual camera id=%d",__func__, *virtual_camera_id);
-  return ret;
-}
-
-int32_t HTTPInterface::ConfigureMultiCamera(qmmf_multi_camera_param_t *params) {
-
-  MultiCameraConfigType type = static_cast<MultiCameraConfigType>(params->type);
-  auto ret = recorder_.ConfigureMultiCamera(params->virtual_camera_id,
-                                            type,
-                                            params->param, params->param_size);
-  if (NO_ERROR != ret) {
-    ALOGE("%s: ConfigureMultiCamera failed!", __func__);
-  }
   return ret;
 }
 
@@ -3103,13 +3028,13 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
   snapshot_count++;
 
 FAIL:
-  if (file != nullptr) {
+  if (file != NULL) {
     fclose(file);
   }
 #endif
 
   snapshot_result_.snapshot_buffer = (uint8_t *) malloc(buffer.size);
-  if (nullptr == snapshot_result_.snapshot_buffer) {
+  if (NULL == snapshot_result_.snapshot_buffer) {
     ALOGE("%s: Unable to allocate snapshot buffer!\n", __func__);
     goto exit;
   }

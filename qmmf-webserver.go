@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -370,28 +370,6 @@ int32_t qmmf_update_overlay(qmmf_handle *handle, uint32_t track_id,
     return handle->qmmf_mod.update_overlay(&handle->qmmf_mod, track_id,
                                            overlay_id, params);
 }
-
-int32_t qmmf_create_multicamera(qmmf_handle *handle, uint32_t *camera_ids,
-                                uint32_t num_camera,
-                                uint32_t *virtual_camera_id) {
-    if (NULL == handle) {
-        printf("%s: Invalid handle!\n", __func__);
-        return -EINVAL;
-    }
-
-    return handle->qmmf_mod.create_multicamera(&handle->qmmf_mod, camera_ids,
-                                               num_camera, virtual_camera_id);
-}
-
-int32_t qmmf_configure_multicamera(qmmf_handle *handle,
-                                   struct qmmf_multi_camera_param_t *params) {
-    if (NULL == handle) {
-        printf("%s: Invalid handle!\n", __func__);
-        return -EINVAL;
-    }
-
-    return handle->qmmf_mod.configure_multicamera(&handle->qmmf_mod, params);
-}
 */
 import "C"
 import "log"
@@ -429,10 +407,6 @@ type SnapshotResult struct {
 
 type SessionId struct {
     SessionId C.uint32_t
-}
-
-type VirtualCameraId struct {
-    VirtualCameraId C.uint32_t
 }
 
 type InputParameters struct {
@@ -484,7 +458,6 @@ type InputParameters struct {
     OverlayBoxName string
     OverlayDate string
     Overlaytime string
-    CameraIds string
 }
 
 var input_params = InputParameters {
@@ -536,7 +509,6 @@ var input_params = InputParameters {
     "ov_box_name",
     "ov_date",
     "ov_time",
-    "camera_ids",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -1479,41 +1451,6 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
     return ret, err, res
 }
 
-func PostCreateMultiCameraHandler(w http.ResponseWriter, r *http.Request) {
-    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
-    var res = Result{StatusUnknown, ErrorTrue}
-    var list_of_ids = r.PostFormValue(input_params.CameraIds)
-    fmt.Println("list of camera ids: ", list_of_ids)
-    var cam_ids []C.uint32_t
-    err := json.Unmarshal([]byte(list_of_ids), &cam_ids)
-    if err != nil {
-        var status = fmt.Sprintf("Invalid format, use format:[0,1]", err)
-        res = Result{status, ErrorTrue}
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
-    }
-    var virtual_camera_id = C.uint32_t(0)
-    var num_camera = (C.uint32_t)(len(cam_ids))
-    var ret = C.qmmf_create_multicamera(qmmf_handle, &cam_ids[0], num_camera,
-                                        &virtual_camera_id)
-    if (0 == ret) {
-        var result = VirtualCameraId{virtual_camera_id}
-        j, _ := json.Marshal(result)
-        w.Write(j)
-    } else {
-        var status = fmt.Sprintf("create multi camera failed: %d", ret)
-        res = Result{status, ErrorTrue}
-        j, _ := json.Marshal(res)
-        w.Write(j)
-    }
-}
-
-func PostConfigureMultiCameraHandler(w http.ResponseWriter, r *http.Request) {
-    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
-    //TODO:
-}
-
 func GetStringOverlayTime(ovtime C.enum_qmmf_overlay_time_t) string {
     switch ovtime {
     case C.HHMMSS_24HR:
@@ -2117,8 +2054,6 @@ func main() {
     r.HandleFunc("/getoverlay", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/updateoverlay", PostUpdateOverlayHandler).Methods("POST")
     r.HandleFunc("/updateoverlay", GetUnsupportedHandler).Methods("GET")
-    r.HandleFunc("/createmulticamera", PostCreateMultiCameraHandler).Methods("POST")
-    r.HandleFunc("/configuremulticamera", PostConfigureMultiCameraHandler).Methods("POST")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {
