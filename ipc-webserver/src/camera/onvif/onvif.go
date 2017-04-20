@@ -82,6 +82,12 @@ func __resp_onvif(w http.ResponseWriter, v interface{}) {
 }
 
 func __onvif_get(w http.ResponseWriter) {
+    OnvifSt = false
+
+    if Exist(ONVIF_FLAG_FILE) {
+        OnvifSt = true
+    }
+
     m := &Resp_Switch{
         SwitchStatus: OnvifSt,
     }
