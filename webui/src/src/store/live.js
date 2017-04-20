@@ -78,6 +78,7 @@ export function openLive () {
 }
 
 export function closeLive () {
+  console.log('closeLive')
   return (dispatch, getState) => {
     if (getState().live.liveStatus !== false) {
       return new Promise(resolve => {

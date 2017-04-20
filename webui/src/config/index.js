@@ -38,8 +38,8 @@ const config = {
     __PORT__: 3000
   },
   prod: {
-    index: path.resolve(__dirname, '../dist/index.html'),
-    assetsRoot: path.resolve(__dirname, '../dist'),
+    index: path.resolve(__dirname, '../dist_temp/index.html'),
+    assetsRoot: path.resolve(__dirname, '../dist_temp'),
     assetsSubDirectory: 'static',
     assetsPublicPath: './',
     productionSourceMap: true
