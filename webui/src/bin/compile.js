@@ -50,7 +50,7 @@ shell.mkdir('-p', assetsPath)
 
 webpack(webpackConfig, function (err, stats) {
   spinner.stop()
-  shell.rm('-rf', path.resolve(__dirname, '../../dist'))
+  shell.rm('-rf', path.resolve(__dirname, '../../dist_temp'))
   shell.cp('-R', assetsPath, '../')
   shell.rm('-rf', assetsPath)
   if (err) throw err

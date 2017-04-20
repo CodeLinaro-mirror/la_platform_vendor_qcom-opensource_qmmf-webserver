@@ -44,8 +44,7 @@ module.exports = function () {
     filename: '[name].js',
     publicPath: '/'
   } : {
-    path: path.join(process.cwd(), 'dist'),
-
+    path: path.join(process.cwd(), 'dist_temp'),
     filename: assetsPath('js/[name].js'),
     chunkFilename: assetsPath('js/[name].js')
   }
