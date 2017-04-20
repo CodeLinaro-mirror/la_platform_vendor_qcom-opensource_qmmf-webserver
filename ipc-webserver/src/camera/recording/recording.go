@@ -79,7 +79,7 @@ func __deal_camera_res(chinfo Channel, status State) {
     log.Printf("deal camera res Resolution: %v, state:%v \n", chinfo.VideoConf.Resolution, status)
     if status == Recording {
         CameraRes -= ResolutionConf[chinfo.VideoConf.Resolution]
-    } else if status == Normal {
+    } else {
         CameraRes += ResolutionConf[chinfo.VideoConf.Resolution]
     }
 }
@@ -160,12 +160,12 @@ func __switch_recording_on(w http.ResponseWriter, chinfo Channel, sess string, c
         CMap.ChMap_Set(ChList[ch], chinfo)
 
         // on 480 preview
-        if !Preview_video_on(chinfo, sess, ch, chinfo.Stream) {
+        if !Preview_video_on(sess, ch, chinfo.Stream) {
             return
         }
 
         if chinfo.OverlayStatus {
-            if !Pre_overlay_on(chinfo, ch) {
+            if !Pre_overlay_on(ch) {
                 return
             }
         }
@@ -294,9 +294,9 @@ func __switch_recording_off(w http.ResponseWriter, chinfo Channel,
         return
     }
 
-    __save_channel_state(chinfo, ch, Normal)
+    __save_channel_state(chinfo, ch, Preview)
 
-    __deal_camera_res(chinfo, Normal)
+    __deal_camera_res(chinfo, Preview)
     // delete preview num
     __recording_num--
     // update session status
@@ -315,20 +315,24 @@ func __switch_recording_off(w http.ResponseWriter, chinfo Channel,
             }
         }
 
+        // get new chinfo
+        chinfo, _ = CMap.ChMap_Get(ChList[ch])
+
         if !Preview_video_off(chinfo, sess, ch) {
             return
         }
 
+        chinfo, _ = CMap.ChMap_Get(ChList[ch])
         // set video 4K
         chinfo.VideoConf.Resolution = 0
         CMap.ChMap_Set(ChList[ch], chinfo)
 
-        if !Preview_video_on(chinfo, sess, ch, chinfo.Stream) {
+        if !Preview_video_on(sess, ch, chinfo.Stream) {
             return
         }
 
         if chinfo.OverlayStatus {
-            if !Pre_overlay_on(chinfo, ch) {
+            if !Pre_overlay_on(ch) {
                 return
             }
         }
