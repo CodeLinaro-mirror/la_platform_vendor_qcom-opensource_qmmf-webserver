@@ -73,11 +73,6 @@ func __preview_on(chinfo Channel, stream int) bool {
         chinfo.Sids.PreviewId, 4) {
             return false
         }
-
-        if !Create_audio_track(chinfo.TrackIds.AudioId,
-        chinfo.Sids.PreviewId, 2) {
-            return false
-        }
     }
 
     if !Start_session(chinfo.Sids.PreviewId) {
@@ -98,13 +93,6 @@ func __preview_off(chinfo Channel) bool {
         return false
     }
 
-    // MpegTs
-    if chinfo.Stream == Ts {
-        if !Delete_audio_track(chinfo.TrackIds.AudioId,
-        chinfo.Sids.PreviewId) {
-            return false
-        }
-    }
     return true
 }
 
