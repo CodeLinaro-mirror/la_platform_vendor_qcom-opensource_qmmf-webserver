@@ -130,7 +130,7 @@ func __set_video_default_conf(index int, preview_sid int, recording_sid int, vam
         Track_Id{index + 1, index + 3, index + 5, index + 7},
         "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
             {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
-            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
 }
 
 func __sync_channel_config() {
@@ -171,7 +171,7 @@ func __sync_channel_config() {
                 Track_Id{index + 1, index + 3, index + 5, index + 7},
                 "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
                     {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
-                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
         } else {
             // default 4K HEVC
             __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)

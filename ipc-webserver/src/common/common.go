@@ -651,3 +651,24 @@ func Delete_audio_track(trackid int, sessid int) bool {
     resp := Http_post(__delete_audio_track_URL, body)
     return Get_resp_ret(resp)
 }
+
+func Get_stream_mode(r *http.Request) (bool, int) {
+    body, err := ioutil.ReadAll(r.Body)
+
+    if err != nil {
+        panic("error")
+    }
+
+    js, _ := simplejson.NewJson(body)
+
+    st, _ := js.Get("switchStatus").Bool()
+
+    val := js.Get("stream")
+
+    if val != nil {
+        stream, _ := val.Int()
+        return st, stream
+    }
+
+    return st, -1
+}

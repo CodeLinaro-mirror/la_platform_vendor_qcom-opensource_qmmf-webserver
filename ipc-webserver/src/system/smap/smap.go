@@ -45,6 +45,11 @@ const (
     Vam
 )
 
+const (
+    Es = iota
+    Ts
+)
+
 type VConf struct {
     Resolution int
     Encode     int
@@ -108,6 +113,7 @@ type Channel struct {
     OverlayStatus bool
     OverlayType   int
     OverlayConf   [3]OvConf
+    Stream        int
 }
 
 type RtspProxyConf struct {
