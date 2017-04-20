@@ -37,6 +37,7 @@ import (
     "net/http"
     . "system/smap"
     . "camera/preview"
+    . "camera/overlay"
 )
 
 var __recording_num int = 0
@@ -163,6 +164,12 @@ func __switch_recording_on(w http.ResponseWriter, chinfo Channel, sess string, c
             return
         }
 
+        if chinfo.OverlayStatus {
+            if !Pre_overlay_on(chinfo, ch) {
+                return
+            }
+        }
+
         is4KRecording = true
     }
 
@@ -174,6 +181,9 @@ func __switch_recording_on(w http.ResponseWriter, chinfo Channel, sess string, c
     }
 
     if is4KRecording {
+        // get new chinfo
+        chinfo, _ = CMap.ChMap_Get(ChList[ch])
+
         // revert 4K video
         chinfo.VideoConf.Resolution = 0
         CMap.ChMap_Set(ChList[ch], chinfo)
@@ -184,8 +194,16 @@ func __switch_recording_on(w http.ResponseWriter, chinfo Channel, sess string, c
         return
     }
 
+    // open overlay
     if chinfo.OverlayStatus {
+        if !Rec_overlay_on(ch) {
+            Resp_ret_reason(w, "Internal error")
+            return
+        }
     }
+
+    // get new chinfo
+    chinfo, _ = CMap.ChMap_Get(ChList[ch])
 
     // save map
     __save_channel_state(chinfo, ch, Recording)
@@ -262,6 +280,14 @@ func __switch_recording_off(w http.ResponseWriter, chinfo Channel,
         return
     }
 
+    // close overlay
+    if chinfo.OverlayStatus {
+        if !Rec_overlay_off(chinfo) {
+            Resp_ret_reason(w, "Internal error")
+            return
+        }
+    }
+
     // real preview off
     if !__recording_off(chinfo) {
         Resp_ret(w, false)
@@ -283,6 +309,12 @@ func __switch_recording_off(w http.ResponseWriter, chinfo Channel,
         chinfo.VideoConf.Resolution = 3
         CMap.ChMap_Set(ChList[ch], chinfo)
 
+        if chinfo.OverlayStatus {
+            if !Pre_overlay_off(chinfo) {
+                return
+            }
+        }
+
         if !Preview_video_off(chinfo, sess, ch) {
             return
         }
@@ -293,6 +325,12 @@ func __switch_recording_off(w http.ResponseWriter, chinfo Channel,
 
         if !Preview_video_on(chinfo, sess, ch, chinfo.Stream) {
             return
+        }
+
+        if chinfo.OverlayStatus {
+            if !Pre_overlay_on(chinfo, ch) {
+                return
+            }
         }
 
         is4KRecording = true

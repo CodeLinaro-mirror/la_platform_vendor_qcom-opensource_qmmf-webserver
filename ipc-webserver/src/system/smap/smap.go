@@ -109,7 +109,8 @@ type Channel struct {
     Status        State
     VideoConf     VConf
     TrackIds      Track_Id
-    OvId          string
+    PreOvId       string
+    RecOvId       string
     OverlayStatus bool
     OverlayType   int
     OverlayConf   [3]OvConf
