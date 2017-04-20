@@ -447,6 +447,30 @@ func __sync_onvif() {
     }
 }
 
+func __sync_audio_config() {
+    if Exist(AUDIO_CONFIG_FILE) {
+        body, err := ioutil.ReadFile(AUDIO_CONFIG_FILE)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error audio config file null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        AudioConf.Sample_rate, _ = js.Get("sample_rate").Int()
+        AudioConf.Num_channels, _ = js.Get("num_channels").Int()
+        AudioConf.Bit_depth, _ = js.Get("bit_depth").Int()
+        AudioConf.Track_codec, _ = js.Get("track_codec").Int()
+        AudioConf.Track_output, _ = js.Get("track_output").Int()
+        AudioConf.Bitrate, _ = js.Get("bitrate").Int()
+    }
+}
+
 func InitCamera() {
     log.Printf("Server init\n")
 
@@ -468,6 +492,8 @@ func InitCamera() {
     __sync_video_id()
     // sync onvif
     __sync_onvif()
+    // sync audio config
+    __sync_audio_config()
 }
 
 func InitConnection() {

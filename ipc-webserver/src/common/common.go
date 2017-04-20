@@ -112,12 +112,17 @@ const (
     // tmp cameraip file
     TMP_CAMERA_IP_FILE string = "/var/run/cameraip"
 
+    // Audio config file
+    AUDIO_CONFIG_FILE string = Webserver_dir + "/audio_config"
+
     // post common url
-    __crate_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
+    __create_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
     __start_session_URL      string = "http://127.0.0.1:4000/startsession"
     __delete_video_track_URL string = "http://127.0.0.1:4000/deletevideotrack"
     __stop_session_URL       string = "http://127.0.0.1:4000/stopsession"
     __create_session_URL     string = "http://127.0.0.1:4000/createsession"
+    __create_audio_track_URL  string = "http://127.0.0.1:4000/createaudiotrack"
+    __delete_audio_track_URL string = "http://127.0.0.1:4000/deleteaudiotrack"
     Get_server_info_URL      string = "http://127.0.0.1:4000/"
 )
 
@@ -254,6 +259,18 @@ var CameraPort string = ":1080"
 // Camera recovery
 var IsRecovery bool = false
 
+// audio config
+type Audio struct {
+    Sample_rate  int
+    Num_channels int
+    Bit_depth    int
+    Track_codec  int
+    Track_output int
+    Bitrate      int
+}
+
+var AudioConf Audio
+
 func Http_post(url string, reader io.Reader) *http.Response {
     // Create request
     req, err := http.NewRequest("POST", url, reader)
@@ -319,7 +336,7 @@ func Create_video_track(chinfo Channel, trackid int, sessid int, output int) boo
     log.Printf("Preview createvideotrack HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
-    resp := Http_post(__crate_video_track_URL, body)
+    resp := Http_post(__create_video_track_URL, body)
     return Get_resp_ret(resp)
 }
 
@@ -604,4 +621,33 @@ func Save_file(path string, body []byte) {
 
     f.Write(body)
     f.Sync()
+}
+
+func Create_audio_track(trackid int, sessid int, output int) bool {
+    v := url.Values{}
+    v.Set("sample_rate", strconv.Itoa(AudioConf.Sample_rate))
+    v.Add("track_id", strconv.Itoa(trackid))
+    v.Add("session_id", strconv.Itoa(sessid))
+    v.Add("num_channels", strconv.Itoa(AudioConf.Num_channels))
+    v.Add("bit_depth", strconv.Itoa(AudioConf.Bit_depth))
+    v.Add("track_codec", strconv.Itoa(AudioConf.Track_codec))
+    v.Add("track_output", strconv.Itoa(output))
+    v.Add("bitrate", strconv.Itoa(AudioConf.Bitrate))
+
+    log.Printf("Createaudiotrack form:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__create_audio_track_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func Delete_audio_track(trackid int, sessid int) bool {
+    v := url.Values{}
+    v.Add("track_id", strconv.Itoa(trackid))
+    v.Add("session_id", strconv.Itoa(sessid))
+
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__delete_audio_track_URL, body)
+    return Get_resp_ret(resp)
 }
