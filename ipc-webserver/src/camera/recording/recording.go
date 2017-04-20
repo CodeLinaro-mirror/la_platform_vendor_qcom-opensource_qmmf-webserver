@@ -100,7 +100,7 @@ func __recording_on(chinfo Channel) bool {
         return false
     }
 
-    if !Create_audio_track(chinfo.TrackIds.AudioId,
+    if !Create_audio_track(chinfo.TrackIds.RecAudioId,
         chinfo.Sids.RecordingId, AudioConf.Track_output) {
         return false
     }
@@ -116,12 +116,13 @@ func __recording_off(chinfo Channel) bool {
     if !Stop_session(chinfo.Sids.RecordingId) {
         return false
     }
+
     if !Delete_video_track(chinfo.TrackIds.RecordingId,
         chinfo.Sids.RecordingId) {
         return false
     }
 
-    if !Delete_audio_track(chinfo.TrackIds.AudioId,
+    if !Delete_audio_track(chinfo.TrackIds.RecAudioId,
         chinfo.Sids.RecordingId) {
         return false
     }
@@ -371,11 +372,11 @@ func __recording_get(w http.ResponseWriter, chinfo Channel, sess string, sessinf
 
     if sessinfo.ProxyConf[RTSP].Port == "" {
         port := Set_rtsp_proxy(RTSP, sess, sessinfo)
-        log.Printf("Preview get proxy port:%v \n", port)
+        log.Printf("Recording get proxy port:%v \n", port)
     }
 
     rtspURL := Make_resp_rtspURL(CameraIp, rtsp_url)
-    log.Printf("Preview resp rtsp url:%v \n", rtspURL)
+    log.Printf("Recording resp rtsp url:%v \n", rtspURL)
 
     // get new sessinfo
     sessinfo, _ = SMap.Get(sess)
