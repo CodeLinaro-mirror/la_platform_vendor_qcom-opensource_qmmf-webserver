@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component } from 'react'
 import Layout from '../component/Layout'
 import VideoEncode from '../component/VideoEncode'

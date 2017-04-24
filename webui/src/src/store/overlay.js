@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import {
   sendGetOverlay, sendPostOverlay,
   sendGetOverlayConfig, sendPostOverlayConfig

@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetRecording, sendPostRecording } from 'src/ajax'
 import { WSHOST } from 'src/settings'
 

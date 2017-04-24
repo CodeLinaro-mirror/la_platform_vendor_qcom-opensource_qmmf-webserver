@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import { debug } from 'src/util'
 import { connect } from 'react-redux'
@@ -45,9 +46,9 @@ class LiveViewBtn extends Component {
       return
     }
     if (liveStatus) {
-      return this.close()
+      return  setTimeout(() => {this.close()}, 500)
     }
-    return this.open()
+    return setTimeout(() => {this.open()}, 500)
   }
 
   open = async () => {
@@ -88,12 +89,16 @@ class LiveViewBtn extends Component {
   close = async () => {
     const {
       faceRecognitionLiveStatus,
+      recordingStatus,
       motionDetectionLiveStatus,
       cameraTamperLiveStatus,
       overlayStatus,
       closeLive,
       setPreview,
     } = this.props
+    if (recordingStatus) {
+      return layer.msg('Please turn off the Recording first!', { icon: 5 })
+    }
     if (faceRecognitionLiveStatus) {
       return layer.msg('Please turn off the Face Recognition first!', { icon: 5 })
     }

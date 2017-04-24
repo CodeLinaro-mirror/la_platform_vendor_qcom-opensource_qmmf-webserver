@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetParams, sendPostParams } from 'src/ajax'
 
 export const REQUEST_PARAMS = 'REQUEST_PARAMS'

@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import './fileList.sass'
 import { sendGetReplay, sendGetImage, sendDelImage, sendDelVideo } from 'ajax'

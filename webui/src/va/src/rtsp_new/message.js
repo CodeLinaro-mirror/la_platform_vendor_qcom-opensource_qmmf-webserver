@@ -11,7 +11,6 @@ export class RTSPMessage {
         for (let param in _params) {
             requestString+=`${param}: ${_params[param]}\r\n`
         }
-        // TODO: binary payload
         if (_payload) {
             requestString+=`Content-Length: ${_payload.length}\r\n`
         }

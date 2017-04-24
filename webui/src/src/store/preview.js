@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetPreview, sendPostPreview } from 'src/ajax'
 import { WSHOST } from 'src/settings'
 

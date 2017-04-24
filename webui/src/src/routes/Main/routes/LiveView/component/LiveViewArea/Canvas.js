@@ -31,9 +31,10 @@
 
 const map = {
   'browser': { width: 960, height: 540 },
+  '480P': { width: 640, height: 480 },
+  '720P': { width: 1280, height: 720 },
   '1080P': { width: 1920, height: 1080 },
   '4K': { width: 3840, height: 2160 },
-  '720P': { width: 1280, height: 720 },
   'horizontalScale': 960 / 10000,
   'verticalScale': 540 / 10000,
 }
@@ -127,6 +128,7 @@ class Frames {
   onMessage (e) {
     const data = JSON.parse(e)
     if (!data.objects || data.objects.length === 0) {
+      this.clear ()
       return
     }
     this.deal(data)
@@ -211,6 +213,7 @@ class MdCanvas extends Frames {
 export default class Canvas {
   constructor (id, video, videoSettings) {
     let resolution =  videoSettings ? videoSettings.toUpperCase() : '1080P'
+    console.log(resolution)
     this.flush = false
     this.video = video
     this.canvas = document.getElementById(id)

@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import SetupContainer from './container'
 import CameraVideoRoute from './routes/CameraVideo'
 import LanAddressRoute from './routes/LanAddress'

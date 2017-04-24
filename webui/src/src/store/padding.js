@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 export const CHANGE_PADDING_STATUS = 'CHANGE_PADDING_STATUS'
 
 export function changePaddingStatus (status) {

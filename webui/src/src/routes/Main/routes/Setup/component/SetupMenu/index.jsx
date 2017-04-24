@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import SubMenu from './SubMenu'
 import Item from './Item'

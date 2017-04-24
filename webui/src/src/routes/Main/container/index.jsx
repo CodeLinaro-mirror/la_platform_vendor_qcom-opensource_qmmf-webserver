@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component } from 'react'
 import { connect } from 'react-redux'
 import Header from 'component/Header'
@@ -160,7 +161,6 @@ const mapDispatchToProps = {
   closeVam,
   setPreview,
   closeFaceRecognition,
-  changeFaceRecognitionLiveStatus,
   closeMotionDetection,
   changeMotionDetectionLiveStatus,
   closeCameraTamper,
