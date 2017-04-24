@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { debug } from 'src/util'
 
 export function initVlc (TAG, id) {

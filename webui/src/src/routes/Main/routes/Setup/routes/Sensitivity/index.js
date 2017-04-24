@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import sensitivityContainer from './container'
 
 export default {

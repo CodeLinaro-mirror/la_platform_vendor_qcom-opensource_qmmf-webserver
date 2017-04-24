@@ -28,9 +28,7 @@
  */
 
 'use strict'
-/**
- * Face recognition rules
- */
+
 import { sendPostOpenMotionDetection, sendPostCloseMotionDetection } from 'src/ajax'
 import { LOCAL_STORE_KEY } from 'src/settings'
 import { getExistDataByKey, setExistDataByKey } from 'src/util'

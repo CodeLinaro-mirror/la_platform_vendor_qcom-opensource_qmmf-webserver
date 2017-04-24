@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import { connect } from 'react-redux'
 import * as rtsp from 'html5_rtsp_player'
@@ -61,21 +62,20 @@ class LiveViewArea extends Component {
         this.player.start()
         var canvas = this.canvas
         this.video.oncanplaythrough = function () {
-          this.play();
+          this.play()
           canvas.start()
         }
       } else {
         let options = [
           false ? ':audio' : ':no-audio',
           ':network-caching=' + 180
-        ];
+        ]
         try {
           this.vlc.playlist.items.clear()
           this.vlc.playlist.add(liveRtspUrl, '', options)
           this.vlc.playlist.play()
         } catch (e) {
           debug(TAG, 'Play video occure error: ' + e)
-
           let msg = 'VLC Web Plugin encountered error, please reload page.'
           layer.confirm(msg, {
             icon: 0,
@@ -102,7 +102,6 @@ class LiveViewArea extends Component {
         this.player.stop()
         this.player = null
         this.video.setAttribute('src', '')
-        // this.canvas.stopDraw()
         this.canvas.stop()
       } else {
         this.vlc.playlist.stop()
@@ -123,12 +122,11 @@ class LiveViewArea extends Component {
       console.log(args)
       return
     }
-
     this.canvas.startDrawFr()
     this.stopFr = initVa(
-      args,
-      this.canvas.onFrMessage.bind(this.canvas),
-      this.canvas.clearFr.bind(this.canvas)
+        args,
+        this.canvas.onFrMessage.bind(this.canvas),
+        this.canvas.clearFr.bind(this.canvas)
     )
   }
 
@@ -152,11 +150,12 @@ class LiveViewArea extends Component {
       console.log(args)
       return
     }
+
     this.canvas.startDrawMd()
     this.stopMd = initVa(
-      args,
-      this.canvas.onMdMessage.bind(this.canvas),
-      this.canvas.clearMd.bind(this.canvas)
+        args,
+        this.canvas.onMdMessage.bind(this.canvas),
+        this.canvas.clearMd.bind(this.canvas)
     )
   }
 
@@ -181,9 +180,9 @@ class LiveViewArea extends Component {
       return
     }
     this.stopCt = initVa(
-      args,
-      this.canvas.onCtMessage.bind(this.canvas),
-      this.canvas.clearCt.bind(this.canvas)
+        args,
+        this.canvas.onCtMessage.bind(this.canvas),
+        this.canvas.clearCt.bind(this.canvas)
     )
   }
 
@@ -217,105 +216,115 @@ class LiveViewArea extends Component {
     html += '<\/embed>';
 
     return (
-      <div className="bg" dangerouslySetInnerHTML={{ __html: html }}></div>
+        <div className="bg" dangerouslySetInnerHTML={{ __html: html }}></div>
     )
   }
 
   renderChromeVideo = () => {
     return (
-      <div className="bg">
-        <video id="rtsp-player" style={{display: 'none'}}></video>
-        <canvas height="540" width="960" id="canvas" style={{position:'relative'}}></canvas>
-      </div>
+        <div className="bg">
+          <video id="rtsp-player" style={{display: 'none'}}></video>
+          <canvas height="540" width="960" id="canvas" style={{position:'relative'}}></canvas>
+        </div>
     )
   }
 
   renderVlcPlugin = () => {
     let href = HOST + '/plugin/vlc_V2.2.1_setup.1430727715.exe'
     return (
-      <div style={{paddingTop: '300px', textAlign: 'center'}}>
-        <a style={{textDecoration: 'underline'}} href={href} target="_blank">
+        <div style={{paddingTop: '300px', textAlign: 'center'}}>
+          <a style={{textDecoration: 'underline'}} href={href} target="_blank">
             There is no VLC plugin,please download it.</a>
-      </div>
+        </div>
     )
   }
 
   componentDidMount () {
     const { isChrome } = this.props
-    if (isChrome) {
-      this.video = initChromePlayer(TAG, 'rtsp-player')
-      this.getVideoSetting(this)
-    } else {
-      this.vlc = initVlc(TAG, 'vlc')
-    }
-  }
-  getVideoSetting(obj) {
-    let resolution = $($(".videoSetting-1").find("span")[1]).html()
-    if (resolution.length == 0){
-      setTimeout(()=>{this.getVideoSetting(obj)}, 100)
-    }
-    else {
-      sessionStorage.setItem("selectChannel", $("#channel-select").find("select").val())
-      obj.canvas = new Canvas('canvas', obj.video, resolution)
-      obj.props.registerCanvas(obj.canvas)
-      obj.props.registerVideo(obj.video)
-    }
   }
   componentWillReceiveProps(nextProps){
-    this.initPlayerSd(nextProps.videoSetting, nextProps.selectChannel)
-  }
-  initPlayerSd = (setting, channel) => {
-    const { isChrome } = this.props
+    const {
+        isChrome,liveStatus:CLS,
+        playStatus:CPS,
+        videoSetting: CVS,
+        replay: CRP
+    } = this.props
+    const {
+        liveStatus:NLS,
+        playStatus:NPS,
+        videoSetting: NVS,
+        replay: NRP
+    } = nextProps
+
     if (isChrome) {
-      let selectChannel = sessionStorage.getItem("selectChannel")
-      if(channel.selected != selectChannel && selectChannel != null) {
+      if(NPS && CPS !== NPS){
+        this.stopPlay()
+      }
+      if(CVS !== NVS){
+        const {resolution ,resolutionSelected} = NVS
+        let type = resolution[resolutionSelected]
         try{
-          let {resolution ,resolutionSelected} = setting
-          let type = 0
-          if(resolution.length > 0){
-            type = resolution[resolutionSelected]
-          }
-          if(type == 0) return
           this.video = initChromePlayer(TAG, 'rtsp-player')
           this.canvas = new Canvas('canvas', this.video, type)
           this.props.registerCanvas(this.canvas)
           this.props.registerVideo(this.video)
         } catch(err){
-          console.log(err);
+          console.log(err)
         }
       }
-    } else {
+      else if (NRP && CRP !== NRP) {
+        let type = ""
+        if(NRP === 1){
+          type =  "4K"
+        }
+        else if (NRP === 2){
+          type = "480P"
+        }
+        if(type) {
+          try{
+            this.video = initChromePlayer(TAG, 'rtsp-player')
+            this.canvas = new Canvas('canvas', this.video, type)
+            this.props.registerCanvas(this.canvas)
+            this.props.registerVideo(this.video)
+            setTimeout(() => {this.startPlay()}, 200)
+          } catch(err){
+            console.log(err)
+          }
+        }
+      }
+    }else{
       this.vlc = initVlc(TAG, 'vlc')
     }
   }
+
   shouldComponentUpdate (nextProps) {
     const {
-      isChrome, liveStatus: CLS,
-      faceRecognitionLiveStatus: CFRS,
-      motionDetectionLiveStatus: CMDS,
-      cameraTamperLiveStatus: CCTS
+        isChrome, liveStatus: CLS,
+        faceRecognitionLiveStatus: CFRS,
+        motionDetectionLiveStatus: CMDS,
+        cameraTamperLiveStatus: CCTS
     } = this.props
     const {
-      liveStatus: NLS,
-      faceRecognitionLiveStatus: NFRS,
-      motionDetectionLiveStatus: NMDS,
-      cameraTamperLiveStatus: NCTS
+        liveStatus: NLS,
+        faceRecognitionLiveStatus: NFRS,
+        motionDetectionLiveStatus: NMDS,
+        cameraTamperLiveStatus: NCTS
     } = nextProps
     return CLS !== NLS || CFRS !== NFRS || CMDS !== NMDS || CCTS !== NCTS
   }
 
   componentWillUpdate (nextProps) {
     const {
-      isChrome, liveStatus: CLS,
-      faceRecognitionLiveStatus: CFRS,
-      motionDetectionLiveStatus: CMDS,
-      cameraTamperLiveStatus: CCTS,
+        isChrome, liveStatus: CLS,
+        faceRecognitionLiveStatus: CFRS,
+        motionDetectionLiveStatus: CMDS,
+        cameraTamperLiveStatus: CCTS,
     } = this.props
     const {
-      liveStatus: NLS,
-      faceRecognitionLiveStatus: NFRS,
-      motionDetectionLiveStatus: NMDS,
-      cameraTamperLiveStatus: NCTS,
+        liveStatus: NLS,
+        faceRecognitionLiveStatus: NFRS,
+        motionDetectionLiveStatus: NMDS,
+        cameraTamperLiveStatus: NCTS,
     } = nextProps
     if (CLS !== NLS) {
       NLS ? this.startPlay() : this.stopPlay()
@@ -333,10 +342,10 @@ class LiveViewArea extends Component {
 
   componentWillUnmount () {
     const {
-      liveStatus,
-      faceRecognitionLiveStatus,
-      motionDetectionLiveStatus,
-      cameraTamperLiveStatus,
+        liveStatus,
+        faceRecognitionLiveStatus,
+        motionDetectionLiveStatus,
+        cameraTamperLiveStatus,
     } = this.props
     faceRecognitionLiveStatus && this.stopFaceRecognition()
     motionDetectionLiveStatus && this.stopMotionDetection()
@@ -346,9 +355,9 @@ class LiveViewArea extends Component {
 
   render () {
     return (
-      <div id="live-view-area">
-        {this.renderVideo()}
-      </div>
+        <div id="live-view-area">
+          {this.renderVideo()}
+        </div>
     )
   }
 }
@@ -357,11 +366,13 @@ const mapStateToProps = state => ({
   isChrome: state.live.isChrome,
   hasVlcPlugin: state.live.hasVlcPlugin,
   liveStatus: state.live.liveStatus,
+  replay: state.recording.replay,
+  playStatus: state.recording.playStatus,
   faceRecognitionLiveStatus: state.faceRecognition.faceRecognitionLiveStatus,
   motionDetectionLiveStatus: state.motionDetection.motionDetectionLiveStatus,
   cameraTamperLiveStatus: state.cameraTamper.cameraTamperLiveStatus,
-  liveRtspUrl: state.preview.rtspUrl,
-  liveProxyUrl: state.preview.proxyUrl,
+  liveRtspUrl: state.recording.rtspUrl ? state.recording.rtspUrl : state.preview.rtspUrl,
+  liveProxyUrl: state.recording.proxyUrl ? state.recording.proxyUrl : state.preview.proxyUrl,
   vam: state.vam,
   videoSetting:state.video.setting,
   selectChannel:state.channel

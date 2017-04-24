@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import LoginContainer from './container'
 
 export default {

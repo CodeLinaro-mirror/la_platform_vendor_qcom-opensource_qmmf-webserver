@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetChannel, sendPostChannel } from 'src/ajax'
 
 export const REQUEST_CHANNEL = 'REQUEST_CHANNEL'

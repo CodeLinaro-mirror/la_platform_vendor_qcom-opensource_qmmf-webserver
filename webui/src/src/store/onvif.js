@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetOnvif, sendPostOnvif } from 'src/ajax'
 
 export const REQUEST_ONVIF = 'REQUEST_ONVIF'
@@ -103,7 +104,8 @@ export function closeOnvif () {
 const initialState = {
     isFetching: false,
     isActive: false,
-    switchStatus: false
+    switchStatus: false,
+    promptState: false
 }
 
 export default function onvifReducer (state = initialState, action) {
@@ -114,7 +116,13 @@ export default function onvifReducer (state = initialState, action) {
             break
         case RECEIVE_ONVIF:
             let switchStatus = action.payload.switchStatus
-            return Object.assign({}, state, { isFetching: false, switchStatus: switchStatus })
+            let init_status = window.localStorage.getItem("init_status")
+            let promptState = false
+            if(switchStatus && init_status == 1){
+                window.localStorage.setItem("init_status",0)
+                promptState = true
+            }
+            return Object.assign({}, state, { isFetching: false, switchStatus: switchStatus ,promptState: promptState })
             break
         case POST_RECEIVE_ONVIF:
             return Object.assign({}, state, { isFetching: false })

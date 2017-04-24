@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import styles from './Radio.sass'
 import classNames from 'classnames/bind'

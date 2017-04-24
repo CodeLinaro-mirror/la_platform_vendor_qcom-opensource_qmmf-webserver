@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import LiveViewContainer from './container'
 
 export default {

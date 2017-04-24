@@ -2,7 +2,7 @@
 import {Log} from 'bp_logger';
 
 export class RTP {
-    constructor(pkt/*uint8array*/, sdp) {
+    constructor(pkt, sdp) {
         let bytes = new DataView(pkt.buffer, pkt.byteOffset);
 
         this.version   = bytes.getUint8(0) >>> 6;

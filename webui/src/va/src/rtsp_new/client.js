@@ -27,7 +27,6 @@ export class RTSPClientSM extends StateMachine {
 
     this.reset();
 
-    //设置状态机
     this.addState(RTSPClientSM.STATE_INITIAL, {}).addState(RTSPClientSM.STATE_OPTIONS, {
       activate: this.sendOptions,
       finishTransition: this.onOptions

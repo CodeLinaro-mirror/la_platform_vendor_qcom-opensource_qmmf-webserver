@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component } from 'react'
 
 const RightBar = props => (

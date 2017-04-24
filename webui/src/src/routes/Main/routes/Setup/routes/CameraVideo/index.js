@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import CameraVideoContainer from './container'
 
 export default {

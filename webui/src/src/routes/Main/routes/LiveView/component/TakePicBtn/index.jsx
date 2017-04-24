@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component } from 'react'
 import { sendPostTakingPictures } from 'src/ajax'
 import { changePaddingStatus } from 'store/padding'

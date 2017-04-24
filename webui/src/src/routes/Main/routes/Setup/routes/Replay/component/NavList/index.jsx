@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import styles from './navList.sass'
 import Item from './Item'

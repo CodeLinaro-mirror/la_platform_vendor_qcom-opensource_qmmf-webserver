@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import { connect } from 'react-redux'
 import { setChannel } from 'store/channel'
@@ -86,7 +87,6 @@ class ChannelSelect extends Component {
       setTimeout(() => {
         changePaddingStatus(false)
       }, 200)
-      sessionStorage.setItem("selectChannel", value)
       if( $("#record_time").length > 0 ) $("#record_time").remove()
     } catch (error) {
       !error.deal && console.log(error)

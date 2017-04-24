@@ -3,7 +3,7 @@ export class Url {
     static parse(url) {
         var ret = {};
 
-        var regex = /^([^:]+):\/\/([^\/]+)(.*)$/;  //protocol, login, urlpath
+        var regex = /^([^:]+):\/\/([^\/]+)(.*)$/;
         var result = regex.exec(url);
 
         ret.full = url;
