@@ -30,7 +30,6 @@
 #define LOG_TAG "HTTPInterface"
 
 #include <qmmf-sdk/qmmf_recorder.h>
-#include <qmmf-sdk/qmmf_recorder_params.h>
 #include <qmmf_rtsp_server_interface.h>
 #include <qmmf_mux_interface.h>
 #include <qmmf_vam_interface.h>
@@ -155,10 +154,16 @@ class HTTPInterface : public VAMCb {
                                     qmmf_video_track_param track_parm);
   static int32_t DeleteVideoTrackOp(struct qmmf_module_t *module,
                                uint32_t session_id, uint32_t track_id);
+  static int32_t SetVideoTrackParamOp(struct qmmf_module_t *module,
+                                      uint32_t session_id, uint32_t track_id,
+                                      qmmf_track_param param);
   static int32_t CreateAudioTrackOp(struct qmmf_module_t *module,
                                     qmmf_audio_track_param track_parm);
   static int32_t DeleteAudioTrackOp(struct qmmf_module_t *module,
                                     uint32_t session_id, uint32_t track_id);
+  static int32_t SetAudioTrackParamOp(struct qmmf_module_t *module,
+                                      uint32_t session_id, uint32_t track_id,
+                                      qmmf_track_param param);
   static int32_t StartSessionOp(struct qmmf_module_t *module,
                                 uint32_t session_id);
   static int32_t StopSessionOp(struct qmmf_module_t *module,
@@ -216,8 +221,12 @@ class HTTPInterface : public VAMCb {
   int32_t DeleteSession(uint32_t session_id);
   int32_t CreateVideoTrack(qmmf_video_track_param track_parms);
   int32_t DeleteVideoTrack(uint32_t session_id, uint32_t track_id);
+  int32_t SetVideoTrackParam(uint32_t session_id, uint32_t track_id,
+                             qmmf_track_param param);
   int32_t CreateAudioTrack(qmmf_audio_track_param track_parms);
   int32_t DeleteAudioTrack(uint32_t session_id, uint32_t track_id);
+  int32_t SetAudioTrackParam(uint32_t session_id, uint32_t track_id,
+                             qmmf_track_param param);
   int32_t StartSession(uint32_t session_id);
   int32_t StopSession(uint32_t session_id, uint32_t flush);
   qmmf_image_result CaptureImage(qmmf_image_param image_param);
@@ -275,6 +284,8 @@ class HTTPInterface : public VAMCb {
                             BufferDescriptor &buffer) override;
   int32_t SendVAMMeta(uint32_t session_id, uint32_t track_id,
                       const char *metaString, size_t size, int64_t pts) override;
+  param_type ValidateParamType(CodecParamType param);
+  CodecParamType SetCodecParamType(param_type type);
   void RecorderEventCb(EventType event_type, void *event_data,
                        size_t event_data_size);
   void SessionEventCb(EventType event_type, void *event_data,
@@ -480,12 +491,14 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->delete_session = HTTPInterface::DeleteSessionOp;
   module->create_video_track = HTTPInterface::CreateVideoTrackOp;
   module->delete_video_track = HTTPInterface::DeleteVideoTrackOp;
+  module->set_video_track_param = HTTPInterface::SetVideoTrackParamOp;
   module->start_session = HTTPInterface::StartSessionOp;
   module->stop_session = HTTPInterface::StopSessionOp;
   module->capture_image = HTTPInterface::CaptureImageOp;
   module->get_status = HTTPInterface::GetStatusOp;
   module->create_audio_track = HTTPInterface::CreateAudioTrackOp;
   module->delete_audio_track = HTTPInterface::DeleteAudioTrackOp;
+  module->set_audio_track_param = HTTPInterface::SetAudioTrackParamOp;
   module->vam_config = HTTPInterface::VAMConfigOp;
   module->vam_remove_config = HTTPInterface::VAMRemoveConfigOp;
   module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
@@ -675,6 +688,44 @@ int32_t HTTPInterface::DeleteAudioTrackOp(struct qmmf_module_t *module,
   HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
 
   return httpIntf->DeleteAudioTrack(session_id, track_id);
+}
+
+int32_t HTTPInterface::SetAudioTrackParamOp(struct qmmf_module_t *module,
+                                            uint32_t session_id,
+                                            uint32_t track_id,
+                                            qmmf_track_param param) {
+  if (nullptr == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (nullptr == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->SetAudioTrackParam(session_id, track_id, param);
+}
+
+int32_t HTTPInterface::SetVideoTrackParamOp(struct qmmf_module_t *module,
+                                            uint32_t session_id,
+                                            uint32_t track_id,
+                                            qmmf_track_param param) {
+  if (nullptr == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (nullptr == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
+
+  return httpIntf->SetVideoTrackParam(session_id, track_id, param);
 }
 
 int32_t HTTPInterface::StartSessionOp(struct qmmf_module_t *module,
@@ -1418,6 +1469,102 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
   return ret;
 }
 
+// The purpose of this method is to ensure that CodecParamType and param_type
+// enums are exactly the same.
+param_type HTTPInterface::ValidateParamType(CodecParamType param) {
+  param_type type;
+  switch (param) {
+    case CodecParamType::kBitRateType:
+      type = kBitRateType;
+      break;
+    case CodecParamType::kFrameRateType:
+      type = kFrameRateType;
+      break;
+    case CodecParamType::kInsertIDRType:
+      type = kInsertIDRType;
+      break;
+    case CodecParamType::kIDRIntervalType:
+      type = kIDRIntervalType;
+      break;
+    case CodecParamType::kCamFrameCropType:
+      type = kCamFrameCropType;
+      break;
+    case CodecParamType::kMarkLtrType:
+      type = kMarkLtrType;
+      break;
+    case CodecParamType::kUseLtrType:
+      type = kUseLtrType;
+      break;
+    case CodecParamType::kAudioEffectsParamType:
+      type = kAudioEffectsParamType;
+      break;
+    case CodecParamType::kAudioVolumeParamType:
+      type = kAudioVolumeParamType;
+      break;
+    case CodecParamType::kDecodeOperatingRate:
+      type = kDecodeOperatingRate;
+      break;
+    case CodecParamType::kEnableFrameRepeat:
+      type = kEnableFrameRepeat;
+      break;
+  }
+  return type;
+}
+
+CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
+  CodecParamType param;
+  switch (type) {
+    case kBitRateType:
+      param = CodecParamType::kBitRateType;
+      break;
+    case kFrameRateType:
+      param = CodecParamType::kFrameRateType;
+      break;
+    case kInsertIDRType:
+      param = CodecParamType::kInsertIDRType;
+      break;
+    case kIDRIntervalType:
+      param = CodecParamType::kIDRIntervalType;
+      break;
+    case kCamFrameCropType:
+      param = CodecParamType::kCamFrameCropType;
+      break;
+    case kMarkLtrType:
+      param = CodecParamType::kMarkLtrType;
+      break;
+    case kUseLtrType:
+      param = CodecParamType::kUseLtrType;
+      break;
+    case kAudioEffectsParamType:
+      param = CodecParamType::kAudioEffectsParamType;
+      break;
+    case kAudioVolumeParamType:
+      param = CodecParamType::kAudioVolumeParamType;
+      break;
+    case kDecodeOperatingRate:
+      param = CodecParamType::kDecodeOperatingRate;
+      break;
+    case kEnableFrameRepeat:
+      param = CodecParamType::kEnableFrameRepeat;
+      break;
+  }
+  return param;
+}
+
+int32_t HTTPInterface::SetVideoTrackParam(uint32_t session_id, uint32_t track_id,
+                                          qmmf_track_param param) {
+  CodecParamType param_type = SetCodecParamType(param.type);
+
+  auto ret = recorder_.SetVideoTrackParam(session_id, track_id, param_type,
+                                          param.param, param.param_size);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Unable to set video track param: %d", __func__, ret);
+    return ret;
+  }
+
+  return ret;
+}
+
 int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   AudioTrackCreateParam audio_track_params;
   memset(&audio_track_params, 0, sizeof(audio_track_params));
@@ -1559,6 +1706,20 @@ int32_t HTTPInterface::DeleteAudioTrack(uint32_t session_id,
     ALOGE("%s: No status data for track id: %d", __func__,
                track_id);
     ret = BAD_VALUE;
+  }
+
+  return ret;
+}
+
+int32_t HTTPInterface::SetAudioTrackParam(uint32_t session_id, uint32_t track_id,
+                                          qmmf_track_param param) {
+  CodecParamType param_type = SetCodecParamType(param.type);
+
+  auto ret = recorder_.SetAudioTrackParam(session_id, track_id, param_type,
+                                          param.param, param.param_size);
+  if (NO_ERROR != ret) {
+    ALOGE("%s: Unable to set audio track param: %d", __func__, ret);
+    return ret;
   }
 
   return ret;
