@@ -1,4 +1,4 @@
-#!/binbash
+#!/bin/bash
 
 # Copyright (c) 2016, The Linux Foundation. All rights reserved.
 #
@@ -47,7 +47,7 @@ curl 'http://localhost:4000/createsession' -H 'Content-Type: application/x-www-f
 printf "\n"
 
 printf "\nCreate a video track\n"
-curl 'http://localhost:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data "camera_id=$CAMERA_ID&track_id=1&session_id=1&track_width=1920&track_height=1080&track_codec=1&bitrate=10000000&framerate=30&track_output=0&low_power_mode=0" -i
+curl 'http://localhost:4000/createvideotrack' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data "camera_id=$CAMERA_ID&track_id=1&session_id=1&track_width=1920&track_height=1080&track_codec=1&bitrate=10000000&framerate=30.0&track_output=0&low_power_mode=0" -i
 printf "\n"
 
 printf "\nStart a session\n"
