@@ -145,6 +145,8 @@ typedef struct OverlayTimeEntry_t {
   qmmf_overlay_time entry;
 } OverlayTimeEntry;
 
+static const int kSnapshotTimeout = 4; // 4 sec.
+
 class HTTPInterface : public VAMCb {
  public:
 
@@ -1146,7 +1148,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
-  video_track_param.out_device    = 0x01;
   video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
       false : true;
   switch (track_parms.codec) {
@@ -1498,7 +1499,6 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   audio_track_params.in_devices_num = 0;
   audio_track_params.in_devices[audio_track_params.in_devices_num++] =
     static_cast<DeviceId>(AudioDeviceId::kBuiltIn);
-  audio_track_params.out_device  = 0;
   audio_track_params.flags       = 0;
 
   audio_track_params.sample_rate = track_parms.sample_rate;
@@ -1772,8 +1772,16 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
     goto exit;
   }
 
+  int ret;
+  struct timespec tv;
+  clock_gettime(CLOCK_MONOTONIC, &tv);
+  tv.tv_sec += kSnapshotTimeout;
   while(!snapshot_completed_) {
-    pthread_cond_wait(&snapshot_cond_, &snapshot_lock_);
+    ret = pthread_cond_timedwait(&snapshot_cond_, &snapshot_lock_, &tv);
+    if (ret == ETIMEDOUT) {
+        ALOGE("%s: Failed! Capture image timeout in %d seconds\n", __func__, kSnapshotTimeout);
+        goto exit;
+    }
   }
 
 exit:
