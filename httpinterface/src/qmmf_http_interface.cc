@@ -317,6 +317,8 @@ class HTTPInterface : public VAMCb {
                     std::vector<MetaData> meta_data);
   void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
                   BufferDescriptor buffer, MetaData meta_data);
+  void CameraCb(uint32_t camera_id,
+                const CameraMetadata &result);
 #ifdef QMMF_LE_BUILD
   int32_t RaveTrackResolutionChangeCb(uint32_t width, uint32_t height,
                                       uint32_t framerate, uint32_t bitrate);
@@ -341,9 +343,11 @@ class HTTPInterface : public VAMCb {
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
   pthread_mutex_t snapshot_lock_;
+  pthread_mutex_t aec_converge_lock_;
   qmmf_image_result snapshot_result_;
   bool snapshot_completed_;
   pthread_cond_t snapshot_cond_;
+  pthread_cond_t aec_converge_cond_;
 #ifdef QMMF_LE_BUILD
   qmmf_video_track_param rave_track_param_store_;
   bool rave_track_initialized_ = false;
@@ -359,7 +363,7 @@ class HTTPInterface : public VAMCb {
   SurfaceBuffer surface_buffer_;
   bool display_started_;
   uint32_t dsi_counter_ = 0;
-
+  bool aec_converged_;
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
@@ -458,7 +462,8 @@ qmmf_http_interface QMMF_MODULE = {
 }
 
 HTTPInterface::HTTPInterface() :
-    snapshot_completed_(false) {
+    snapshot_completed_(false),
+    aec_converged_(false){
   pthread_condattr_t snapshot_cond_attr;
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
   pthread_mutex_init(&snapshot_lock_, nullptr);
@@ -466,6 +471,8 @@ HTTPInterface::HTTPInterface() :
   pthread_condattr_setclock(&snapshot_cond_attr,CLOCK_MONOTONIC);
   pthread_cond_init(&snapshot_cond_, &snapshot_cond_attr);
   pthread_condattr_destroy(&snapshot_cond_attr);
+  pthread_mutex_init(&aec_converge_lock_, nullptr);
+  pthread_cond_init(&aec_converge_cond_, nullptr);
   vam_interface_ = VAMInterfaceFactory::NewInstance(this);
   assert(nullptr != vam_interface_);
 }
@@ -473,7 +480,8 @@ HTTPInterface::HTTPInterface() :
 HTTPInterface::~HTTPInterface() {
   pthread_mutex_destroy(&snapshot_lock_);
   pthread_cond_destroy(&snapshot_cond_);
-
+  pthread_mutex_destroy(&aec_converge_lock_);
+  pthread_cond_destroy(&aec_converge_cond_);
   if (!muxers_.isEmpty()) {
     for (size_t i = 0; i < muxers_.size(); i++) {
       MuxInterface *mux = muxers_.valueAt(i);
@@ -1106,8 +1114,10 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
   params.zsl_width = start_parms.zsl_width;
   params.zsl_mode = start_parms.zsl_mode;
   params.zsl_queue_depth = start_parms.zsl_queue_depth;
-
-  auto ret = recorder_.StartCamera(camera_id, params);
+  CameraResultCb result_cb = [&] (uint32_t camera_id,
+                                  const CameraMetadata &result) {
+                                  CameraCb(camera_id, result);};
+  auto ret = recorder_.StartCamera(camera_id, params, result_cb);
   if (NO_ERROR == ret) {
     Mutex::Autolock l(lock_);
     ssize_t idx = cameras_.indexOfKey(camera_id);
@@ -1911,6 +1921,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 }
 
 qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
+  ALOGI("%s : %s : Enter ",LOG_TAG,__func__);
   std::vector<CameraMetadata> meta;
   ImageParam image_param;
   memset(&image_param, 0x0, sizeof image_param);
@@ -1925,10 +1936,15 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   ImageCaptureCb cb = [&] (uint32_t camera_id, uint32_t image_sequence_count,
       BufferDescriptor buffer, MetaData meta_data) {
       SnapshotCb(camera_id, image_sequence_count, buffer, meta_data); };
-
+  ALOGD("%s : %s : Waiting For AEC ",LOG_TAG,__func__);
+  pthread_mutex_lock(&aec_converge_lock_);
+  while(!aec_converged_) {
+    pthread_cond_wait(&aec_converge_cond_, &aec_converge_lock_);
+  }
+  pthread_mutex_unlock(&aec_converge_lock_);
+  ALOGD("%s : %s : Waiting For AEC Done ",LOG_TAG,__func__);
   pthread_mutex_lock(&snapshot_lock_);
   snapshot_completed_ = false;
-
   // Only 1 image at a time is supported for now.
   auto status = recorder_.CaptureImage(image_args.camera_id, image_param,
                                        1, meta, cb);
@@ -3483,10 +3499,28 @@ exit:
 
   pthread_mutex_lock(&snapshot_lock_);
   snapshot_completed_ = true;
+  aec_converged_ = false;
   pthread_cond_signal(&snapshot_cond_);
   pthread_mutex_unlock(&snapshot_lock_);
 
   recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
+}
+
+void HTTPInterface::CameraCb(uint32_t camera_id,
+              const CameraMetadata &result) {
+  if (aec_converged_ == false) {
+    camera_metadata_ro_entry aec_stat;
+    aec_stat = result.find(ANDROID_CONTROL_AE_STATE);
+    if ((aec_stat.count > 0) && ((aec_stat.data.u8[0]
+        == ANDROID_CONTROL_AE_STATE_CONVERGED) || (aec_stat.data.u8[0]
+        == ANDROID_CONTROL_AE_STATE_LOCKED))) {
+      ALOGD("%s:%s: AEC Value Converged for Camera id(%d)", LOG_TAG, __func__,camera_id);
+      aec_converged_ = true;
+      pthread_cond_signal(&aec_converge_cond_);
+    } else {
+      ALOGD("%s:%s: AEC Value still not converged for Camera id(%d)", LOG_TAG, __func__,camera_id);
+    }
+  }
 }
 
 #ifdef QMMF_LE_BUILD
