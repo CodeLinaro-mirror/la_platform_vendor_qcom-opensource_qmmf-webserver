@@ -632,6 +632,26 @@ func queryUintParam(r *http.Request, param string) (ret C.uint32_t,
     return
 }
 
+func queryFloatParam(r *http.Request, param string) (ret C.float,
+    err int, res Result) {
+    var value = r.PostFormValue(param)
+    err = 0
+    if 0 < len(value) {
+        var floatValue, status = strconv.ParseFloat(value, 32)
+        if nil != status {
+            res = Result {"Error converting string to float", ErrorTrue}
+            err = -1
+        } else {
+            ret = C.float(floatValue)
+        }
+    } else {
+        res = Result {"Parameter missing", ErrorTrue}
+        err = -1
+    }
+
+    return
+}
+
 func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
@@ -989,7 +1009,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    params.framerate, err, res = queryUintParam(r, input_params.Framerate)
+    params.framerate, err, res = queryFloatParam(r, input_params.Framerate)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
