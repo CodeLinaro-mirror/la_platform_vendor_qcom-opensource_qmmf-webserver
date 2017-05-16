@@ -90,6 +90,9 @@ const (
     __stop_camera_URL        string = "http://127.0.0.1:4000/stopcamera"
     __delete_session_URL     string = "http://127.0.0.1:4000/deletesession"
     __create_multicamera_URL string = "http://127.0.0.1:4000/createmulticamera"
+    __audio_player_connect_URL string = "http://127.0.0.1:4000/audioplayerconnect"
+    __audio_player_prepare_URL string = "http://127.0.0.1:4000/audioplayerprepare"
+    __audio_player_start_URL   string = "http://127.0.0.1:4000/audioplayerstart"
 
     // cmd
     __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
@@ -602,6 +605,40 @@ func __initWifiAPMode() {
     IsWifiAPMode = (C.get_wifi_mode() == 1)
 }
 
+func __audio_connect() bool {
+    respCnn := Http_post(__audio_player_connect_URL, nil)
+
+    return Get_resp_ret(respCnn)
+}
+
+func __audio_prepare() bool {
+    respCnn := Http_post(__audio_player_prepare_URL, nil)
+
+    return Get_resp_ret(respCnn)
+}
+
+func __audio_start() bool {
+    respCnn := Http_post(__audio_player_start_URL, nil)
+
+    return Get_resp_ret(respCnn)
+}
+
+func __start_audio_player() bool {
+    if !__audio_connect() {
+        return false
+    }
+
+    if !__audio_prepare() {
+        return false
+    }
+
+    if !__audio_start() {
+        return false
+    }
+
+    return true
+}
+
 func __create_trackid() int {
     trackid++
     return trackid
@@ -632,6 +669,9 @@ func InitCamera() {
     __sync_onvif()
     // sync audio config
     __sync_audio_config()
+    // start audio player
+    ret := __start_audio_player()
+    log.Printf("Audio player start:%v\n", ret)
 }
 
 func InitConnection() {
