@@ -45,6 +45,7 @@ import (
     "strings"
     "sync"
     "sort"
+    "regexp"
 )
 
 type Files_conf []map[string]string
@@ -150,7 +151,12 @@ func Scan_media_file() {
             // image
             if path.Ext(file) == ".jpeg" ||
                 path.Ext(file) == ".jpg" {
-                imageFiles = append(imageFiles, file)
+
+                matched, _ := regexp.MatchString("dist", file)
+
+                if (!matched) {
+                    imageFiles = append(imageFiles, file)
+                }
                 return nil
             }
             return nil
