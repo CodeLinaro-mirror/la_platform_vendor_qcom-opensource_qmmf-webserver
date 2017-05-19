@@ -36,6 +36,7 @@
 #include <utils/Mutex.h>
 #include <utils/Condition.h>
 #include <cutils/properties.h>
+#include <dlfcn.h>
 
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
@@ -52,6 +53,113 @@ namespace vaminterface {
 
 using namespace jpegencoder;
 using namespace database;
+typedef int32_t (*vaapi_init_t)(const vaapi_source_info *, const char *);
+typedef int32_t (*vaapi_deinit_t)();
+typedef int32_t (*vaapi_set_config_t)(struct vaapi_configuration *);
+typedef int32_t (*vaapi_del_config_t)(struct vaapi_configuration *);
+typedef int32_t (*vaapi_enroll_obj_t)(vaapi_event_type,
+                                      vaapi_enrollment_info *);
+typedef int32_t (*vaapi_run_t)();
+typedef int32_t (*vaapi_stop_t)();
+typedef int32_t (*vaapi_process_t)(struct vaapi_frame_info *);
+typedef int32_t (*vaapi_register_event_cb_t)(vaapi_event_cb_func, void *);
+typedef int32_t (*vaapi_register_metadata_cb_t)(vaapi_metadata_cb_func, void *);
+typedef int32_t (*vaapi_register_snapshot_cb_t)(vaapi_snapshot_cb_func, void *);
+typedef int32_t (*vaapi_register_frame_processed_cb_t)(
+                            vaapi_frame_processed_cb_func, void *);
+typedef int32_t (*vaapi_is_event_type_supported_t)(vaapi_event_type, uint8_t *);
+typedef int32_t (*vaapi_convert_metadata_to_json_t)(
+                                    const struct vaapi_metadata_frame *,
+                                    char *,
+                                    uint32_t);
+typedef int32_t (*vaapi_convert_event_to_json_t)(const struct vaapi_event *,
+                                                 char *,
+                                                 uint32_t);
+typedef int32_t (*vaapi_convert_metadata_to_json_t)(
+                                    const struct vaapi_metadata_frame *,
+                                    char *,
+                                    uint32_t);
+typedef int32_t (*vaapi_convert_event_to_json_t)(
+                                    const struct vaapi_event *,
+                                    char *,
+                                    uint32_t);
+
+vaapi_init_t                        vaapi_init = nullptr;
+vaapi_deinit_t                      vaapi_deinit = nullptr;
+vaapi_set_config_t                  vaapi_set_config = nullptr;
+vaapi_del_config_t                  vaapi_del_config = nullptr;
+vaapi_enroll_obj_t                  vaapi_enroll_obj = nullptr;
+vaapi_run_t                         vaapi_run = nullptr;
+vaapi_stop_t                        vaapi_stop = nullptr;
+vaapi_process_t                     vaapi_process = nullptr;
+vaapi_register_event_cb_t           vaapi_register_event_cb = nullptr;
+vaapi_register_metadata_cb_t        vaapi_register_metadata_cb = nullptr;
+vaapi_register_snapshot_cb_t        vaapi_register_snapshot_cb = nullptr;
+vaapi_register_frame_processed_cb_t vaapi_register_frame_processed_cb = nullptr;
+vaapi_is_event_type_supported_t     vaapi_is_event_type_supported = nullptr;
+vaapi_convert_metadata_to_json_t    vaapi_convert_metadata_to_json = nullptr;
+vaapi_convert_event_to_json_t       vaapi_convert_event_to_json = nullptr;
+void *vaapi_lib_handle = nullptr;
+
+void initVaapiLib() {
+  if (vaapi_lib_handle) {
+    return;
+  }
+
+#ifdef ANDROID
+  void *lptr = dlopen("libVAManager.so", RTLD_NOW);
+#else
+  void *lptr = dlopen("libVAManager.so.0", RTLD_NOW);
+#endif
+  if (!lptr) {
+    ALOGE("%s: can't load libVAManager library", __func__);
+    return;
+  }
+
+  vaapi_init = (vaapi_init_t)dlsym(lptr, "vaapi_init");
+  vaapi_deinit = (vaapi_deinit_t)dlsym(lptr, "vaapi_deinit");
+  vaapi_set_config = (vaapi_set_config_t)dlsym(lptr, "vaapi_set_config");
+  vaapi_del_config = (vaapi_del_config_t)dlsym(lptr, "vaapi_del_config");
+  vaapi_enroll_obj = (vaapi_enroll_obj_t)dlsym(lptr, "vaapi_enroll_obj");
+  vaapi_run = (vaapi_run_t)dlsym(lptr, "vaapi_run");
+  vaapi_stop = (vaapi_stop_t)dlsym(lptr, "vaapi_stop");
+  vaapi_process = (vaapi_process_t)dlsym(lptr, "vaapi_process");
+  vaapi_register_event_cb = (vaapi_register_event_cb_t)dlsym(lptr,
+                                              "vaapi_register_event_cb");
+  vaapi_register_metadata_cb = (vaapi_register_metadata_cb_t)dlsym(lptr,
+                                              "vaapi_register_metadata_cb");
+  vaapi_register_snapshot_cb = (vaapi_register_snapshot_cb_t)dlsym(lptr,
+                                              "vaapi_register_snapshot_cb");
+  vaapi_register_frame_processed_cb =
+          (vaapi_register_frame_processed_cb_t)dlsym(lptr,
+                                          "vaapi_register_frame_processed_cb");
+  vaapi_is_event_type_supported = (vaapi_is_event_type_supported_t)dlsym(lptr,
+                                          "vaapi_is_event_type_supported");
+  vaapi_convert_metadata_to_json = (vaapi_convert_metadata_to_json_t)dlsym(lptr,
+                                          "vaapi_convert_metadata_to_json");
+  vaapi_convert_event_to_json = (vaapi_convert_event_to_json_t)dlsym(lptr,
+                                          "vaapi_convert_event_to_json");
+
+  if (vaapi_init                        &&
+      vaapi_deinit                      &&
+      vaapi_set_config                  &&
+      vaapi_del_config                  &&
+      vaapi_enroll_obj                  &&
+      vaapi_run                         &&
+      vaapi_stop                        &&
+      vaapi_process                     &&
+      vaapi_register_event_cb           &&
+      vaapi_register_metadata_cb        &&
+      vaapi_register_snapshot_cb        &&
+      vaapi_register_frame_processed_cb &&
+      vaapi_is_event_type_supported     &&
+      vaapi_convert_event_to_json       &&
+      vaapi_convert_metadata_to_json) {
+    vaapi_lib_handle = lptr;
+  } else {
+    dlclose(lptr);
+  }
+}
 
 typedef struct VAMContext_t {
   VAMContext_t() = delete;
@@ -149,7 +257,11 @@ VAMInterface *VAMInterfaceFactory::NewInstance(VAMCb *vam_cb) {
   return static_cast<VAMInterface *>(new_instance);
 }
 
+#ifdef ANDROID
+const char VAMInstance::kVAMDynamicPath[] = "/system/vendor/lib/vam_engines";
+#else
 const char VAMInstance::kVAMDynamicPath[] = "/usr/lib/vam_engines";
+#endif
 const char VAMInstance::kVAMDataPath[] = "/data/misc/camera";
 const nsecs_t VAMInstance::kWaitDuration = 1000000000; // 1 sec.
 
@@ -161,6 +273,7 @@ VAMInstance::VAMInstance(VAMCb *vam_cb) :
     vam_video_log_duration_(DEFAULT_VAM_VIDEO_LOG_DURATION),
     vam_video_log_size_(0){
   memset(&vam_config_, 0, sizeof(vam_config_));
+  initVaapiLib();
 }
 
 VAMInstance::~VAMInstance() {
@@ -374,6 +487,11 @@ int32_t VAMInstance::InitVAM(const uint32_t session_id,
                              const uint32_t track_id) {
   int32_t ret = NO_ERROR;
   Mutex::Autolock l(vam_config_context_lock_);
+  if (!vaapi_lib_handle) {
+    ALOGE("%s: Failed to load libVAManager", __func__);
+    return NAME_NOT_FOUND;
+  }
+
   if (!vam_context_.present) {
     vam_context_.present = true;
     vam_context_.session_id = session_id;
@@ -640,9 +758,20 @@ int32_t VAMInstance::VAMEvent(struct vaapi_event *event) {
     return VAM_NULLPTR;
   }
 
-  std::string eventString = getStrFromEvent(event);
+  int32_t ret;
+  uint32_t eventStringSize = 0;
+  char *eventString = nullptr;
+
+  do {
+    if (eventString) delete [] eventString;
+    eventStringSize += 100;
+    eventString = new char[eventStringSize];
+    ret = vaapi_convert_event_to_json(event, eventString, eventStringSize);
+  } while (ret == VAM_STR_OVERSIZE);
+
   vam_cb_->SendVAMMeta(vam_context_.session_id, vam_context_.track_id,
-                        eventString.c_str(), eventString.size(), event->pts);
+                       eventString, strlen(eventString), event->pts);
+  delete [] eventString;
 
   return VAM_OK;
 }
@@ -666,10 +795,22 @@ int32_t VAMInstance::VAMMetadata(struct vaapi_metadata_frame *frame) {
   }
 
   vam_event_db_.InsertMeta(frame);
-
   std::string metaString = getStrFromMetadataFrame(frame);
+
+  int32_t ret;
+  uint32_t frameStringSize = 0;
+  char *frameString = nullptr;
+
+  do {
+    if (frameString) delete [] frameString;
+    frameStringSize += 100;
+    frameString = new char[frameStringSize];
+    ret = vaapi_convert_metadata_to_json(frame, frameString, frameStringSize);
+  } while (ret == VAM_STR_OVERSIZE);
+
   vam_cb_->SendVAMMeta(vam_context_.session_id, vam_context_.track_id,
-                       metaString.c_str(), metaString.size(), frame->pts);
+                       frameString, strlen(frameString), frame->pts);
+  delete [] frameString;
 
   return VAM_OK;
 }
