@@ -76,8 +76,8 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
   int32_t ret = NO_ERROR;
 
   for (size_t i = 0; i < buffers.size(); i++) {
-    ret = vam_cb_->ReturnTrackBuffer(session_id,
-                                     track_id,
+    ret = vam_cb_->ReturnTrackBuffer(track_id,
+                                     session_id,
                                      buffers[i]);
     if (NO_ERROR != ret) {
       ALOGE("%s: ReturnTrackBuffer failed: %d!", __func__, ret);
