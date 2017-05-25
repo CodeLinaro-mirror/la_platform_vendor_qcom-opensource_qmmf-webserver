@@ -56,7 +56,8 @@ const (
 
 const (
     // webserver dir
-    Webserver_dir string = "/data/ipc_webserver"
+    Webserver_dir string = "/data/misc/qmmf/ipc_webserver"
+
     // server config
     CHANEEL_ONE_VIDEO_CONF   string = Webserver_dir + "/channel1/video_config"
     CHANEEL_TWO_VIDEO_CONF   string = Webserver_dir + "/channel2/video_config"
@@ -88,7 +89,7 @@ const (
     IMAGE_CONF string = Webserver_dir + "/image_config"
 
     // media dir
-    MEDIA_DIR string = "/data/"
+    MEDIA_DIR string = "/data/misc/qmmf/"
 
     // vam enroll id
     ENROLL_ID_FILE = Webserver_dir + "/vam/enroll_id"
@@ -103,13 +104,13 @@ const (
     ONVIF_FLAG_FILE string = Webserver_dir + "/onvif_mode.flag"
 
     // tmp video id file
-    TMP_VIDEO_ID_FILE = "/data/video_id"
+    TMP_VIDEO_ID_FILE = Webserver_dir + "/video_id"
 
     // tmp image id file
-    TMP_IMAGE_ID_FILE = "/data/image_id"
+    TMP_IMAGE_ID_FILE = Webserver_dir + "/image_id"
 
     // tmp cameraip file
-    TMP_CAMERA_IP_FILE string = "/data/cameraip"
+    TMP_CAMERA_IP_FILE string = Webserver_dir + "/cameraip"
 
     // post common url
     __crate_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
