@@ -26,6 +26,7 @@
 * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
+
 #ifndef QMMF_HTTP_INTERFACE_H_
 #define QMMF_HTTP_INTERFACE_H_
 
@@ -78,7 +79,7 @@ typedef struct qmmf_video_track_param_t {
   uint32_t camera_id;
   uint32_t width;
   uint32_t height;
-  uint32_t framerate;
+  float    framerate;
   uint32_t codec;
   uint32_t bitrate;
   uint32_t output;
@@ -91,7 +92,7 @@ typedef struct qmmf_video_track_status_t {
   uint32_t camera_id;
   uint32_t width;
   uint32_t height;
-  uint32_t framerate;
+  float    framerate;
   uint32_t codec;
   uint32_t bitrate;
   uint32_t output;
@@ -215,6 +216,26 @@ typedef struct qmmf_multi_camera_param_t {
   uint32_t param_size;
 } qmmf_multi_camera_param;
 
+typedef enum param_type_t {
+  kBitRateType,
+  kFrameRateType,
+  kInsertIDRType,
+  kIDRIntervalType,
+  kCamFrameCropType,
+  kMarkLtrType,
+  kUseLtrType,
+  kAudioEffectsParamType,
+  kAudioVolumeParamType,
+  kDecodeOperatingRate,
+  kEnableFrameRepeat,
+} param_type;
+
+typedef struct qmmf_track_param_t {
+  param_type type;
+  void *param;
+  size_t param_size;
+} qmmf_track_param;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -233,6 +254,14 @@ typedef struct qmmf_module_t {
                                  qmmf_audio_track_param track_parm);
   int32_t (*delete_audio_track) (struct qmmf_module_t *module,
                                  uint32_t session_id, uint32_t track_id);
+  int32_t (*set_audio_track_param) (struct qmmf_module_t *module,
+                                    uint32_t session_id,
+                                    uint32_t track_id,
+                                    qmmf_track_param param);
+  int32_t (*set_video_track_param) (struct qmmf_module_t *module,
+                                    uint32_t session_id,
+                                    uint32_t track_id,
+                                    qmmf_track_param param);
   int32_t (*start_session) (struct qmmf_module_t *module, uint32_t session_id);
   int32_t (*stop_session) (struct qmmf_module_t *module, uint32_t session_id,
                            uint32_t flush);
