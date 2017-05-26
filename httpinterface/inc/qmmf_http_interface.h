@@ -239,6 +239,7 @@ typedef enum param_type_t {
   kAudioVolumeParamType,
   kDecodeOperatingRate,
   kEnableFrameRepeat,
+  kVQZipInfoType,
 } param_type;
 
 typedef struct qmmf_track_param_t {
