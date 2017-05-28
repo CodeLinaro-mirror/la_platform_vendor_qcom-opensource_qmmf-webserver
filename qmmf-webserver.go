@@ -484,6 +484,10 @@ type InputParameters struct {
     OverlayBoxName string
     OverlayDate string
     Overlaytime string
+    OverlayImageType string
+    OverlayImageBuffer string
+    OverlayImageSize string
+    OverlayImageBufferUpdated string
     CameraIds string
     VideoId string
     ImageId string
@@ -538,6 +542,10 @@ var input_params = InputParameters {
     "ov_box_name",
     "ov_date",
     "ov_time",
+    "ov_image_type",
+    "ov_image_buffer",
+    "ov_image_size",
+    "ov_image_buffer_updated",
     "camera_ids",
     "video_id",
     "image_id",
@@ -1376,6 +1384,26 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
             res =  Result {"Overlay time parameter is missing!", ErrorTrue}
             return ret, err, res
         }
+
+        ret.start_x, err, res = queryUintParam(r, input_params.OverlayStartX)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_y, err, res = queryUintParam(r, input_params.OverlayStartY)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.width, err, res = queryUintParam(r, input_params.OverlayWidth)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.height, err, res = queryUintParam(r, input_params.OverlayHeight)
+        if 0 != err {
+            return ret, err, res
+        }
     case C.USERTEXT:
         v = r.PostFormValue(input_params.OverlayPosition)
         if 0 < len(v) {
@@ -1391,6 +1419,26 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
         }
 
         ret.color, err, res = queryUintParam(r, input_params.OverlayColor)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_x, err, res = queryUintParam(r, input_params.OverlayStartX)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_y, err, res = queryUintParam(r, input_params.OverlayStartY)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.width, err, res = queryUintParam(r, input_params.OverlayWidth)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.height, err, res = queryUintParam(r, input_params.OverlayHeight)
         if 0 != err {
             return ret, err, res
         }
@@ -1426,6 +1474,29 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
             return ret, err, res
         }
 
+        v = r.PostFormValue(input_params.OverlayImageType)
+        if 0 < len(v) {
+            ret.image_type, err = GetOverlayStaticImageTypeString(v)
+            if 0 != err {
+                res = Result {"Error parsing overlay image type", ErrorTrue}
+                return ret, err, res
+            }
+        } else {
+            err = -1
+            res =  Result {"Overlay Image Type is missing!", ErrorTrue}
+            return ret, err, res
+        }
+
+        ret.start_x, err, res = queryUintParam(r, input_params.OverlayStartX)
+        if 0 != err {
+            return ret, err, res
+        }
+
+        ret.start_y, err, res = queryUintParam(r, input_params.OverlayStartY)
+        if 0 != err {
+            return ret, err, res
+        }
+
         ret.width, err, res = queryUintParam(r, input_params.OverlayWidth)
         if 0 != err {
             return ret, err, res
@@ -1435,6 +1506,7 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
         if 0 != err {
             return ret, err, res
         }
+
     case C.BOUNDINGBOX:
         ret.color, err, res = queryUintParam(r, input_params.OverlayColor)
         if 0 != err {
@@ -1610,6 +1682,8 @@ func GetStringOverlayPosition(ovpos C.enum_qmmf_overlay_position_t) string {
         return "bottomleft"
     case C.BOTTOMRIGHT:
         return "bottomright"
+    case C.RANDOM:
+        return "random"
     case C.NONE:
         return "none"
     }
@@ -1631,6 +1705,8 @@ func GetOverlayPositionString(ovposition string) (ret C.enum_qmmf_overlay_positi
         return C.BOTTOMLEFT, err
     case "bottomright":
         return C.BOTTOMRIGHT, err
+    case "random":
+        return C.RANDOM, err
     case "none":
         return C.NONE, err
     default:
@@ -1674,7 +1750,34 @@ func GetOverlayTypeString(ovtype string) (ret C.enum_qmmf_overlay_type_t,
     default:
         err = -1
     }
+
     return C.DATE_TIME, err
+}
+
+func GetStringOverlayStaticImageType(ovimage C.enum_qmmf_overlay_image_type_t) string {
+    switch ovimage {
+    case C.FILEPATH:
+        return "filetype"
+    case C.BLOBTYPE:
+        return "blobtype"
+    }
+
+    return "invalid"
+}
+
+func GetOverlayStaticImageTypeString(ovimage string) (ret C.enum_qmmf_overlay_image_type_t,
+    err int) {
+    err = 0
+    switch ovimage {
+    case "filetype":
+        return C.FILEPATH, err
+    case "blobtype":
+        return C.BLOBTYPE, err
+    default:
+        err = -1
+    }
+
+    return C.FILEPATH, err
 }
 
 func releaseOverlayParams(params *C.struct_qmmf_overlay_param_t) {
@@ -1707,7 +1810,11 @@ func PostCreateOverlayHandler(w http.ResponseWriter, r *http.Request) {
                                                 height:0,
                                                 box_name:nil,
                                                 user_text:nil,
-                                                image_location:nil}
+                                                image_type: C.FILEPATH,
+                                                image_location:nil,
+                                                image_buffer:nil,
+                                                image_size:0,
+                                                image_buffer_updated:0}
 
     var track_id = C.uint32_t(0)
     track_id, err, res = queryUintParam(r, input_params.TrackId)
@@ -1855,7 +1962,11 @@ func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
                                                 height:0,
                                                 box_name:nil,
                                                 user_text:nil,
-                                                image_location:nil}
+                                                image_type: C.FILEPATH,
+                                                image_location:nil,
+                                                image_buffer:nil,
+                                                image_size:0,
+                                                image_buffer_updated:0}
 
     var track_id = C.uint32_t(0)
     track_id, err, res = queryUintParam(r, input_params.TrackId)
@@ -1886,23 +1997,40 @@ func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
 
         switch params.ov_type {
         case C.DATE_TIME:
+            ov_params[input_params.OverlayStartX] = params.start_x
+            ov_params[input_params.OverlayStartY] = params.start_y
+            ov_params[input_params.OverlayWidth] = params.width
+            ov_params[input_params.OverlayHeight] = params.height
             ov_params[input_params.OverlayDate] = GetStringOverlayDate(params.date)
             ov_params[input_params.Overlaytime] = GetStringOverlayTime(params.time)
             ov_params[input_params.OverlayColor] = params.color
             ov_params[input_params.OverlayPosition] =
                 GetStringOverlayPosition(params.position)
         case C.USERTEXT:
+            ov_params[input_params.OverlayStartX] = params.start_x
+            ov_params[input_params.OverlayStartY] = params.start_y
+            ov_params[input_params.OverlayWidth] = params.width
+            ov_params[input_params.OverlayHeight] = params.height
             ov_params[input_params.OverlayUserText] = C.GoString(params.user_text)
             ov_params[input_params.OverlayColor] = params.color
             ov_params[input_params.OverlayPosition] =
                 GetStringOverlayPosition(params.position)
         case C.STATICIMAGE:
+            ov_params[input_params.OverlayStartX] = params.start_x
+            ov_params[input_params.OverlayStartY] = params.start_y
             ov_params[input_params.OverlayWidth] = params.width
             ov_params[input_params.OverlayHeight] = params.height
             ov_params[input_params.OverlayImageLocation] =
                 C.GoString(params.image_location)
             ov_params[input_params.OverlayPosition] =
                 GetStringOverlayPosition(params.position)
+            ov_params[input_params.OverlayImageType] =
+                GetStringOverlayStaticImageType(params.image_type)
+            ov_params[input_params.OverlayImageBuffer] =
+                C.GoString(params.image_buffer)
+            ov_params[input_params.OverlayImageSize] = params.image_size
+            ov_params[input_params.OverlayImageBufferUpdated] =
+                params.image_buffer_updated
         case C.BOUNDINGBOX:
             ov_params[input_params.OverlayStartX] = params.start_x
             ov_params[input_params.OverlayStartY] = params.start_y
@@ -1940,7 +2068,11 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
                                                 height:0,
                                                 box_name:nil,
                                                 user_text:nil,
-                                                image_location:nil}
+                                                image_type: C.FILEPATH,
+                                                image_location:nil,
+                                                image_buffer:nil,
+                                                image_size:0,
+                                                image_buffer_updated:0}
 
     var track_id = C.uint32_t(0)
     track_id, err, res = queryUintParam(r, input_params.TrackId)
