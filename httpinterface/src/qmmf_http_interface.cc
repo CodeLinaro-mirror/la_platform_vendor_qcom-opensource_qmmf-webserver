@@ -3134,8 +3134,8 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
         return ret;
       }
 
-      params.image_info.width = ovParams.width;
-      params.image_info.height = ovParams.height;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       memset(params.image_info.image_location, '\0',
              sizeof(params.image_info.image_location));
       strncpy(params.image_info.image_location, ovParams.image_location,
@@ -3143,10 +3143,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       break;
     case OverlayType::kBoundingBox:
       params.color = ovParams.color;
-      params.bounding_box.start_x = ovParams.start_x;
-      params.bounding_box.start_y = ovParams.start_y;
-      params.bounding_box.width = ovParams.width;
-      params.bounding_box.height = ovParams.height;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       memset(params.bounding_box.box_name, '\0',
              sizeof(params.bounding_box.box_name));
       strncpy(params.bounding_box.box_name, ovParams.box_name,
@@ -3154,10 +3154,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       break;
     case OverlayType::kPrivacyMask:
       params.color = ovParams.color;
-      params.bounding_box.start_x = ovParams.start_x;
-      params.bounding_box.start_y = ovParams.start_y;
-      params.bounding_box.width = ovParams.width;
-      params.bounding_box.height = ovParams.height;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       break;
     default:
       ALOGE("%s: Unsupported overlay type: %d", __func__, params.type);
@@ -3229,8 +3229,8 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
         return ret;
       }
 
-      ovParams.width = params.image_info.width;
-      ovParams.height = params.image_info.height;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
 
       ovParams.image_location = (char *) malloc(
           sizeof(params.image_info.image_location));
@@ -3246,10 +3246,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       break;
     case OverlayType::kBoundingBox:
       ovParams.color = params.color;
-      ovParams.start_x = params.bounding_box.start_x;
-      ovParams.start_y = params.bounding_box.start_y;
-      ovParams.width = params.bounding_box.width;
-      ovParams.height = params.bounding_box.height;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       ovParams.box_name = (char *) malloc(
           sizeof(params.bounding_box.box_name));
       if (ovParams.box_name) {
@@ -3264,10 +3264,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       break;
     case OverlayType::kPrivacyMask:
       ovParams.color = params.color;
-      ovParams.start_x = params.bounding_box.start_x;
-      ovParams.start_y = params.bounding_box.start_y;
-      ovParams.width = params.bounding_box.width;
-      ovParams.height = params.bounding_box.height;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       break;
     default:
       ALOGE("%s: Unsupported overlay type: %d", __func__, params.type);
