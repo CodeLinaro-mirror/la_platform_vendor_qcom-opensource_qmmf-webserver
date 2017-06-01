@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -26,39 +26,29 @@
 * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
-#ifndef QMMF_VAM_CONFIG_PARSER_H_
-#define QMMF_VAM_CONFIG_PARSER_H_
 
-#include <utils/String8.h>
-#include <json_configuration.h>
-#include <VAM/vaapi_config.h>
+import React, { Component, PropTypes } from 'react'
+import { Provider } from 'react-redux'
+import { Router, hashHistory } from 'react-router'
+import 'layer/build/skin/default/layer.css'
+import 'assets/styles/style.sass'
+import 'src/plugins/layer-v2.4/layer/skin/layer.css'
 
-namespace qmmf {
+class AppContainer extends Component {
 
-namespace vaminterface {
+  render () {
+    const { routes, store } = this.props
+    return (
+      <Provider store={store}>
+        <Router history={hashHistory} children={routes}/>
+      </Provider>
+    )
+  }
+}
 
-using namespace android;
+AppContainer.propTypes = {
+  store: PropTypes.object.isRequired,
+  routes: PropTypes.object.isRequired
+}
 
-class VAMConfigParser {
- public:
-  VAMConfigParser();
-  virtual ~VAMConfigParser();
-  int32_t Init();
-  int32_t ParseConfig(const char *json_config,
-                      struct vaapi_configuration &result);
-
- private:
-
-  int32_t ConvertZones(JSONVAZone *json_zones, vaapi_zone *vam_zones,
-                       size_t count);
-
-  /**Not allowed */
-  VAMConfigParser(const VAMConfigParser &);
-  VAMConfigParser &operator=(const VAMConfigParser &);
-
-  void *parser_handle_;
-};
-
-} //namespace vaminterface ends
-} //namespace qmmf ends
-#endif /* QMMF_VAM_CONFIG_PARSER_H_ */
+export default AppContainer

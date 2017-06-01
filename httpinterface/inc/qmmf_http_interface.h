@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -26,6 +26,7 @@
 * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
+
 #ifndef QMMF_HTTP_INTERFACE_H_
 #define QMMF_HTTP_INTERFACE_H_
 
@@ -64,6 +65,7 @@ typedef enum qmmf_video_track_output_t {
   TRACK_OUTPUT_3GP,
   TRACK_OUTPUT_MPEGTS,
   TRACK_OUTPUT_RTMP,
+  TRACK_OUT_DSI,
   TRACK_OUTPUT_MAX,
 } qmmf_video_track_output;
 
@@ -78,7 +80,7 @@ typedef struct qmmf_video_track_param_t {
   uint32_t camera_id;
   uint32_t width;
   uint32_t height;
-  uint32_t framerate;
+  float    framerate;
   uint32_t codec;
   uint32_t bitrate;
   uint32_t output;
@@ -91,7 +93,7 @@ typedef struct qmmf_video_track_status_t {
   uint32_t camera_id;
   uint32_t width;
   uint32_t height;
-  uint32_t framerate;
+  float    framerate;
   uint32_t codec;
   uint32_t bitrate;
   uint32_t output;
@@ -208,6 +210,33 @@ typedef struct qmmf_overlay_param_t {
     char *image_location;
 } qmmf_overlay_param;
 
+typedef struct qmmf_multi_camera_param_t {
+  uint32_t virtual_camera_id;
+  uint32_t type;
+  void *param;
+  uint32_t param_size;
+} qmmf_multi_camera_param;
+
+typedef enum param_type_t {
+  kBitRateType,
+  kFrameRateType,
+  kInsertIDRType,
+  kIDRIntervalType,
+  kCamFrameCropType,
+  kMarkLtrType,
+  kUseLtrType,
+  kAudioEffectsParamType,
+  kAudioVolumeParamType,
+  kDecodeOperatingRate,
+  kEnableFrameRepeat,
+} param_type;
+
+typedef struct qmmf_track_param_t {
+  param_type type;
+  void *param;
+  size_t param_size;
+} qmmf_track_param;
+
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);
   int32_t (*disconnect) (struct qmmf_module_t *module);
@@ -226,6 +255,14 @@ typedef struct qmmf_module_t {
                                  qmmf_audio_track_param track_parm);
   int32_t (*delete_audio_track) (struct qmmf_module_t *module,
                                  uint32_t session_id, uint32_t track_id);
+  int32_t (*set_audio_track_param) (struct qmmf_module_t *module,
+                                    uint32_t session_id,
+                                    uint32_t track_id,
+                                    qmmf_track_param param);
+  int32_t (*set_video_track_param) (struct qmmf_module_t *module,
+                                    uint32_t session_id,
+                                    uint32_t track_id,
+                                    qmmf_track_param param);
   int32_t (*start_session) (struct qmmf_module_t *module, uint32_t session_id);
   int32_t (*stop_session) (struct qmmf_module_t *module, uint32_t session_id,
                            uint32_t flush);
@@ -252,6 +289,15 @@ typedef struct qmmf_module_t {
   int32_t (*update_overlay) (struct qmmf_module_t *module, uint32_t track_id,
                              uint32_t overlay_id,
                              struct qmmf_overlay_param_t *params);
+
+  int32_t (*create_multicamera) (struct qmmf_module_t *module,
+                                 const uint32_t *camera_ids,
+                                 uint32_t num_camera,
+                                 uint32_t *virtual_camera_id);
+
+  int32_t (*configure_multicamera) (struct qmmf_module_t *module,
+                                    struct qmmf_multi_camera_param_t *params);
+
   int32_t (*get_overlay) (struct qmmf_module_t *module, uint32_t track_id,
                           uint32_t overlay_id,
                           struct qmmf_overlay_param_t *params);
