@@ -60,7 +60,6 @@ module.exports = function () {
     ]
   })
  
-  rules.push({ test: /\.json$/, loader: 'json' })
   if (__DEV__) {
   
     rules.push({
