@@ -34,6 +34,7 @@ import (
     . "camera/media"
     . "common"
     "github.com/bitly/go-simplejson"
+    "strconv"
     "io/ioutil"
     "log"
     "net/url"
@@ -41,7 +42,6 @@ import (
     . "os/exec"
     "strings"
     . "system/smap"
-    "time"
     "os"
 )
 
@@ -49,8 +49,11 @@ const (
     RES_CONF string = Webserver_dir + "/res_config"
 
     // qmmfwebserver url
-    __connect_URL      string = "http://127.0.0.1:4000/connect"
-    __start_camera_URL string = "http://127.0.0.1:4000/startcamera"
+    __connect_URL            string = "http://127.0.0.1:4000/connect"
+    __start_camera_URL       string = "http://127.0.0.1:4000/startcamera"
+    __disconnect_URL         string = "http://127.0.0.1:4000/disconnect"
+    __stop_camera_URL        string = "http://127.0.0.1:4000/stopcamera"
+    __delete_session_URL     string = "http://127.0.0.1:4000/deletesession"
 
     // cmd
     __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
@@ -59,6 +62,13 @@ const (
 
 func __connect() bool {
     respCnn := Http_post(__connect_URL, nil)
+
+    return Get_resp_ret(respCnn)
+}
+
+
+func __disconnect() bool {
+    respCnn := Http_post(__disconnect_URL, nil)
 
     return Get_resp_ret(respCnn)
 }
@@ -73,11 +83,32 @@ func __start_camera() bool {
     v.Add("framerate", "30")
     v.Add("flags", "0")
 
-    log.Printf("Server start camera form:%v \n", v.Encode())
+    log.Printf("Server start camera HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     respSC := Http_post(__start_camera_URL, body)
     return Get_resp_ret(respSC)
+}
+
+func __stop_camera() bool {
+    v := url.Values{}
+    v.Set("camera_id", "0")
+
+    log.Printf("Server stop camera HTTP request:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    respSC := Http_post(__stop_camera_URL, body)
+    return Get_resp_ret(respSC)
+}
+
+func __delete_session(sessid int) bool {
+    v := url.Values{}
+    v.Add("session_id", strconv.Itoa(sessid))
+
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__delete_session_URL, body)
+    return Get_resp_ret(resp)
 }
 
 func __sync_camera_config() {
@@ -121,7 +152,7 @@ func __sync_channel_config() {
             log.Printf("video config length is :%v\n", len(body))
 
             if len(body) == 0 {
-                log.Printf("Error video config is error\n")
+                log.Printf("Error video config is null\n")
                 // default 4K HEVC
                 __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
                 return
@@ -145,6 +176,27 @@ func __sync_channel_config() {
             // default 4K HEVC
             __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
         }
+    }
+}
+
+func __destroy_channels() {
+    var index int
+
+    for index = 0; index < MaxChannelNum; index++ {
+        // destroy channel and session
+
+        ch1, _ := CMap.GetRef(ChList[index])
+        preview_sid   := ch1.Sids.PreviewId
+        recording_sid := ch1.Sids.RecordingId
+        vam_sid       := ch1.Sids.VamId
+
+        // delete session
+        __delete_session(preview_sid)
+        __delete_session(recording_sid)
+        __delete_session(vam_sid)
+
+        // delete channel info
+        CMap.ChMap_Remove(ChList[index])
     }
 }
 
@@ -398,28 +450,10 @@ func __sync_onvif() {
 func InitCamera() {
     log.Printf("Server init\n")
 
-    for {
-        // sleep 1s
-        time.Sleep(1000 * time.Millisecond)
-
-        // connect
-        if __connect() {
-            break
-        }
-    }
-
-    if !__start_camera() {
-        return
-    }
-
     // sync res config
     __sync_res_config()
     // sync camera config
     __sync_camera_config()
-    // sync video config
-    __sync_channel_config()
-    // sync overlay config
-    __sync_overlay_conifg()
     // sync net config
     __sync_network_config()
     // sync wifi config
@@ -434,4 +468,37 @@ func InitCamera() {
     __sync_video_id()
     // sync onvif
     __sync_onvif()
+}
+
+func InitConnection() {
+
+    // connect
+    if !__connect() {
+        return
+    }
+
+    if !__start_camera() {
+        return
+    }
+    // sync video config
+    __sync_channel_config()
+    // sync overlay config
+    __sync_overlay_conifg()
+    // sync net config
+}
+
+func DeInitConnection() {
+
+    // destroy channel
+    __destroy_channels()
+
+    //stop camera
+    if !__stop_camera() {
+        return
+    }
+
+    // disconnect
+    if !__disconnect() {
+        return
+    }
 }
