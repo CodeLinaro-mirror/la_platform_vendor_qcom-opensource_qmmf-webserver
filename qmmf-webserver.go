@@ -485,6 +485,8 @@ type InputParameters struct {
     OverlayDate string
     Overlaytime string
     CameraIds string
+    VideoId string
+    ImageId string
 }
 
 var input_params = InputParameters {
@@ -537,6 +539,8 @@ var input_params = InputParameters {
     "ov_date",
     "ov_time",
     "camera_ids",
+    "video_id",
+    "image_id",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
