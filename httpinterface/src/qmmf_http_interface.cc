@@ -2417,7 +2417,7 @@ int32_t HTTPInterface::AddVidDisplayLocked(DisplayType display_type,
 
 int32_t HTTPInterface::RemoveVidDisplayLocked(DisplayType display_type) {
   if (display_ == NULL) {
-    ALOGE("%s: display_ is NULL", __func__, display_);
+    ALOGE("%s: display_ is NULL", __func__);
     return NO_INIT;
   }
   display_->DestroySurface(surface_id_);
