@@ -180,6 +180,7 @@ typedef enum qmmf_overlay_position_t {
     CENTER,
     BOTTOMLEFT,
     BOTTOMRIGHT,
+    RANDOM,
     NONE,
 } qmmf_overlay_position;
 
@@ -195,6 +196,11 @@ typedef enum qmmf_overlay_date_t {
     MMDDYYYY,
 } qmmf_overlay_date;
 
+typedef enum qmmf_overlay_image_type_t {
+  FILEPATH,
+  BLOBTYPE,
+} qmmf_overlay_image_type;
+
 typedef struct qmmf_overlay_param_t {
     enum qmmf_overlay_type_t ov_type;
     enum qmmf_overlay_position_t position;
@@ -207,7 +213,11 @@ typedef struct qmmf_overlay_param_t {
     uint32_t height;
     char *box_name;
     char *user_text;
+    enum qmmf_overlay_image_type_t image_type;
     char *image_location;
+    char * image_buffer;
+    uint32_t image_size;
+    uint32_t image_buffer_updated;
 } qmmf_overlay_param;
 
 typedef struct qmmf_multi_camera_param_t {
