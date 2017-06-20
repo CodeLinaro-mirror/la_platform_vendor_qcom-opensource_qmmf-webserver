@@ -29,6 +29,8 @@
 
 #define LOG_TAG "HTTPInterface"
 
+#include <qmmf-sdk/qmmf_display.h>
+#include <qmmf-sdk/qmmf_display_params.h>
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf_rtsp_server_interface.h>
 #include <qmmf_mux_interface.h>
@@ -48,6 +50,7 @@
 #endif
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
+#include <fstream>
 
 #define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
@@ -60,6 +63,17 @@ using namespace recorder;
 using namespace android;
 using namespace muxinterface;
 using namespace vaminterface;
+using namespace std;
+
+using ::qmmf::display::DisplayEventType;
+using ::qmmf::display::DisplayType;
+using ::qmmf::display::Display;
+using ::qmmf::display::DisplayCb;
+using ::qmmf::display::SurfaceBuffer;
+using ::qmmf::display::SurfaceParam;
+using ::qmmf::display::SurfaceConfig;
+using ::qmmf::display::SurfaceBlending;
+using ::qmmf::display::SurfaceFormat;
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
@@ -129,6 +143,11 @@ typedef struct OverlayTimeEntry_t {
   OverlayTimeFormatType qmmf_entry;
   qmmf_overlay_time entry;
 } OverlayTimeEntry;
+
+typedef struct OverlayStaticImageEntry_t {
+  OverlayImageType qmmf_entry;
+  qmmf_overlay_image_type entry;
+} OverlayStaticImageEntry;
 
 static const int kSnapshotTimeout = 4; // 4 sec.
 
@@ -269,6 +288,13 @@ class HTTPInterface : public VAMCb {
                           qmmf_muxer_init &init_params);
   int32_t AddAudMuxParmsLocked(const qmmf_audio_track_param &audio);
   int32_t RemoveAudMuxParmsLocked(uint32_t session_id);
+  int32_t AddVidDisplayLocked(DisplayType display_type, qmmf_video_track_param track_parms);
+  int32_t RemoveVidDisplayLocked(DisplayType display_type);
+  void DisplayCallbackHandler(DisplayEventType event_type,
+    void *event_data, size_t event_data_size);
+  void DisplayVSyncHandler(int64_t time_stamp);
+  void PushFrameToDisplay(BufferDescriptor& buffer,
+    CameraBufferMetaData& meta_data);
   int32_t getAVCProfileLevel(const VideoTrackCreateParam &video,
                              uint8_t &level, uint8_t &profile);
   int32_t getHEVCProfileLevel(const VideoTrackCreateParam &video,
@@ -279,7 +305,8 @@ class HTTPInterface : public VAMCb {
                                qmmf_video_track_output output);
   int32_t RemoveVidMuxParmsLocked(uint32_t session_id);
   int32_t QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
-                                std::vector<BufferDescriptor> &buffers);
+                                std::vector<BufferDescriptor> &buffers,
+                                std::vector<MetaData> &meta_data);
   int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
                             BufferDescriptor &buffer) override;
   int32_t SendVAMMeta(uint32_t session_id, uint32_t track_id,
@@ -296,6 +323,8 @@ class HTTPInterface : public VAMCb {
                     std::vector<MetaData> meta_data);
   void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
                   BufferDescriptor buffer, MetaData meta_data);
+  void CameraCb(uint32_t camera_id,
+                const CameraMetadata &result);
 #ifdef QMMF_LE_BUILD
   int32_t RaveTrackResolutionChangeCb(uint32_t width, uint32_t height,
                                       uint32_t framerate, uint32_t bitrate);
@@ -320,9 +349,11 @@ class HTTPInterface : public VAMCb {
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
   pthread_mutex_t snapshot_lock_;
+  pthread_mutex_t aec_converge_lock_;
   qmmf_image_result snapshot_result_;
   bool snapshot_completed_;
   pthread_cond_t snapshot_cond_;
+  pthread_cond_t aec_converge_cond_;
 #ifdef QMMF_LE_BUILD
   qmmf_video_track_param rave_track_param_store_;
   bool rave_track_initialized_ = false;
@@ -332,6 +363,13 @@ class HTTPInterface : public VAMCb {
 
   VAMInterface *vam_interface_;
 
+  Display* display_;
+  uint32_t surface_id_;
+  SurfaceParam surface_param_;
+  SurfaceBuffer surface_buffer_;
+  bool display_started_;
+  uint32_t dsi_counter_ = 0;
+  bool aec_converged_;
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
@@ -342,9 +380,14 @@ class HTTPInterface : public VAMCb {
   static const OverlayPositionEntry kOverlayPositionTable[];
   static const OverlayDateEntry kOverlayDateTable[];
   static const OverlayTimeEntry kOverlayTimeTable[];
+  static const OverlayStaticImageEntry kOverlayStaticImageTable[];
+  static const char videoIdFileName[];
+  static const char imageIdFileName[];
 };
 
-const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/session_%d.%s";
+const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
+const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
+const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
     {AVCProfileType::kBaseline, 66},
@@ -403,6 +446,7 @@ const OverlayPositionEntry HTTPInterface::kOverlayPositionTable [] = {
         {OverlayLocationType::kCenter, CENTER},
         {OverlayLocationType::kBottomLeft, BOTTOMLEFT},
         {OverlayLocationType::kBottomRight, BOTTOMRIGHT},
+        {OverlayLocationType::kRandom, RANDOM},
         {OverlayLocationType::kNone, NONE},
 };
 
@@ -418,6 +462,11 @@ const OverlayTimeEntry HTTPInterface::kOverlayTimeTable [] = {
         {OverlayTimeFormatType::kHHMM_AMPM, HHMM_AMPM},
 };
 
+const OverlayStaticImageEntry HTTPInterface::kOverlayStaticImageTable [] = {
+        {OverlayImageType::kFilePath, FILEPATH},
+        {OverlayImageType::kBlobType, BLOBTYPE},
+};
+
 extern "C" {
 qmmf_http_interface QMMF_MODULE = {
     HTTPInterface::Open,
@@ -426,7 +475,8 @@ qmmf_http_interface QMMF_MODULE = {
 }
 
 HTTPInterface::HTTPInterface() :
-    snapshot_completed_(false) {
+    snapshot_completed_(false),
+    aec_converged_(false){
   pthread_condattr_t snapshot_cond_attr;
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
   pthread_mutex_init(&snapshot_lock_, nullptr);
@@ -434,6 +484,8 @@ HTTPInterface::HTTPInterface() :
   pthread_condattr_setclock(&snapshot_cond_attr,CLOCK_MONOTONIC);
   pthread_cond_init(&snapshot_cond_, &snapshot_cond_attr);
   pthread_condattr_destroy(&snapshot_cond_attr);
+  pthread_mutex_init(&aec_converge_lock_, nullptr);
+  pthread_cond_init(&aec_converge_cond_, nullptr);
   vam_interface_ = VAMInterfaceFactory::NewInstance(this);
   assert(nullptr != vam_interface_);
 }
@@ -441,7 +493,8 @@ HTTPInterface::HTTPInterface() :
 HTTPInterface::~HTTPInterface() {
   pthread_mutex_destroy(&snapshot_lock_);
   pthread_cond_destroy(&snapshot_cond_);
-
+  pthread_mutex_destroy(&aec_converge_lock_);
+  pthread_cond_destroy(&aec_converge_cond_);
   if (!muxers_.isEmpty()) {
     for (size_t i = 0; i < muxers_.size(); i++) {
       MuxInterface *mux = muxers_.valueAt(i);
@@ -1074,8 +1127,10 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
   params.zsl_width = start_parms.zsl_width;
   params.zsl_mode = start_parms.zsl_mode;
   params.zsl_queue_depth = start_parms.zsl_queue_depth;
-
-  auto ret = recorder_.StartCamera(camera_id, params);
+  CameraResultCb result_cb = [&] (uint32_t camera_id,
+                                  const CameraMetadata &result) {
+                                  CameraCb(camera_id, result);};
+  auto ret = recorder_.StartCamera(camera_id, params, result_cb);
   if (NO_ERROR == ret) {
     Mutex::Autolock l(lock_);
     ssize_t idx = cameras_.indexOfKey(camera_id);
@@ -1269,7 +1324,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
                ret);
     return ret;
   }
-
   Mutex::Autolock l(lock_);
 
   qmmf_video_track_status status;
@@ -1380,6 +1434,19 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       break;
+    case TRACK_OUT_DSI:
+      if (dsi_counter_ > 0) {
+        ALOGE("%s: Only one DSI track is allowed!\n", __func__);
+        ret = BAD_VALUE;
+        goto exit;
+      }
+      ret = AddVidDisplayLocked(DisplayType::kPrimary, track_parms);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Unable to setup dsi parameters!\n", __func__);
+        goto exit;
+      }
+      dsi_counter_++;
+      break;
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
             track_parms.output);
@@ -1406,7 +1473,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
     ALOGE("%s: Unable to delete video track: %d\n", __func__, ret);
     return ret;
   }
-
   session_map_.removeItem(track_id);
   ssize_t idx = video_tracks_.indexOfKey(track_id);
   if (0 <= idx) {
@@ -1455,6 +1521,15 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         }
 
         break;
+      case TRACK_OUT_DSI:
+        if (display_started_ == 1) {
+          ret = RemoveVidDisplayLocked(DisplayType::kPrimary);
+          if (ret != NO_ERROR) {
+            ALOGE("%s Stop Display Failed\n", __func__);
+          }
+          dsi_counter_--;
+        }
+        break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
               status.output);
@@ -1465,7 +1540,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
                track_id);
     ret = BAD_VALUE;
   }
-
   return ret;
 }
 
@@ -1860,6 +1934,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 }
 
 qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
+  ALOGI("%s : %s : Enter ",LOG_TAG,__func__);
   std::vector<CameraMetadata> meta;
   ImageParam image_param;
   memset(&image_param, 0x0, sizeof image_param);
@@ -1874,10 +1949,15 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   ImageCaptureCb cb = [&] (uint32_t camera_id, uint32_t image_sequence_count,
       BufferDescriptor buffer, MetaData meta_data) {
       SnapshotCb(camera_id, image_sequence_count, buffer, meta_data); };
-
+  ALOGD("%s : %s : Waiting For AEC ",LOG_TAG,__func__);
+  pthread_mutex_lock(&aec_converge_lock_);
+  while(!aec_converged_) {
+    pthread_cond_wait(&aec_converge_cond_, &aec_converge_lock_);
+  }
+  pthread_mutex_unlock(&aec_converge_lock_);
+  ALOGD("%s : %s : Waiting For AEC Done ",LOG_TAG,__func__);
   pthread_mutex_lock(&snapshot_lock_);
   snapshot_completed_ = false;
-
   // Only 1 image at a time is supported for now.
   auto status = recorder_.CaptureImage(image_args.camera_id, image_param,
                                        1, meta, cb);
@@ -2265,6 +2345,117 @@ int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
   return NO_ERROR;
 }
 
+int32_t HTTPInterface::AddVidDisplayLocked(DisplayType display_type,
+                                           qmmf_video_track_param track_parms) {
+  int32_t ret = BAD_VALUE;
+  SurfaceConfig surface_config;
+  DisplayCb  display_status_cb;
+
+  display_ = new Display();
+  if (display_ == NULL) {
+    ALOGE("%s: new Display failed\n", __func__);
+    return NO_MEMORY;
+  }
+
+  ret = display_->Connect();
+  if (ret != NO_ERROR) {
+    ALOGE("%s: Connect to display error\n", __func__);
+    delete display_;
+    display_ = NULL;
+    return ret;
+  }
+
+  display_status_cb.EventCb = [&] (__attribute__((unused)) DisplayEventType event_type,
+                                   __attribute__((unused)) void *event_data,
+                                   __attribute__((unused)) size_t event_data_size)
+                                  { };
+
+  display_status_cb.VSyncCb = [&] ( __attribute__((unused)) int64_t time_stamp)
+                                  { };
+
+  ret = display_->CreateDisplay(display_type, display_status_cb);
+  if (ret != NO_ERROR) {
+    ALOGE("%s: Create Display error\n", __func__);
+    display_->Disconnect();
+    delete display_;
+    display_ = NULL;
+    return ret;
+  }
+
+  memset(&surface_config, 0x0, sizeof surface_config);
+
+  surface_config.width = track_parms.width;
+  surface_config.height = track_parms.height;
+  surface_config.format = SurfaceFormat::kFormatYCbCr420SemiPlanarVenus;
+  surface_config.buffer_count = 1;
+  surface_config.cache = 0;
+  surface_config.use_buffer = 1;
+  ret = display_->CreateSurface(surface_config, &surface_id_);
+  if (ret != NO_ERROR) {
+    ALOGE("%s: Create Surface error\n", __func__);
+    display_->DestroyDisplay(display_type);
+    display_->Disconnect();
+    delete display_;
+    display_ = NULL;
+    return ret;
+  }
+
+  surface_param_.src_rect = { 0.0, 0.0, (float)track_parms.width, (float)track_parms.height };
+  surface_param_.dst_rect = { 0.0, 0.0, (float)track_parms.width, (float)track_parms.height };
+  surface_param_.surface_blending = SurfaceBlending::kBlendingCoverage;
+  surface_param_.surface_flags.cursor = 0;
+  surface_param_.frame_rate = track_parms.framerate;
+  surface_param_.z_order = 0;
+  surface_param_.solid_fill_color = 0;
+  surface_param_.surface_transform.rotation = 0.0f;
+  surface_param_.surface_transform.flip_horizontal = 0;
+  surface_param_.surface_transform.flip_vertical = 0;
+  display_started_ = 1;
+
+  return NO_ERROR;
+}
+
+int32_t HTTPInterface::RemoveVidDisplayLocked(DisplayType display_type) {
+  if (display_ == NULL) {
+    ALOGE("%s: display_ is NULL", __func__);
+    return NO_INIT;
+  }
+  display_->DestroySurface(surface_id_);
+  display_->DestroyDisplay(display_type);
+  display_->Disconnect();
+
+  ALOGD("%s: DELETE display_ : %p\n", __func__, display_);
+  delete display_;
+  display_ = NULL;
+  display_started_ = 0;
+  return NO_ERROR;
+}
+
+void HTTPInterface::PushFrameToDisplay(BufferDescriptor& buffer,
+                                       CameraBufferMetaData& meta_data) {
+  surface_buffer_.plane_info[0].ion_fd = buffer.fd;
+  surface_buffer_.buf_id = 0;
+  surface_buffer_.format = SurfaceFormat::kFormatYCbCr420SemiPlanarVenus;
+  surface_buffer_.plane_info[0].stride = meta_data.plane_info[0].stride;
+  surface_buffer_.plane_info[0].size = buffer.size;
+  surface_buffer_.plane_info[0].width = meta_data.plane_info[0].width;
+  surface_buffer_.plane_info[0].height = meta_data.plane_info[0].height;
+  surface_buffer_.plane_info[0].offset = 0;
+  surface_buffer_.plane_info[0].buf = buffer.data;
+
+  auto ret = display_->QueueSurfaceBuffer(surface_id_,
+                    surface_buffer_, surface_param_);
+  if (ret != 0) {
+    ALOGE("%s QueueSurfaceBuffer Failed!!", __func__);
+    return;
+  }
+
+  ret = display_->DequeueSurfaceBuffer(surface_id_, surface_buffer_);
+  if (ret != 0) {
+    ALOGE("%s DequeueSurfaceBuffer Failed!!", __func__);
+  }
+}
+
 int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
                                           uint32_t track_id,
                                           const VideoTrackCreateParam &video,
@@ -2571,17 +2762,25 @@ int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
 
 int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
                                        qmmf_muxer_init &init_params) {
+  // Add by TS
+  uint32_t video_id = 0;
+  ifstream File;
+  File.open(videoIdFileName);
+  if (File) {
+      File >> video_id;
+  }
+
   String8 file;
   MUX_brand_type brand = init_params.brand;
   switch(brand) {
     case MUX_BRAND_MP4:
-      file.appendFormat(kMuxedFileName, session_id, "mp4");
+      file.appendFormat(kMuxedFileName, video_id, "mp4");
       break;
     case MUX_BRAND_3GP:
-      file.appendFormat(kMuxedFileName, session_id, "3gp");
+      file.appendFormat(kMuxedFileName, video_id, "3gp");
       break;
     case MUX_BRAND_MP2TS:
-      file.appendFormat(kMuxedFileName, session_id, "ts");
+      file.appendFormat(kMuxedFileName, video_id, "ts");
       break;
     default:
       ALOGE("%s: Unsupported brand:%d\n", __func__, brand);
@@ -2611,21 +2810,25 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
 }
 
 int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
-                                             std::vector<BufferDescriptor> &buffers) {
+                                             std::vector<BufferDescriptor> &buffers,
+                                             std::vector<MetaData> &meta_data) {
   int32 ret = NO_ERROR;
 
   if (!muxers_.isEmpty()) {
     ssize_t idx = muxers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       MuxInterface *mux = muxers_.valueAt(idx);
+      size_t buffer_index = 0;
       for (auto& iter : buffers) {
-        ret = mux->WriteBuffer(track_id, session_id, (iter));
+        ret = mux->WriteBuffer(track_id, session_id, (iter),
+                               meta_data[buffer_index]);
         if (DEAD_OBJECT == ret) {
           break; //Muxer stopped
         } else if (NO_ERROR != ret) {
           ALOGE("%s: Muxer write failed: %d\n", __func__, ret);
           break;
         }
+        ++buffer_index;
       }
     } else {
       ALOGE("%s: Muxer for track id: %d not found!\n", __func__, track_id);
@@ -2927,6 +3130,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       }
 
       params.color = ovParams.color;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       ret = LookupQMMFValue(kOverlayDateTable,
                             TABLE_SIZE(kOverlayDateTable),
                             ovParams.date,
@@ -2952,6 +3159,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       }
 
       params.color = ovParams.color;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       memset(params.user_text, '\0', sizeof(params.user_text));
       strncpy(params.user_text, ovParams.user_text,
               sizeof(params.user_text)-1);
@@ -2964,19 +3175,41 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
         return ret;
       }
 
-      params.image_info.width = ovParams.width;
-      params.image_info.height = ovParams.height;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
+      ret = LookupQMMFValue(kOverlayStaticImageTable,
+                            TABLE_SIZE(kOverlayStaticImageTable),
+                            ovParams.image_type, params.image_info.image_type);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
       memset(params.image_info.image_location, '\0',
              sizeof(params.image_info.image_location));
       strncpy(params.image_info.image_location, ovParams.image_location,
               sizeof(params.image_info.image_location) -1);
+
+      if (ovParams.image_type == BLOBTYPE) {
+        params.image_info.image_size = ovParams.image_size;
+        params.image_info.image_buffer =
+            (char *) malloc(sizeof(ovParams.image_size));
+        if (params.image_info.image_buffer) {
+          memcpy(params.image_info.image_buffer, ovParams.image_buffer,
+                 ovParams.image_size);
+        } else {
+          ALOGE("%s: No memory for overlay image buffer!", __func__);
+          return NO_MEMORY;
+        }
+        params.image_info.buffer_updated = ovParams.image_buffer_updated;
+      }
       break;
     case OverlayType::kBoundingBox:
       params.color = ovParams.color;
-      params.bounding_box.start_x = ovParams.start_x;
-      params.bounding_box.start_y = ovParams.start_y;
-      params.bounding_box.width = ovParams.width;
-      params.bounding_box.height = ovParams.height;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       memset(params.bounding_box.box_name, '\0',
              sizeof(params.bounding_box.box_name));
       strncpy(params.bounding_box.box_name, ovParams.box_name,
@@ -2984,10 +3217,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       break;
     case OverlayType::kPrivacyMask:
       params.color = ovParams.color;
-      params.bounding_box.start_x = ovParams.start_x;
-      params.bounding_box.start_y = ovParams.start_y;
-      params.bounding_box.width = ovParams.width;
-      params.bounding_box.height = ovParams.height;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       break;
     default:
       ALOGE("%s: Unsupported overlay type: %d", __func__, params.type);
@@ -3018,6 +3251,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       }
 
       ovParams.color = params.color;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       ret = LookupValue(kOverlayDateTable,
                         TABLE_SIZE(kOverlayDateTable),
                         params.date_time.date_format, ovParams.date);
@@ -3041,6 +3278,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       }
 
       ovParams.color = params.color;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       ovParams.user_text = (char *) malloc(sizeof(params.user_text));
       if (ovParams.user_text) {
         memset(ovParams.user_text, '\0', sizeof(params.user_text));
@@ -3059,8 +3300,16 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
         return ret;
       }
 
-      ovParams.width = params.image_info.width;
-      ovParams.height = params.image_info.height;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
+      ret = LookupValue(kOverlayStaticImageTable,
+                        TABLE_SIZE(kOverlayStaticImageTable),
+                        params.image_info.image_type, ovParams.image_type);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
 
       ovParams.image_location = (char *) malloc(
           sizeof(params.image_info.image_location));
@@ -3073,13 +3322,27 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
         ALOGE("%s: No memory for overlay image location!", __func__);
         return NO_MEMORY;
       }
+
+      if (ovParams.image_type == BLOBTYPE) {
+        ovParams.image_size = params.image_info.image_size;
+        ovParams.image_buffer = (char *) malloc(
+            sizeof(params.image_info.image_size));
+        if (ovParams.image_buffer) {
+          memcpy(ovParams.image_buffer, params.image_info.image_buffer,
+                  params.image_info.image_size);
+        } else {
+          ALOGE("%s: No memory for overlay image buffer!", __func__);
+          return NO_MEMORY;
+        }
+        ovParams.image_buffer_updated = params.image_info.buffer_updated;
+      }
       break;
     case OverlayType::kBoundingBox:
       ovParams.color = params.color;
-      ovParams.start_x = params.bounding_box.start_x;
-      ovParams.start_y = params.bounding_box.start_y;
-      ovParams.width = params.bounding_box.width;
-      ovParams.height = params.bounding_box.height;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       ovParams.box_name = (char *) malloc(
           sizeof(params.bounding_box.box_name));
       if (ovParams.box_name) {
@@ -3094,10 +3357,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       break;
     case OverlayType::kPrivacyMask:
       ovParams.color = params.color;
-      ovParams.start_x = params.bounding_box.start_x;
-      ovParams.start_y = params.bounding_box.start_y;
-      ovParams.width = params.bounding_box.width;
-      ovParams.height = params.bounding_box.height;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       break;
     default:
       ALOGE("%s: Unsupported overlay type: %d", __func__, params.type);
@@ -3142,7 +3405,7 @@ void HTTPInterface::AudioTrackCb(uint32_t track_id,
       case AUDIO_TRACK_OUTPUT_MP4:
       case AUDIO_TRACK_OUTPUT_3GP:
       {
-        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
+        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers, meta_data);
         if (NO_ERROR == ret) {
           return_buffer = false;
         } else if (DEAD_OBJECT == ret) {
@@ -3212,7 +3475,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
       case TRACK_OUTPUT_MP4:
       case TRACK_OUTPUT_3GP:
       {
-        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
+        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers, meta_data);
         if (NO_ERROR == ret) {
           return_buffer = false;
         } else if (DEAD_OBJECT == ret) {
@@ -3223,6 +3486,19 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
         }
       }
         break;
+      case TRACK_OUT_DSI:
+         if (!display_started_)
+           break;
+         for (uint32_t i = 0; i < meta_data.size(); i++) {
+           MetaData meta_data_dsi = meta_data[i];
+           if (meta_data_dsi.meta_flag &
+                  static_cast<uint32_t>(MetaParamType::kCamBufMetaData)) {
+             CameraBufferMetaData cam_buf_meta =
+                  meta_data_dsi.cam_buffer_meta_data;
+             PushFrameToDisplay(buffers[i], cam_buf_meta);
+           }
+         }
+       break;
       default:
         ALOGE("%s: Unsupported track output: %d\n", __func__,
               status.output);
@@ -3257,8 +3533,14 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
 #if STORE_SNAPSHOT
   String8 file_path;
   size_t written_len;
-  static uint32_t snapshot_count = 0;
-  file_path.appendFormat("/data/misc/qmmf/snapshot_%u.jpg", snapshot_count);
+  // Add by TS
+  uint32_t image_id = 0;
+  ifstream File;
+  File.open(imageIdFileName);
+  if (File) {
+      File >> image_id;
+  }
+  file_path.appendFormat("/data/misc/qmmf/qmmf_snapshot_%u.jpg", image_id);
 
   FILE *file = fopen(file_path.string(), "w+");
   if (!file) {
@@ -3273,8 +3555,6 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
           strerror(errno));
     goto FAIL;
   }
-
-  snapshot_count++;
 
 FAIL:
   if (file != nullptr) {
@@ -3296,10 +3576,28 @@ exit:
 
   pthread_mutex_lock(&snapshot_lock_);
   snapshot_completed_ = true;
+  aec_converged_ = false;
   pthread_cond_signal(&snapshot_cond_);
   pthread_mutex_unlock(&snapshot_lock_);
 
   recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
+}
+
+void HTTPInterface::CameraCb(uint32_t camera_id,
+              const CameraMetadata &result) {
+  if (aec_converged_ == false) {
+    camera_metadata_ro_entry aec_stat;
+    aec_stat = result.find(ANDROID_CONTROL_AE_STATE);
+    if ((aec_stat.count > 0) && ((aec_stat.data.u8[0]
+        == ANDROID_CONTROL_AE_STATE_CONVERGED) || (aec_stat.data.u8[0]
+        == ANDROID_CONTROL_AE_STATE_LOCKED))) {
+      ALOGD("%s:%s: AEC Value Converged for Camera id(%d)", LOG_TAG, __func__,camera_id);
+      aec_converged_ = true;
+      pthread_cond_signal(&aec_converge_cond_);
+    } else {
+      ALOGD("%s:%s: AEC Value still not converged for Camera id(%d)", LOG_TAG, __func__,camera_id);
+    }
+  }
 }
 
 #ifdef QMMF_LE_BUILD
@@ -3356,6 +3654,8 @@ int32_t HTTPInterface::RaveTrackResolutionChangeCb(uint32_t width,
     ALOGE("%s: StopSession failed: %d, rave exit!", __func__, status);
     return status;
   }
+
+  return status;
 }
 
 int32_t HTTPInterface::RaveTrackQualityChangeCb(uint32_t framerate,
