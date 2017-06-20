@@ -300,8 +300,7 @@ class HTTPInterface : public VAMCb {
                                qmmf_video_track_output output);
   int32_t RemoveVidMuxParmsLocked(uint32_t session_id);
   int32_t QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
-                                std::vector<BufferDescriptor> &buffers,
-                                std::vector<MetaData> &meta_data);
+                                std::vector<BufferDescriptor> &buffers);
   int32_t ReturnTrackBuffer(uint32_t track_id, uint32_t session_id,
                             BufferDescriptor &buffer) override;
   int32_t SendVAMMeta(uint32_t session_id, uint32_t track_id,
@@ -2798,25 +2797,21 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
 }
 
 int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id, uint32_t session_id,
-                                             std::vector<BufferDescriptor> &buffers,
-                                             std::vector<MetaData> &meta_data) {
+                                             std::vector<BufferDescriptor> &buffers) {
   int32 ret = NO_ERROR;
 
   if (!muxers_.isEmpty()) {
     ssize_t idx = muxers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       MuxInterface *mux = muxers_.valueAt(idx);
-      size_t buffer_index = 0;
       for (auto& iter : buffers) {
-        ret = mux->WriteBuffer(track_id, session_id, (iter),
-                               meta_data[buffer_index]);
+        ret = mux->WriteBuffer(track_id, session_id, (iter));
         if (DEAD_OBJECT == ret) {
           break; //Muxer stopped
         } else if (NO_ERROR != ret) {
           ALOGE("%s: Muxer write failed: %d\n", __func__, ret);
           break;
         }
-        ++buffer_index;
       }
     } else {
       ALOGE("%s: Muxer for track id: %d not found!\n", __func__, track_id);
@@ -3333,7 +3328,7 @@ void HTTPInterface::AudioTrackCb(uint32_t track_id,
       case AUDIO_TRACK_OUTPUT_MP4:
       case AUDIO_TRACK_OUTPUT_3GP:
       {
-        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers, meta_data);
+        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
         if (NO_ERROR == ret) {
           return_buffer = false;
         } else if (DEAD_OBJECT == ret) {
@@ -3403,7 +3398,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
       case TRACK_OUTPUT_MP4:
       case TRACK_OUTPUT_3GP:
       {
-        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers, meta_data);
+        auto ret = QueueMuxBuffersLocked(track_id, session_id, buffers);
         if (NO_ERROR == ret) {
           return_buffer = false;
         } else if (DEAD_OBJECT == ret) {
