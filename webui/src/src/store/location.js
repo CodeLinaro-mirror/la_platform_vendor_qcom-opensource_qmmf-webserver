@@ -29,6 +29,10 @@
 
 export const LOCATION_CHANGE = 'LOCATION_CHANGE'
 
+// ------------------------------------
+// Actions
+// ------------------------------------
+
 /**
  * location change
  *
@@ -42,6 +46,10 @@ export function locationChange (location = '/') {
   }
 }
 
+// ------------------------------------
+// Specialized Action Creator
+// ------------------------------------
+
 /**
  *
  * @param {{dispatch: *}}
@@ -51,9 +59,13 @@ export const updateLocation = ({ dispatch }) => {
   return nextLocation => dispatch(locationChange(nextLocation))
 }
 
+// ------------------------------------
+// Reducer
+// ------------------------------------
 const initialState = null
 
 /**
+ * location reducer
  *
  * @param {object} state
  * @param {object} action
