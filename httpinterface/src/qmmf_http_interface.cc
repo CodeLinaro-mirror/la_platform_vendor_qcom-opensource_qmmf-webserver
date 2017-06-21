@@ -416,9 +416,13 @@ qmmf_http_interface QMMF_MODULE = {
 
 HTTPInterface::HTTPInterface() :
     snapshot_completed_(false) {
+  pthread_condattr_t snapshot_cond_attr;
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
   pthread_mutex_init(&snapshot_lock_, nullptr);
-  pthread_cond_init(&snapshot_cond_, nullptr);
+  pthread_condattr_init(&snapshot_cond_attr);
+  pthread_condattr_setclock(&snapshot_cond_attr,CLOCK_MONOTONIC);
+  pthread_cond_init(&snapshot_cond_, &snapshot_cond_attr);
+  pthread_condattr_destroy(&snapshot_cond_attr);
   vam_interface_ = VAMInterfaceFactory::NewInstance(this);
   assert(nullptr != vam_interface_);
 }
