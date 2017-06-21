@@ -28,9 +28,10 @@
  */
 
 'use strict'
+
 import React, { Component, PropTypes } from 'react'
 import { connect } from 'react-redux'
-import { startRecording, stopRecording } from 'store/recording'
+import { startRecording, stopRecording, getRecording, stopPlay } from 'store/recording'
 import { closeOverlay } from 'store/overlay'
 import { changePaddingStatus } from 'store/padding'
 import classNames from 'classnames'
@@ -53,15 +54,24 @@ class RecordBtn extends Component {
     const {
         liveStatus,
         startRecording,
+        getRecording,
         changePaddingStatus,
-
+        recordingStatus,
+        videoSetting,
+        stopPlay
     } = this.props
-    if (liveStatus) {
-      return layer.msg('Please turn off the Preview first!', { icon: 5 })
+    if (!liveStatus) {
+      return layer.msg('Please open preview first', { icon: 5 })
     }
     try {
       changePaddingStatus(true)
+      const {resolution, resolutionSelected } = videoSetting
+      let type = resolution[resolutionSelected]
+
+      if(type == "4K")  await new Promise(r => setTimeout(() => r(stopPlay(true)), 200))
       await startRecording()
+      await getRecording()
+
       setTimeout(() => {
         changePaddingStatus(false)
       }, 200)
@@ -130,13 +140,18 @@ class RecordBtn extends Component {
         overlayStatus,
         changePaddingStatus,
         stopRecording,
+        getRecording,
+        videoSetting,
+        stopPlay
     } = this.props
-    if (overlayStatus) {
-      return layer.msg('Please turn off the Overlay first!', { icon: 5 })
-    }
     try {
       changePaddingStatus(true)
+      const {resolution, resolutionSelected } = videoSetting
+      let type = resolution[resolutionSelected]
+      if(type == "4K") await new Promise(r => setTimeout(() => r(stopPlay(false)), 200))
       await stopRecording()
+      await getRecording()
+
       setTimeout(() => {
         changePaddingStatus(false)
       }, 200)
@@ -144,6 +159,7 @@ class RecordBtn extends Component {
         layer.msg('Close videotape Fail！Please try again later.', { icon: 5 })
       } else {
         this.stopClock()
+        $("#record_time").remove()
         layer.msg('Close videotape Success!', { icon: 6 })
       }
     } catch (error) {
@@ -171,13 +187,17 @@ const mapStateToProps = state => ({
   overlayStatus: state.overlay.switchStatus,
   recordingStatus: state.recording.recordingStatus,
   padding: state.padding,
+  videoSetting: state.video.setting,
+  playStatus: state.recording.playStatus
 })
 
 const mapDispatchToProps = {
   startRecording,
+  getRecording,
   stopRecording,
   closeOverlay,
   changePaddingStatus,
+  stopPlay
 }
 
 export default connect(mapStateToProps, mapDispatchToProps)(RecordBtn)

@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { debug } from 'src/util'
 
 export const CHANGE_LIVE_STATUS = 'CHANGE_LIVE_STATUS'

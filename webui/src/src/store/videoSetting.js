@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetVideoSetting, sendPostVideoSetting } from 'src/ajax'
 
 export const REQUEST_VIDEO_SETTING = 'REQUEST_VIDEO_SETTING'

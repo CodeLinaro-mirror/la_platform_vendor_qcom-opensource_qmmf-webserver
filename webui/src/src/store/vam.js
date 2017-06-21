@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { sendGetVam, sendPostVam, sendPostVamConfig } from 'src/ajax'
 import { openLive, closeLive } from './live'
 import { WSHOST } from 'src/settings'

@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import { getCookie, debug } from 'src/util'
 import { WS_LOOP } from 'src/settings'
 

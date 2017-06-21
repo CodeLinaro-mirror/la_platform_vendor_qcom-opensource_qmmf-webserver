@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component } from 'react'
 import { hashHistory } from 'react-router'
 import ErrorLabel from '../component/ErrorLabel'
@@ -99,6 +100,7 @@ class LoginContainer extends Component {
           this.props.initUser('admin')
           this.props.sendFirstKeepAlive({ type : 'keep-alive', cookie: getCookie() })
           this.props.sendIntervalKeepAlive()
+          window.localStorage.setItem("init_status", 1)
           hashHistory.push('/')
         } else {
           layer.msg('Please input right User ID and Password.', {

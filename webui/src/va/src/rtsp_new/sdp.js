@@ -20,12 +20,9 @@ export class SDPParser {
             var success = true;
             var currentMediaBlock = this.sessionBlock;
 
-            // TODO: multiple audio/video tracks
-
             for (let line of dataString.split("\n")) {
                 line = line.replace(/\r/, '');
                 if (0 === line.length) {
-                    /* Empty row (last row perhaps?), skip to next */
                     continue;
                 }
 
@@ -68,11 +65,9 @@ export class SDPParser {
 
                     case 'm':
                         if (null !== currentMediaBlock && this.sessionBlock !== currentMediaBlock) {
-                            /* Complete previous block and store it */
                             this.media[currentMediaBlock.type] = currentMediaBlock;
                         }
 
-                        /* A wild media block appears */
                         currentMediaBlock = {};
                         currentMediaBlock.rtpmap = {};
                         this._parseMediaDescription(line, currentMediaBlock);
@@ -178,13 +173,12 @@ export class SDPParser {
 
     static _parseAttribute(line, media) {
         if (null === media) {
-            /* Not in a media block, can't be bothered parsing attributes for session */
             return true;
         }
 
-        var matches; /* Used for some cases of below switch-case */
+        var matches;
         var separator = line.indexOf(':');
-        var attribute = line.substr(0, (-1 === separator) ? 0x7FFFFFFF : separator); /* 0x7FF.. is default */
+        var attribute = line.substr(0, (-1 === separator) ? 0x7FFFFFFF : separator);
 
         switch (attribute) {
             case 'a=recvonly':
@@ -254,9 +248,7 @@ export class SDPParser {
             }
         }
 
-        //ErrorManager.dispatchError(826, [pt], true);
         Log.error(`failed to find media with payload type ${pt}`);
-
         return null;
     }
 

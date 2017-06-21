@@ -12,7 +12,6 @@ export class RTSPStream {
     }
 
     reset() {
-        //this.stopKeepAlive();
         this.client.connection.backend.forgetRTPChannels();
         this.client = null;
         this.track = null;
@@ -33,7 +32,6 @@ export class RTSPStream {
         } else if (Url.isAbsolute(`${sessionBlock.control}${track.control}`)) {
             return `${sessionBlock.control}${track.control}`;
         } else if (Url.isAbsolute(`${this.client.contentBase}${track.control}`)) {
-            /* Should probably check session level control before this */
             return `${this.client.contentBase}${track.control}`;
         }
 
@@ -77,7 +75,6 @@ export class RTSPStream {
         let rtpChannel = this.client.interleaveChannelIndex;
         let interleavedChannels = this.client.interleaveChannelIndex++ + "-" + this.client.interleaveChannelIndex++;
         this.client.connection.backend.useRTPChannel(rtpChannel);
-        //return this.client.connection.sendRequest('SETUP', this.getSetupURL(this.track), {
         return this.sendRequest2('SETUP', {
             'Transport': `RTP/AVP/TCP;unicast;interleaved=${interleavedChannels}`,
             'Date': new Date().toUTCString()
@@ -91,7 +88,6 @@ export class RTSPStream {
     sendPlay() {
         this.state = RTSPStream.STATE_PLAY;
         return this.sendRequest('PLAY').then((_data)=>{
-            //this.client.connection.backend.useRTPChannel(this.rtpChannel);
             this.state = RTSPClient.STATE_PLAYING;
             return {track:this.track, data: _data};
         });

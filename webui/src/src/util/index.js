@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import debug from './debug'
 import ajax from './ajax'
 import { getCookie } from './cookie'

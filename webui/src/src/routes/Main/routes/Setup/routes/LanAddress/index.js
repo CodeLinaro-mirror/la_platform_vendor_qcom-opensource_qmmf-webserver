@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import LanAddressContainer from './container'
 
 export default {

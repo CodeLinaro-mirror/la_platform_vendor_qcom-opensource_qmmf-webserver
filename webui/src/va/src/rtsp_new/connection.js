@@ -116,7 +116,6 @@ export class RTSPWebSocketBackend {
 
 export class RTPError {
   constructor (message, file, line) {
-    //super(message, file, line);
   }
 }
 
@@ -189,7 +188,6 @@ export class RTSPConnection {
       'User-Agent': RTSPClient.USER_AGENT
     });
     if (_host != '*') {
-      // TODO: add auth header
     }
     return this.send(this.cSeq, MessageBuilder.build(_cmd, _host, _params, _payload));
   }
@@ -197,7 +195,6 @@ export class RTSPConnection {
   send (_seq, _data) {
     return this._backend.ready.then(()=> {
       return this._backend.send(_data).then(this.parse.bind(this)).then((parsed)=> {
-        // TODO: parse status codes
         if (parsed.code >= 300) {
           Log.error(parsed.statusLine);
           throw new Error(`RTSP error: ${parsed.code} ${parsed.message}`);

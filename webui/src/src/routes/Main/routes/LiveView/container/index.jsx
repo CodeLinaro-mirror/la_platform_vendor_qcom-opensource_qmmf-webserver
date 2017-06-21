@@ -28,6 +28,7 @@
  */
 
 'use strict'
+
 import React, { Component } from 'react'
 import { connect } from 'react-redux'
 import { debug } from 'util'
@@ -110,7 +111,12 @@ class LiveViewContainer extends Component {
   wrapClick (evt) {
     const { onvif } = this.props
     if(evt.path[1].innerText !== "Onvif" && onvif.switchStatus === true) {
-      layer.msg('Please reboot device to use.', {icon: 6})
+      if(onvif.promptState === true){
+        layer.msg('Please turn off onvif, then reboot device to use.', {icon: 6, area: '380px' })
+      }
+      else{
+        layer.msg('Please reboot device to use.', {icon: 6})
+      }
       evt.stopPropagation()
     }
   }
