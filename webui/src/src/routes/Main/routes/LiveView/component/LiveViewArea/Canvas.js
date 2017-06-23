@@ -127,6 +127,7 @@ class Frames {
 
   onMessage (e) {
     const data = JSON.parse(e)
+
     if (!data.objects || data.objects.length === 0) {
       this.clear ()
       return
@@ -158,12 +159,12 @@ class FrCanvas extends Frames {
   onClick (point) {
     this.list.forEach(item => {
       if (item.inRange(point) && item.type === NR) {
-      this.registerId = item.id
-    }
-  else if (item.inRange(point) && this.registerId == item.id) {
-      this.registerId = null
-    }
-  })
+         this.registerId = item.id
+      }
+      else if (item.inRange(point) && this.registerId == item.id) {
+         this.registerId = null
+      }
+    })
   }
 
   clearRegisterId() {
@@ -186,8 +187,8 @@ class FrCanvas extends Frames {
       } else {
         type = NR
       }
+      this.setFrame(o, type, this.context)
     }
-    this.setFrame(o, type, this.context)
   })
   }
 }
@@ -204,8 +205,8 @@ class MdCanvas extends Frames {
       let type
       if (o.type === 0) {
       type = MD
+      this.setFrame(o, type, this.context)
     }
-    this.setFrame(o, type, this.context)
   })
   }
 }
