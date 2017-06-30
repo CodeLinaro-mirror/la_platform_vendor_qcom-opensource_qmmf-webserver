@@ -90,6 +90,8 @@ typedef enum VAMDatabaseCommand_t {
     GET_SNAPSHOT_ID_FOR_EVENT,
     GET_SNAPSHOT_FOR_EVENT,
     GET_VIDEO_FOR_EVENT,
+    GET_THUMBNAIL,
+    GET_THUMBNAIL_FOR_EVENT,
 } VAMDatabaseCommand;
 
 typedef struct VAMDatabaseCmdParams_t {

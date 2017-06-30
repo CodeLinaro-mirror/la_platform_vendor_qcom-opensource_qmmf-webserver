@@ -41,6 +41,8 @@
 #define JPEG_QUALITY_PROP "qmmf.jpegenc.quality"
 #define JPEG_THUMBNAIL_QUALITY_PROP "qmmf.jpegenc.thumbnail.quality"
 
+#define JPEG_MAX_DESTINATION_SCALE 16.0f
+
 namespace qmmf {
 
 namespace jpegencoder {
@@ -77,7 +79,7 @@ public:
   JpegEncoder(struct JpegEncoderConfiguration *params);
   ~JpegEncoder();
 
-  void *Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size);
+  void *Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size, float destScale);
 
   static void OnEncodeDone(void *p_output, void *userData);
 };

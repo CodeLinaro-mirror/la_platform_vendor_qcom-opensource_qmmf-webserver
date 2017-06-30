@@ -228,10 +228,13 @@ JpegEncoder::~JpegEncoder() {
   }
 }
 
-void *JpegEncoder::Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size) {
+void *JpegEncoder::Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size, float destScale) {
   JE_GET_PARAMS(cfg);
   std::lock_guard<std::mutex> al(cfg->encode_lock_);
   job_result_ptr_ = nullptr;
+
+  uint32_t dst_width = cfg->job_.encode_job.main_dim.src_dim.width;
+  uint32_t dst_height = cfg->job_.encode_job.main_dim.src_dim.height;
 
   if (!pFrame) {
     ALOGE("%s: can't pass NULL input pointer", __func__);
@@ -242,6 +245,21 @@ void *JpegEncoder::Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size) {
     ALOGE("%s: can't pass NULL plane pointer", __func__);
     goto jpeg_encode_exit;
   }
+
+  if (destScale > 1.0f) {
+    if (destScale > JPEG_MAX_DESTINATION_SCALE) {
+      destScale = JPEG_MAX_DESTINATION_SCALE;
+    }
+    dst_width = (uint32_t)((float)dst_width / destScale);
+    dst_height = (uint32_t)((float)dst_height / destScale);
+    if (!dst_width || !dst_height) {
+      dst_width = cfg->job_.encode_job.main_dim.src_dim.width;
+      dst_height = cfg->job_.encode_job.main_dim.src_dim.height;
+    }
+  }
+
+  cfg->job_.encode_job.main_dim.dst_dim.width = dst_width;
+  cfg->job_.encode_job.main_dim.dst_dim.height = dst_height;
 
   cfg->params_.src_main_buf[0].buf_vaddr = pFrame->plane_addr[0];
   cfg->params_.src_thumb_buf[0].buf_vaddr = pFrame->plane_addr[0];

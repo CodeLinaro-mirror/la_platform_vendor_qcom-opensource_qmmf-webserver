@@ -156,6 +156,7 @@ public:
   int32_t GetEvent(const char *event_id, vaapi_event *event);
   int32_t GetFrameIdForEvent(const char *event_id, std::string *frame_id);
   int32_t GetFrameForEvent(const char *event_id, uint8_t **addr, size_t *size);
+  int32_t GetThumbnailForEvent(const char *event_id, uint8_t **addr, size_t *size);
   int32_t GetVideoForEvent(const char *event_id, uint8_t **addr, size_t *size);
   int32_t GetMetadataForFrame(const char *frame_id,
                               vaapi_metadata_frame *meta);
@@ -163,6 +164,7 @@ public:
                               vaapi_metadata_frame *meta);
   int32_t GetImage(const char *frame_id, uint8_t **addr, size_t *size);
   int32_t GetVideo(const char *frame_id, uint8_t **addr, size_t *size);
+  int32_t GetThumbnail(const char *frame_id, uint8_t **addr, size_t *size);
   int32_t GetRule(const char *rule_id, vaapi_rule *rule);
   int32_t GetAllEventIds(std::vector<std::string> *ids);
   int32_t GetAllFrameIds(std::vector<std::string> *ids);

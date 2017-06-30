@@ -165,6 +165,8 @@
         GET_SNAPSHOT_ID_FOR_EVENT       = 18- Input params: 'db_id' - the event id. Returns the snapshot id for the event in JSON format
         GET_SNAPSHOT_FOR_EVENT          = 19- Input params: 'db_id' - the event id. Returns the snapshot of the event in JPEG binary data
         GET_VIDEO_FOR_EVENT             = 20- Input params: 'db_id' - the event id. Returns the last few moments that caused the event in video format H264 binary format
+        GET_THUMBNAIL                   = 21- Input params: 'db_id' - the frame id. Returns the thumbnail of the snapshot of the frame in JPEG binary data
+        GET_THUMBNAIL_FOR_EVENT         = 22- Input params: 'db_id' - the event id. Returns the thumbnail of the snapshot of the event in JPEG binary data
    * db_id - An event/frame/rule ID parameter used by some of the DB queries
    * db_event_type - An event type parameter used by some of the DB queries
    * db_max_event_cnt - The maximum number of event entries to be returned by the database

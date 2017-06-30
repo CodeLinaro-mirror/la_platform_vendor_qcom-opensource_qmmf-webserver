@@ -463,7 +463,8 @@ int32_t EventDB::OpenDB(const char *session_id) {
     sql << "FrameId TEXT, ";
     sql << "RuleId TEXT, ";
     sql << "HasImage INT, ";
-    sql << "HasVideo INT);";
+    sql << "HasVideo INT,";
+    sql << "HasThumbnail INT);";
     SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
     SQLiteQueryCleanup qc(q, &db_);
     if (!q) {
@@ -901,6 +902,7 @@ int32_t EventDB::Insert(const vaapi_snapshot_info *snapshot) {
   int32_t res = SQLITE_OK;
   int32_t hasVideo = 0;
   int32_t hasImage = 0;
+  int32_t hasThumbnail = 0;
 
   if (snapshot->img_data[0] && snapshot->data_size[0]) {
     WriteJpeg(snapshot->id, snapshot->img_data[0], snapshot->data_size[0]);
@@ -909,6 +911,12 @@ int32_t EventDB::Insert(const vaapi_snapshot_info *snapshot) {
   if (snapshot->img_data[1] && snapshot->data_size[1]) {
     WriteVideo(snapshot->id, snapshot->img_data[1], snapshot->data_size[1]);
     hasVideo = 1;
+  }
+  if (snapshot->img_data[2] && snapshot->data_size[2]) {
+    std::stringstream tn;
+    tn << snapshot->id << "-thumbnail";
+    WriteJpeg(tn.str().c_str(), snapshot->img_data[2], snapshot->data_size[2]);
+    hasThumbnail = 1;
   }
 
   WriteMeta(snapshot->objects, snapshot->objects_count);
@@ -921,7 +929,7 @@ int32_t EventDB::Insert(const vaapi_snapshot_info *snapshot) {
     std::stringstream sql;
 
     sql << "INSERT INTO Events(Id, Type, Pts, DateTS, FrameId, RuleId, ";
-    sql << "HasImage, HasVideo) ";
+    sql << "HasImage, HasVideo, HasThumbnail) ";
     sql << "VALUES (";
     sql << "'" << snapshot->events[i].id << "', ";
     sql <<        snapshot->events[i].type << ", ";
@@ -930,7 +938,8 @@ int32_t EventDB::Insert(const vaapi_snapshot_info *snapshot) {
     sql << "'" << snapshot->id << "', ";
     sql << "'" << snapshot->events[i].rule_id << "', ";
     sql <<        hasImage << ", ";
-    sql <<        hasVideo << ");";
+    sql <<        hasVideo << ", ";
+    sql <<        hasThumbnail << ");";
 
     vector<SQLiteDataEntry> arguments;
     SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
@@ -1175,6 +1184,27 @@ int32_t EventDB::GetVideoForEvent(const char *event_id,
   return GetVideo(frameId.c_str(), addr, size);
 }
 
+int32_t EventDB::GetThumbnailForEvent(const char *event_id,
+                                      uint8_t **addr,
+                                      size_t *size) {
+  if (!IsVAAPIIdValid(event_id)) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::string frameId;
+  GetFrameIdForEvent(event_id, &frameId);
+  if (!IsVAAPIIdValid(frameId.c_str())) {
+      VAM_DB_LOGE("%s: no frame id found for event %s", __func__, event_id);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream tn;
+  tn << frameId << "-thumbnail";
+
+  return GetImage(tn.str().c_str(), addr, size);
+}
+
 int32_t EventDB::GetMetadataForFrame(const char *frame_id,
                                      vaapi_metadata_frame *meta) {
   if (!frame_id || !strlen(frame_id) || !meta) {
@@ -1268,6 +1298,26 @@ int32_t EventDB::GetVideo(const char *frame_id, uint8_t **addr, size_t *size) {
 
   size_t bytesRead = 0;
   int32_t res = ReadVideo(frame_id, addr, &bytesRead);
+  if (size) {
+    *size = bytesRead;
+  }
+
+  return res;
+}
+
+int32_t EventDB::GetThumbnail(const char *frame_id,
+                              uint8_t **addr,
+                              size_t *size) {
+  if (!frame_id || !strlen(frame_id) || !addr) {
+    VAM_DB_LOGE("%s: invalid input arguments.", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream tn;
+  tn << frame_id << "-thumbnail";
+
+  size_t bytesRead = 0;
+  int32_t res = ReadJpeg(tn.str().c_str(), addr, &bytesRead);
   if (size) {
     *size = bytesRead;
   }

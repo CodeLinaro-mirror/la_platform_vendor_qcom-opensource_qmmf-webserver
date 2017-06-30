@@ -126,6 +126,9 @@ private:
 
   VAMCb *vam_cb_;
 
+  uint32_t vam_width_;
+  uint32_t vam_height_;
+
   VAMContext vam_context_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
   struct vaapi_configuration vam_config_;
@@ -364,6 +367,9 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
             meta_data.format);
       return BAD_VALUE;
   }
+
+  vam_width_ = info.frame_l_width[0];
+  vam_height_ = info.frame_l_height[0];
 
   {
     Mutex::Autolock l(vam_pending_buffers_lock_);
@@ -660,15 +666,29 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       jpeg_frame.plane_addr[i] = snapshot_info->img_data[i];
     }
 
+    // make scale coefficient such to scale down to VGA
+    float scale = (float)vam_width_ / 640.0f;
+
+    size_t thumb_size;
+    uint8_t *thumb_data_temp = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &thumb_size, scale);
+    uint8_t *thumb_data = nullptr;
+    if (thumb_data_temp) {
+        thumb_data = new uint8_t[thumb_size];
+        memcpy(thumb_data, thumb_data_temp, thumb_size);
+    }
+
+
     size_t image_size;
-    uint8_t *image_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &image_size);
+    uint8_t *image_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &image_size, 0.0f);
     if (image_data) {
         struct vaapi_snapshot_info info;
         memcpy(&info, snapshot_info, sizeof(info));
         info.img_data[0] = image_data;
         info.img_data[1] = video_data;
+        info.img_data[2] = thumb_data;
         info.data_size[0] = image_size;
         info.data_size[1] = video_size;
+        info.data_size[2] = thumb_size;
       int32_t res = vam_event_db_.Insert(&info);
       if (res) {
         ALOGE("%s: could not write frame to database: %d", __func__, res);
@@ -677,6 +697,7 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       ALOGE("%s: could not create jpeg file.", __func__);
     }
 
+    delete [] thumb_data;
     delete [] video_data;
   return VAM_OK;
 }
@@ -931,6 +952,12 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::GET_VIDEO:
         ret = db_ptr->GetVideo(params->id, &blob_ptr, &blob_size);
         break;
+      case VAMDatabaseCommand::GET_THUMBNAIL:
+        ret = db_ptr->GetThumbnail(params->id, &blob_ptr, &blob_size);
+      break;
+      case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
+        ret = db_ptr->GetThumbnailForEvent(params->id, &blob_ptr, &blob_size);
+      break;
       case VAMDatabaseCommand::GET_RULE: {
         vaapi_rule rule;
         ret = db_ptr->GetRule(params->id, &rule);
@@ -997,22 +1024,6 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
   result->status = ret;
   result->command = params->command;
   if (ret == SQLITE_OK) {
-    bool is_metadata_cmd = false;
-    bool add_brackets = false;
-
-    if (result->command == VAMDatabaseCommand::GET_METADATA_FOR_EVENT ||
-        result->command == VAMDatabaseCommand::GET_METADATA_FOR_FRAME) {
-      is_metadata_cmd = true;
-    }
-
-    if (result->command == VAMDatabaseCommand::GET_ALL_EVENT_IDS ||
-        result->command == VAMDatabaseCommand::GET_ALL_FRAME_IDS ||
-        result->command == VAMDatabaseCommand::GET_ALL_RULES_IDS ||
-        result->command == VAMDatabaseCommand::GET_CURRENT_SESSION ||
-        result->command == VAMDatabaseCommand::GET_ALL_SESSIONS) {
-      add_brackets = true;
-    }
-
     switch (result->command) {
       case VAMDatabaseCommand::GET_ALL_SESSIONS:
       case VAMDatabaseCommand::GET_CURRENT_SESSION:
@@ -1030,21 +1041,16 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
       case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
         std::stringstream ss;
-        if (!is_metadata_cmd) {
-          result->elements_count = results.size();
-          ss << "{";
-          for (uint32_t i = 0; i < result->elements_count; i++) {
-              if (add_brackets) ss << "{";
-              ss << results[i].c_str();
-              if (add_brackets) ss << "}";
-              if (i < result->elements_count - 1)
-                  ss << ",";
-          }
-          ss << "}";
-        } else {
-          result->elements_count = 1;
-          ss << results[0];
+        result->elements_count = results.size();
+        ss << "{";
+        for (uint32_t i = 0; i < result->elements_count; i++) {
+            ss << "\"result" << i << "\":\"";
+            ss << results[i].c_str();
+            ss << "\"";
+            if (i < result->elements_count - 1)
+                ss << ",";
         }
+        ss << "}";
 
         result->data_size = ss.str().length() + 1;
         result->data = new char[result->data_size];
@@ -1060,6 +1066,8 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::GET_SNAPSHOT:
       case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
       case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
+      case VAMDatabaseCommand::GET_THUMBNAIL:
+      case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
         result->data = (char *)blob_ptr;
         result->data_size = blob_size;
         result->elements_count = (result->data_size) ? 1 : 0;
