@@ -144,6 +144,11 @@ typedef struct OverlayTimeEntry_t {
   qmmf_overlay_time entry;
 } OverlayTimeEntry;
 
+typedef struct OverlayStaticImageEntry_t {
+  OverlayImageType qmmf_entry;
+  qmmf_overlay_image_type entry;
+} OverlayStaticImageEntry;
+
 static const int kSnapshotTimeout = 4; // 4 sec.
 
 class HTTPInterface : public VAMCb {
@@ -375,6 +380,7 @@ class HTTPInterface : public VAMCb {
   static const OverlayPositionEntry kOverlayPositionTable[];
   static const OverlayDateEntry kOverlayDateTable[];
   static const OverlayTimeEntry kOverlayTimeTable[];
+  static const OverlayStaticImageEntry kOverlayStaticImageTable[];
   static const char videoIdFileName[];
   static const char imageIdFileName[];
 };
@@ -440,6 +446,7 @@ const OverlayPositionEntry HTTPInterface::kOverlayPositionTable [] = {
         {OverlayLocationType::kCenter, CENTER},
         {OverlayLocationType::kBottomLeft, BOTTOMLEFT},
         {OverlayLocationType::kBottomRight, BOTTOMRIGHT},
+        {OverlayLocationType::kRandom, RANDOM},
         {OverlayLocationType::kNone, NONE},
 };
 
@@ -453,6 +460,11 @@ const OverlayTimeEntry HTTPInterface::kOverlayTimeTable [] = {
         {OverlayTimeFormatType::kHHMMSS_AMPM, HHMMSS_AMPM},
         {OverlayTimeFormatType::kHHMM_24HR, HHMM_24HR},
         {OverlayTimeFormatType::kHHMM_AMPM, HHMM_AMPM},
+};
+
+const OverlayStaticImageEntry HTTPInterface::kOverlayStaticImageTable [] = {
+        {OverlayImageType::kFilePath, FILEPATH},
+        {OverlayImageType::kBlobType, BLOBTYPE},
 };
 
 extern "C" {
@@ -2405,7 +2417,7 @@ int32_t HTTPInterface::AddVidDisplayLocked(DisplayType display_type,
 
 int32_t HTTPInterface::RemoveVidDisplayLocked(DisplayType display_type) {
   if (display_ == NULL) {
-    ALOGE("%s: display_ is NULL", __func__, display_);
+    ALOGE("%s: display_ is NULL", __func__);
     return NO_INIT;
   }
   display_->DestroySurface(surface_id_);
@@ -3118,6 +3130,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       }
 
       params.color = ovParams.color;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       ret = LookupQMMFValue(kOverlayDateTable,
                             TABLE_SIZE(kOverlayDateTable),
                             ovParams.date,
@@ -3143,6 +3159,10 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
       }
 
       params.color = ovParams.color;
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
+      params.dst_rect.width = ovParams.width;
+      params.dst_rect.height = ovParams.height;
       memset(params.user_text, '\0', sizeof(params.user_text));
       strncpy(params.user_text, ovParams.user_text,
               sizeof(params.user_text)-1);
@@ -3155,12 +3175,34 @@ int32_t HTTPInterface::convertOvParams2QMMF(qmmf_overlay_param &ovParams,
         return ret;
       }
 
+      params.dst_rect.start_x = ovParams.start_x;
+      params.dst_rect.start_y = ovParams.start_y;
       params.dst_rect.width = ovParams.width;
       params.dst_rect.height = ovParams.height;
+      ret = LookupQMMFValue(kOverlayStaticImageTable,
+                            TABLE_SIZE(kOverlayStaticImageTable),
+                            ovParams.image_type, params.image_info.image_type);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
       memset(params.image_info.image_location, '\0',
              sizeof(params.image_info.image_location));
       strncpy(params.image_info.image_location, ovParams.image_location,
               sizeof(params.image_info.image_location) -1);
+
+      if (ovParams.image_type == BLOBTYPE) {
+        params.image_info.image_size = ovParams.image_size;
+        params.image_info.image_buffer =
+            (char *) malloc(sizeof(ovParams.image_size));
+        if (params.image_info.image_buffer) {
+          memcpy(params.image_info.image_buffer, ovParams.image_buffer,
+                 ovParams.image_size);
+        } else {
+          ALOGE("%s: No memory for overlay image buffer!", __func__);
+          return NO_MEMORY;
+        }
+        params.image_info.buffer_updated = ovParams.image_buffer_updated;
+      }
       break;
     case OverlayType::kBoundingBox:
       params.color = ovParams.color;
@@ -3209,6 +3251,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       }
 
       ovParams.color = params.color;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       ret = LookupValue(kOverlayDateTable,
                         TABLE_SIZE(kOverlayDateTable),
                         params.date_time.date_format, ovParams.date);
@@ -3232,6 +3278,10 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       }
 
       ovParams.color = params.color;
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
+      ovParams.width = params.dst_rect.width;
+      ovParams.height = params.dst_rect.height;
       ovParams.user_text = (char *) malloc(sizeof(params.user_text));
       if (ovParams.user_text) {
         memset(ovParams.user_text, '\0', sizeof(params.user_text));
@@ -3250,8 +3300,16 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
         return ret;
       }
 
+      ovParams.start_x = params.dst_rect.start_x;
+      ovParams.start_y = params.dst_rect.start_y;
       ovParams.width = params.dst_rect.width;
       ovParams.height = params.dst_rect.height;
+      ret = LookupValue(kOverlayStaticImageTable,
+                        TABLE_SIZE(kOverlayStaticImageTable),
+                        params.image_info.image_type, ovParams.image_type);
+      if (NO_ERROR != ret) {
+        return ret;
+      }
 
       ovParams.image_location = (char *) malloc(
           sizeof(params.image_info.image_location));
@@ -3263,6 +3321,20 @@ int32_t HTTPInterface::convertQMMF2OvParams(qmmf_overlay_param &ovParams,
       } else {
         ALOGE("%s: No memory for overlay image location!", __func__);
         return NO_MEMORY;
+      }
+
+      if (ovParams.image_type == BLOBTYPE) {
+        ovParams.image_size = params.image_info.image_size;
+        ovParams.image_buffer = (char *) malloc(
+            sizeof(params.image_info.image_size));
+        if (ovParams.image_buffer) {
+          memcpy(ovParams.image_buffer, params.image_info.image_buffer,
+                  params.image_info.image_size);
+        } else {
+          ALOGE("%s: No memory for overlay image buffer!", __func__);
+          return NO_MEMORY;
+        }
+        ovParams.image_buffer_updated = params.image_info.buffer_updated;
       }
       break;
     case OverlayType::kBoundingBox:
