@@ -1,0 +1,437 @@
+/*
+* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are
+* met:
+*     * Redistributions of source code must retain the above copyright
+*       notice, this list of conditions and the following disclaimer.
+*     * Redistributions in binary form must reproduce the above
+*       copyright notice, this list of conditions and the following
+*       disclaimer in the documentation and/or other materials provided
+*       with the distribution.
+*     * Neither the name of The Linux Foundation nor the names of its
+*       contributors may be used to endorse or promote products derived
+*       from this software without specific prior written permission.
+*
+* THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+* WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+* ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+* BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+* CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+* SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+* BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+* WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+* OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+* IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+package server
+
+import (
+    "bytes"
+    . "camera/media"
+    . "common"
+    "github.com/bitly/go-simplejson"
+    "io/ioutil"
+    "log"
+    "net/url"
+    . "network"
+    . "os/exec"
+    "strings"
+    . "system/smap"
+    "time"
+    "os"
+)
+
+const (
+    RES_CONF string = Webserver_dir + "/res_config"
+
+    // qmmfwebserver url
+    __connect_URL      string = "http://127.0.0.1:4000/connect"
+    __start_camera_URL string = "http://127.0.0.1:4000/startcamera"
+
+    // cmd
+    __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
+    __GET_PASSWD_CMD string = "cat /data/misc/wifi/hostapd.conf | grep \"^wpa_passphrase=\" | sed 's/^.*wpa_passphrase=//g'"
+)
+
+func __connect() bool {
+    respCnn := Http_post(__connect_URL, nil)
+
+    return Get_resp_ret(respCnn)
+}
+
+func __start_camera() bool {
+    v := url.Values{}
+    v.Set("camera_id", "0")
+    v.Add("zsl_mode", "0")
+    v.Add("zsl_width", "1920")
+    v.Add("zsl_height", "1080")
+    v.Add("zsl_queue_depth", "8")
+    v.Add("framerate", "30")
+    v.Add("flags", "0")
+
+    log.Printf("Server start camera form:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    respSC := Http_post(__start_camera_URL, body)
+    return Get_resp_ret(respSC)
+}
+
+func __sync_camera_config() {
+    if Exist(TMP_CAMERA_IP_FILE) {
+        IsRecovery = true
+        ip,_ := ioutil.ReadFile(TMP_CAMERA_IP_FILE)
+        // sync cameraip
+        CameraIp = string(ip)
+        // delete tmp cameraip file
+        os.Remove(TMP_CAMERA_IP_FILE)
+        // Insert media list
+        Scan_media_file()
+    }
+}
+
+func __set_video_default_conf(index int, preview_sid int, recording_sid int, vam_sid int) {
+    CMap.ChMap_Set(ChConfList[index].Ch, Channel{index, Sess_id{preview_sid, recording_sid, vam_sid},
+        0, 0, [5]VamConf{{0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false,""}}, Normal, VConf{1, 0, 6, 1}, // 1080P 4Mbps
+        Track_Id{index + 1, index + 3, index + 5, index + 7},
+        "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
+            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
+            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+}
+
+func __sync_channel_config() {
+    var index int
+
+    for index = 0; index < MaxChannelNum; index++ {
+        // create session
+        preview_sid := Create_session()
+        recording_sid := Create_session()
+        vam_sid := Create_session()
+
+        if Exist(ChConfList[index].Video_Conf) {
+            body, err := ioutil.ReadFile(ChConfList[index].Video_Conf)
+
+            if err != nil {
+                panic(err)
+            }
+
+            log.Printf("video config length is :%v\n", len(body))
+
+            if len(body) == 0 {
+                log.Printf("Error video config is error\n")
+                // default 4K HEVC
+                __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
+                return
+            }
+
+            js, err := simplejson.NewJson(body)
+
+            resolution, _ := js.Get("resolutionSelectVal").Int()
+            encode, _ := js.Get("encodeModeSelectVal").Int()
+            bitrate, _ := js.Get("bitRateSelectVal").Int()
+            fps, _ := js.Get("fpsSelectVal").Int()
+
+            CMap.ChMap_Set(ChConfList[index].Ch, Channel{index, Sess_id{preview_sid, recording_sid,
+                vam_sid}, 0, 0, [5]VamConf{{0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false,""}},
+                Normal, VConf{resolution, encode, bitrate, fps},
+                Track_Id{index + 1, index + 3, index + 5, index + 7},
+                "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
+                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
+                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+        } else {
+            // default 4K HEVC
+            __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
+        }
+    }
+}
+
+func __sync_overlay_conifg() {
+    for index := 0; index < MaxChannelNum; index++ {
+        Sync_channel_overlay_conf(index, ChConfList[index].Ch)
+    }
+}
+
+func __sync_res_config() {
+    if Exist(RES_CONF) {
+        body, err := ioutil.ReadFile(RES_CONF)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error res config is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        MaxSessNum, _ = js.Get("max_session").Int()
+        MaxChannelNum, _ = js.Get("max_channel").Int()
+        MaxRtspNum, _ = js.Get("max_rtsp").Int()
+        MaxRtspSessNum, _ = js.Get("max_rtsp_sess").Int()
+        MaxRecNum, _ = js.Get("max_recording").Int()
+        CameraRes, _ = js.Get("camera_res").Int()
+    }
+}
+
+func __sync_network_config() {
+    if Exist(NET_CONF) {
+        body, err := ioutil.ReadFile(NET_CONF)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error network config is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        NetConf.Mode, _ = js.Get("modeSelectVal").Int()
+
+        log.Printf("NetWork mode: %v", NetConf.Mode)
+        log.Printf("Recoverymode is %v", IsRecovery)
+
+        if NetConf.Mode == 0 {
+            NetConf.Ip = ""
+            NetConf.Mask = ""
+            // exec dhcp cmd
+            if !IsRecovery {
+                Deal_dhcp_cmd()
+            }
+            return
+        }
+
+        if NetConf.Mode == 1 {
+            NetConf.Ip, _ = js.Get("ip").String()
+            NetConf.Mask, _ = js.Get("mask").String()
+            NetConf.RangeStart, _ = js.Get("range_start").String()
+            NetConf.RangeEnd, _ = js.Get("range_end").String()
+            // exec ip config cmd
+            if !IsRecovery {
+                Deal_static_cmd(body)
+            }
+            return
+        }
+    } else {
+        // default dhcp
+        log.Printf("Recoverymode is %v", IsRecovery)
+        if !IsRecovery {
+            Deal_dhcp_cmd()
+        }
+    }
+}
+
+func __exec_get_wifi_cmd(getcmd string) string {
+    cmd := Command("/bin/sh", "-c", getcmd)
+
+    var out bytes.Buffer
+    cmd.Stdout = &out
+
+    err := cmd.Run()
+
+    if err != nil {
+        log.Printf("Error exec getssid cmd: %v", err)
+    }
+
+    return strings.Replace(out.String(), "\n", "", -1)
+}
+
+func __sync_wifi_config() {
+    if Exist(WIFI_CONF) {
+        body, err := ioutil.ReadFile(WIFI_CONF)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error wifi config is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        mode, _ := js.Get("modeSelectVal").Int()
+
+        log.Printf("Wifi mode: %v", mode)
+
+        if mode == 0 {
+            ApConf.Mode = mode
+            ApConf.Ssid, _ = js.Get("ssid").String()
+            ApConf.Password, _ = js.Get("password").String()
+
+            log.Printf("Hostapd SSID: %v", ApConf.Ssid)
+            log.Printf("Hostapd Password: %v", ApConf.Password)
+            return
+        }
+    } else {
+        // default
+        if Exist(HOSTAPD_CONF) {
+            ApConf.Mode = 0
+            ApConf.Ssid = __exec_get_wifi_cmd(__GET_SSID_CMD)
+            ApConf.Password = __exec_get_wifi_cmd(__GET_PASSWD_CMD)
+
+            log.Printf("Default Hostapd SSID: %v", ApConf.Ssid)
+            log.Printf("Default Hostapd Password: %v", ApConf.Password)
+            return
+        }
+    }
+
+}
+
+func __sync_media_list() {
+    Scan_media_file()
+}
+
+func __sync_media_conf() {
+    if Exist(VIDEO_CONF) {
+        body, err := ioutil.ReadFile(VIDEO_CONF)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error video config is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        VPNum, _ = js.Get("perPage").Int()
+    }
+
+    if Exist(IMAGE_CONF) {
+        body, err := ioutil.ReadFile(IMAGE_CONF)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error image config is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        IPNum, _ = js.Get("perPage").Int()
+    }
+}
+
+func __sync_enroll_id() {
+    if Exist(ENROLL_ID_FILE) {
+        body, err := ioutil.ReadFile(ENROLL_ID_FILE)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error enroll id file is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        EnrollId, _ = js.Get("enroll_id").Int()
+
+        log.Printf("EnrollId is %v\n", EnrollId)
+    }
+}
+
+func __sync_image_id() {
+    if Exist(IMAGE_ID_FILE) {
+        body, err := ioutil.ReadFile(IMAGE_ID_FILE)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error image id file is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        ImageId, _ = js.Get("image_id").Int()
+
+        log.Printf("image id is %v\n", ImageId)
+    }
+}
+
+func __sync_video_id() {
+    if Exist(VIDEO_ID_FILE) {
+        body, err := ioutil.ReadFile(VIDEO_ID_FILE)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error video id file is null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        VideoId, _ = js.Get("video_id").Int()
+
+        log.Printf("video id is %v\n", VideoId)
+    }
+}
+
+func __sync_onvif() {
+    if Exist(ONVIF_FLAG_FILE) {
+        OnvifSt = true
+    }
+}
+
+func InitCamera() {
+    log.Printf("Server init\n")
+
+    for {
+        // sleep 1s
+        time.Sleep(1000 * time.Millisecond)
+
+        // connect
+        if __connect() {
+            break
+        }
+    }
+
+    if !__start_camera() {
+        return
+    }
+
+    // sync res config
+    __sync_res_config()
+    // sync camera config
+    __sync_camera_config()
+    // sync video config
+    __sync_channel_config()
+    // sync overlay config
+    __sync_overlay_conifg()
+    // sync net config
+    __sync_network_config()
+    // sync wifi config
+    __sync_wifi_config()
+    // sync media conf
+    __sync_media_conf()
+    // sync vam enroll id
+    __sync_enroll_id()
+    // sync image id
+    __sync_image_id()
+    // sync video id
+    __sync_video_id()
+    // sync onvif
+    __sync_onvif()
+}

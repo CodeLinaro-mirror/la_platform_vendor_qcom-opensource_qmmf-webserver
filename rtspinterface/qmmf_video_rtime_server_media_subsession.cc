@@ -69,12 +69,12 @@ FramedSource *VideoRTimeServerMediaSubsession::createNewStreamSource(
   /* Check codec type */
   switch ((codec_id_)) {
     case VIDEO_FORMAT_H264:
-      pctFrmSource = H264VideoStreamFramer::createNew(
+      pctFrmSource = H264VideoStreamDiscreteFramer::createNew(
           envir(), new VideoRTimeFramedSource(envir(), frm_rate_, que_));
       break;
 
     case VIDEO_FORMAT_H265:
-      pctFrmSource = H265VideoStreamFramer::createNew(
+      pctFrmSource = H265VideoStreamDiscreteFramer::createNew(
           envir(), new VideoRTimeFramedSource(envir(), frm_rate_, que_));
       break;
 
