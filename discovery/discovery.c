@@ -84,13 +84,12 @@ static void mcast_recv_cb(uv_udp_t *mcast, ssize_t nread, const uv_buf_t *buf,
     _buf = malloc(sizeof *_buf);
     resp = malloc(BUF_SIZE);
     _buf->base = resp;
-    _buf->len = BUF_SIZE;
 
     req->data = _buf;
 
     _addr.s_addr = ip;
-    snprintf(resp, BUF_SIZE, "{\"id\": \"%s\", \"ipv4\": \"%s\"}", ssid,
-             inet_ntoa(_addr));
+    _buf->len = snprintf(resp, BUF_SIZE,
+        "{\"id\": \"%s\", \"ipv4\": \"%s\"}", ssid, inet_ntoa(_addr));
 
     uv_udp_send(req, mcast, _buf, 1, addr, ucast_xmit_cb);
 }
