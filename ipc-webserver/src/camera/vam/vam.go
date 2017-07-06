@@ -487,7 +487,7 @@ func __vam_enroll_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
     // id + 1
     EnrollId++
 
-    enroll_params := string(body) + "&" + strconv.Itoa(EnrollId)
+    enroll_params := string(body) + "&" + "vam_enroll_image_id=" + strconv.Itoa(EnrollId)
 
     data := ioutil.NopCloser(strings.NewReader(enroll_params))
 
