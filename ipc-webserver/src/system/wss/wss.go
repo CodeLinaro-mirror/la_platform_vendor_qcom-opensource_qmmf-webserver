@@ -230,9 +230,9 @@ func __session_close_notify(sess string) {
     for index := FR; index < MAX; index++ {
         if sessinfo.ProxyConf[index].Status {
             // remove vam config
-            Vam_remove_config(chinfo, ch, index)
-
             chinfo, ch = Vam_tmp_one_streaming(sessinfo)
+
+            Vam_remove_config(chinfo, ch, index)
 
             chinfo, ch = Vam_tmp_one_streaming(sessinfo)
 
