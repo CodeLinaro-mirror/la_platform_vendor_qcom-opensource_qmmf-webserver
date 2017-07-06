@@ -124,8 +124,10 @@ func __deal_file_event(file, dir, event string) {
 
 func Scan_media_file() {
     // clear list
-    video_list = video_list[:0]
-    images_list = images_list[:0]
+    video_list = video_list[0:0]
+    images_list = images_list[0:0]
+    videoFiles = videoFiles[0:0]
+    imageFiles = videoFiles[0:0]
 
     // scan media file
     filepath.Walk(MEDIA_DIR,
