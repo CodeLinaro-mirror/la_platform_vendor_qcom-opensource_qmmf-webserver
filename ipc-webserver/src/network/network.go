@@ -98,18 +98,29 @@ var __dhcpCmd *Cmd = nil
 var __hostapdCmd *Cmd = nil
 
 func __exec_dhcp_cmd() error {
+
+    if Exist("/data/run/dhcpcd-br0.pid") {
+        __exec_rm_cmd("rm -rf /data/run/dhcpcd-br0.pid");
+    }
+
     __dhcpCmd = Command("dhcpcd", "br0", "-b", "-t", "0")
+
+    var out bytes.Buffer
+    var stderr bytes.Buffer
+
+    __dhcpCmd.Stdout = &out
+    __dhcpCmd.Stderr = &stderr
 
     s_err := __dhcpCmd.Start()
 
     if s_err != nil {
-        log.Printf("Error exec dhcp cmd: %v", s_err)
+        log.Printf("dhcpcd start error: %v", stderr.String())
     }
 
     // wait
     w_err := __dhcpCmd.Wait()
 
-    log.Printf("Command finished with error: %v", w_err)
+    log.Printf("Command finished with error: %v:%v", w_err, stderr.String())
 
     return s_err
 }
@@ -463,8 +474,8 @@ func __exec_kill_cmd(pid string) *os.Process {
     return pro
 }
 
-func __exec_rm_cmd() error {
-    exec_cmd := Command("/bin/sh", "-c", "rm -rf /data/misc/wifi/hostapd/")
+func __exec_rm_cmd(cmd string) error {
+    exec_cmd := Command("/bin/sh", "-c", cmd)
 
     err := exec_cmd.Run()
 
@@ -488,7 +499,7 @@ func __deal_wifi_ap_cmd(w http.ResponseWriter, body []byte) bool {
     err = pro.Release()
     log.Printf("Command Release process err: %v", err)
 
-    __exec_rm_cmd()
+    __exec_rm_cmd("rm -rf /data/misc/wifi/hostapd/")
 
     ssid, passwd := __get_wifi_ssid_passwd(body)
 

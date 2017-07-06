@@ -30,7 +30,7 @@ package main
 
 /*
 #cgo CFLAGS: -Ihttpinterface/inc
-#cgo LDFLAGS: -ldl
+#cgo LDFLAGS: -ldl -lcutils
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +44,68 @@ package main
 
 #define LIB_PATH "libhttp_interface.so"
 #define MODULE_NAME "QMMF_MODULE"
+
+#define LOG_LEVEL_KPI
+#ifdef LOG_LEVEL_KPI
+#include <cutils/properties.h>
+#include <cutils/trace.h>
+
+#define BASE_KPI_FLAG 1
+#define DETAIL_KPI_FLAG 2
+
+#define STR_EXPAND(tok) #tok
+#define STR(tok) STR_EXPAND(tok)
+
+volatile uint32_t kpi_debug_level;
+
+#define WEB_KPI_GET_MASK() ({\
+char prop[PROPERTY_VALUE_MAX];\
+property_get("persist.qmmfwebserver.kpi.debug", prop, STR(BASE_KPI_FLAG)); \
+kpi_debug_level = atoi (prop);})
+
+#define WEB_KPI_BEGIN_BASE(name) ({\
+if (kpi_debug_level >= BASE_KPI_FLAG) { \
+    atrace_begin(ATRACE_TAG_ALWAYS, name); \
+}\
+})
+
+#define WEB_KPI_END_BASE() ({\
+if (kpi_debug_level >= BASE_KPI_FLAG) { \
+    atrace_end(ATRACE_TAG_ALWAYS); \
+}\
+})
+
+#define WEB_KPI_BEGIN_DETAIL(name) ({\
+if (kpi_debug_level >= DETAIL_KPI_FLAG) { \
+    atrace_begin(ATRACE_TAG_ALWAYS, name); \
+}\
+})
+
+#define WEB_KPI_END_DETAIL() ({\
+if (kpi_debug_level >= DETAIL_KPI_FLAG) { \
+    atrace_end(ATRACE_TAG_ALWAYS); \
+}\
+})
+
+#else
+#define WEB_KPI_GET_MASK     ()     do {} while (0)
+#define WEB_KPI_BEGIN_BASE   (name) do {} while (0)
+#define WEB_KPI_END_BASE     ()     do {} while (0)
+#define WEB_KPI_BEGIN_DETAIL (name) do {} while (0)
+#define WEB_KPI_END_DETAIL   ()     do {} while (0)
+#endif
+
+void kpi_get_mask() {
+    WEB_KPI_GET_MASK();
+}
+
+void base_kpi_begin(const char* str) {
+    WEB_KPI_BEGIN_BASE(str);
+}
+
+void base_kpi_end() {
+    WEB_KPI_END_BASE();
+}
 
 typedef struct qmmf_handle_t {
     void *lib_handle;
@@ -553,7 +615,19 @@ var input_params = InputParameters {
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
 
+func base_kpi_begin(name string) *C.char {
+    var funcName = C.CString(name)
+    C.base_kpi_begin(funcName)
+    return funcName
+}
+
+func base_kpi_end (funcName *C.char) {
+    C.base_kpi_end()
+    C.free(unsafe.Pointer(funcName))
+}
+
 func PostConnectHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostConnectHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = C.qmmf_connect(qmmf_handle)
@@ -566,9 +640,11 @@ func PostConnectHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostDisconnectHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostDisconnectHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = C.qmmf_disconnect(qmmf_handle)
@@ -581,9 +657,11 @@ func PostDisconnectHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostCreatesessionHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostCreatetSessionHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var session_id = C.uint32_t(0)
@@ -598,9 +676,11 @@ func PostCreatesessionHandler(w http.ResponseWriter, r *http.Request) {
         j, _ := json.Marshal(res)
         w.Write(j)
     }
+    base_kpi_end(cFunctionName)
 }
 
 func PostDeletesessionHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostDeletesessionHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -609,6 +689,7 @@ func PostDeletesessionHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -622,6 +703,7 @@ func PostDeletesessionHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func queryUintParam(r *http.Request, param string) (ret C.uint32_t,
@@ -665,6 +747,7 @@ func queryFloatParam(r *http.Request, param string) (ret C.float,
 }
 
 func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostStartcameraHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -675,6 +758,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -682,6 +766,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -689,6 +774,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -696,6 +782,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -703,6 +790,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -710,6 +798,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -717,6 +806,7 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -730,9 +820,11 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostStopcameraHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -742,6 +834,7 @@ func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -755,9 +848,11 @@ func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostCaptureImageHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -767,6 +862,7 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -774,6 +870,7 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -781,6 +878,7 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -788,6 +886,7 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -808,9 +907,11 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     if nil != stat.snapshot_buffer {
         C.free(unsafe.Pointer(stat.snapshot_buffer))
     }
+    base_kpi_end(cFunctionName)
 }
 
 func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostCreateAudiotrackHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -826,6 +927,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
     if C.CODEC_MAX_AUDIO <= params.codec {
@@ -834,12 +936,14 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     } else if (C.CODEC_PCM != params.codec) {
         params.bitrate, err, res = queryUintParam(r, input_params.Bitrate)
         if 0 != err {
             j, _ := json.Marshal(res)
             w.Write(j)
+            base_kpi_end(cFunctionName)
             return
         }
     }
@@ -848,6 +952,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
     if C.AUDIO_TRACK_OUTPUT_MAX <= params.output {
@@ -856,6 +961,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -863,6 +969,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -870,6 +977,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -877,6 +985,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -884,6 +993,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -891,6 +1001,7 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -904,9 +1015,11 @@ func PostCreateAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostDeleteAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostDeleteAudiotrackHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -915,6 +1028,7 @@ func PostDeleteAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -923,6 +1037,7 @@ func PostDeleteAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -936,9 +1051,11 @@ func PostDeleteAudiotrackHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostCreateVideotrackHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -953,6 +1070,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -960,6 +1078,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -967,6 +1086,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -974,6 +1094,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
     if C.CODEC_MAX <= params.codec {
@@ -982,12 +1103,14 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     } else if (C.CODEC_HEVC == params.codec) || (C.CODEC_AVC == params.codec) {
         params.bitrate, err, res = queryUintParam(r, input_params.Bitrate)
         if 0 != err {
             j, _ := json.Marshal(res)
             w.Write(j)
+            base_kpi_end(cFunctionName)
             return
         }
     }
@@ -996,6 +1119,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
     if C.TRACK_OUTPUT_MAX <= params.output {
@@ -1004,6 +1128,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
         res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1011,6 +1136,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1018,6 +1144,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1025,6 +1152,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1032,6 +1160,7 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1045,9 +1174,11 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostDeleteVideotrackHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostDeleteVideotrackHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -1056,6 +1187,7 @@ func PostDeleteVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1064,6 +1196,7 @@ func PostDeleteVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1077,9 +1210,11 @@ func PostDeleteVideotrackHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostStartsessionHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostStartsessionHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -1088,6 +1223,7 @@ func PostStartsessionHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1101,9 +1237,11 @@ func PostStartsessionHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostStopsessionHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -1112,6 +1250,7 @@ func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1120,6 +1259,7 @@ func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1133,9 +1273,11 @@ func PostStopsessionHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostVamConfigHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var value = r.PostFormValue(input_params.VAMConfig)
@@ -1143,6 +1285,7 @@ func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
         res = Result {"JSON config parameter missing", ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1158,9 +1301,11 @@ func PostVamConfigHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostVamRemoveConfigHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostVamRemoveConfigHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var value = r.PostFormValue(input_params.VAMConfig)
@@ -1168,6 +1313,7 @@ func PostVamRemoveConfigHandler(w http.ResponseWriter, r *http.Request) {
         res = Result {"JSON config parameter missing", ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1183,9 +1329,11 @@ func PostVamRemoveConfigHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostVamEnrollHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -1196,6 +1344,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1203,6 +1352,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1210,6 +1360,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1217,6 +1368,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1224,6 +1376,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1233,12 +1386,14 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
         res = Result {"Failed to decode base64 data", ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
     if 0 == len(data) {
         res = Result {"Empty enrollment data!", ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1261,6 +1416,7 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
 
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func queryStringParameter (r *http.Request, query string) (res *C.char,
@@ -1277,6 +1433,7 @@ func queryStringParameter (r *http.Request, query string) (res *C.char,
 }
 
 func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostSetCameraParamHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
@@ -1292,6 +1449,7 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1319,6 +1477,7 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     if nil != params.ir_mode {
         C.free(unsafe.Pointer(params.ir_mode))
     }
+    base_kpi_end(cFunctionName)
 }
 
 func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
@@ -1795,6 +1954,7 @@ func releaseOverlayParams(params *C.struct_qmmf_overlay_param_t) {
 }
 
 func PostCreateOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostCreateOverlayHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err int = 0
@@ -1821,6 +1981,7 @@ func PostCreateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1828,6 +1989,7 @@ func PostCreateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1843,9 +2005,11 @@ func PostCreateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     releaseOverlayParams(&params)
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostDeleteOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostDeleteOverlayHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err int = 0
@@ -1856,6 +2020,7 @@ func PostDeleteOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1863,6 +2028,7 @@ func PostDeleteOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1877,9 +2043,11 @@ func PostDeleteOverlayHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostSetOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostSetOverlayHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err int = 0
@@ -1889,6 +2057,7 @@ func PostSetOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1897,6 +2066,7 @@ func PostSetOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1911,9 +2081,11 @@ func PostSetOverlayHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostRemoveOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostRemoveOverlayHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err int = 0
@@ -1923,6 +2095,7 @@ func PostRemoveOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1931,6 +2104,7 @@ func PostRemoveOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1945,9 +2119,11 @@ func PostRemoveOverlayHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostGetOverlayHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err int = 0
@@ -1973,6 +2149,7 @@ func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -1981,6 +2158,7 @@ func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -2051,9 +2229,11 @@ func PostGetOverlayHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     releaseOverlayParams(&params)
+    base_kpi_end(cFunctionName)
 }
 
 func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostUpdateOverlayHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err int = 0
@@ -2079,6 +2259,7 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -2087,6 +2268,7 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -2094,6 +2276,7 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -2109,13 +2292,16 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     releaseOverlayParams(&params)
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("GetUnsupportedHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnsupported, ErrorTrue}
     j, _ := json.Marshal(res)
     w.Write(j)
+    base_kpi_end(cFunctionName)
 }
 
 type ServerStatus struct{
@@ -2181,7 +2367,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "flags"         : camera_slice[i].param.flags,
                 "nr_modes"      : C.GoString(camera_slice[i].supported_nr_modes),
                 "hdr_modes"     : C.GoString(camera_slice[i].supported_hdr_modes),
-                "ir_modes"     : C.GoString(camera_slice[i].supported_ir_modes),
+                "ir_modes"      : C.GoString(camera_slice[i].supported_ir_modes),
             }
             cameras = append(cameras, c)
         }
@@ -2197,6 +2383,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
 }
 
 func RootHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("RootHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var status = C.qmmf_get_status(qmmf_handle)
     if nil == status {
@@ -2204,6 +2391,7 @@ func RootHandler(w http.ResponseWriter, r *http.Request) {
         var res = Result{err, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
+        base_kpi_end(cFunctionName)
         return
     }
 
@@ -2220,12 +2408,13 @@ func RootHandler(w http.ResponseWriter, r *http.Request) {
         C.free(unsafe.Pointer(status.audio_tracks))
     }
     C.free(unsafe.Pointer(status))
+    base_kpi_end(cFunctionName)
 }
 
 func main() {
     fmt.Println("Starting webserver!")
     r := mux.NewRouter()
-
+    C.kpi_get_mask()
     r.HandleFunc("/", RootHandler)
     r.HandleFunc("/connect", PostConnectHandler).Methods("POST")
     r.HandleFunc("/connect", GetUnsupportedHandler).Methods("GET")

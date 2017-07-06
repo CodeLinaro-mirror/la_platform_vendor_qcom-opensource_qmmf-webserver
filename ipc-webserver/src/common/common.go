@@ -110,7 +110,7 @@ const (
     TMP_IMAGE_ID_FILE = Webserver_dir + "/image_id"
 
     // tmp cameraip file
-    TMP_CAMERA_IP_FILE string = Webserver_dir + "/cameraip"
+    TMP_CAMERA_IP_FILE string = "/var/run/cameraip"
 
     // post common url
     __crate_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"

@@ -42,12 +42,14 @@ type Resp_Switch struct {
 }
 
 func __switch_onvif_on(w http.ResponseWriter) {
-    _,err := os.Create(ONVIF_FLAG_FILE)
+    f, err := os.Create(ONVIF_FLAG_FILE)
 
     if err != nil {
         Resp_ret(w, false)
         return
     }
+
+    f.Sync()
 
     Resp_ret(w, true)
 }
@@ -82,6 +84,12 @@ func __resp_onvif(w http.ResponseWriter, v interface{}) {
 }
 
 func __onvif_get(w http.ResponseWriter) {
+    OnvifSt = false
+
+    if Exist(ONVIF_FLAG_FILE) {
+        OnvifSt = true
+    }
+
     m := &Resp_Switch{
         SwitchStatus: OnvifSt,
     }
