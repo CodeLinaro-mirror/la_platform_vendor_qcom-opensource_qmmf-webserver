@@ -217,16 +217,17 @@
     * ov_id - Overlay id received during create.
     * track_id - The track id to which this overlay will get attached.
     * ov_color - Text color value. Required for overlays of type {datetime,usertext,boundingbox,privacymask}
-    * ov_position - Overlay position. It should be one of {topleft,topright,center,bottomleft,bottomright,none}. Required for overlays of type {datetime,usertext,staticimage}
+    * ov_position - Overlay position. It should be one of {topleft,topright,center,bottomleft,bottomright,random,none}. Required for overlays of type {datetime,usertext,staticimage}
     * ov_user_text - User defined text. Required for overlays of type {usertext}
-    * ov_start_x - Overlay box starting X position. Required for overlays of type {boundingbox, privacymask}
-    * ov_start_y - Overlay box starting Y position. Required for overlays of type {boundingbox, privacymask}
-    * ov_width - Overlay width. Required for overlays of type {staticimage, boundingbox, privacymask}
-    * ov_height - Overlay height. Required for overlays of type {staticimage, boundingbox, privacymask}
+    * ov_start_x - Overlay box starting X position. Required for overlays of type {datetime, usertext, staticimage, boundingbox, privacymask} [this value will be used in case ov_position is random and will be ignored in other ov_position {datetime, usertext, staticimage} so keep it 0 for those cases]
+    * ov_start_y - Overlay box starting Y position. Required for overlays of type {datetime, usertext, staticimage, boundingbox, privacymask} [this value will be used in case ov_position is random and will be ignored in other ov_position {datetime, usertext, staticimage} so keep it 0 for those cases]
+    * ov_width - Overlay width. Required for overlays of type {datetime, usertext, staticimage, boundingbox, privacymask} [this value will be used in case ov_position is random and will be ignored in other ov_position {datetime, usertext} so keep it 0 for those cases]
+    * ov_height - Overlay height. Required for overlays of type {datetime, usertext, staticimage, boundingbox, privacymask} [this value will be used in case ov_position is random and will be ignored in other ov_position {datetime, usertext} so keep it 0 for those cases]
     * ov_image_location - Location of YUV image on device file system. Required for overlays of type {staticimage}
     * ov_box_name - Overlay bounding box title name. Required for overlays of type {boundingbox}
     * ov_date - Date format. It should be one of {yyyymmdd,mmddyyyy}. Required for overlays of type {datetime}
     * ov_time - Time format. It should be one of {hhmmss_24hr,hhmmss_ampm,hhmm_24hr,hhmm_ampm}. Required for overlays of type {datetime}
+	* ov_image_type - Image Type Format. Required for overlays of type {staticimage}.It should be {filetype}
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __getoverlay__ - Retrieve parameters of specific overlay.
  * Arguments
