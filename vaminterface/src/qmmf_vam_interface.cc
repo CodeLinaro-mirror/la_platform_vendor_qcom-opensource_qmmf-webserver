@@ -1139,19 +1139,19 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         result->elements_count = results.size();
         ss << "{";
         for (uint32_t i = 0; i < result->elements_count; i++) {
-            ss << "\"result" << i << "\":\"";
+            ss << "\"result" << i << "\":";
+            if (results[i].c_str()[0] != '{') ss << "\"";
             ss << results[i].c_str();
-            ss << "\"";
+            if (results[i].c_str()[0] != '{') ss << "\"";
             if (i < result->elements_count - 1)
                 ss << ",";
         }
         ss << "}";
 
-        result->data_size = ss.str().length() + 1;
+        result->data_size = ss.str().length();
         result->data = new char[result->data_size];
         if (result->data) {
-          memcpy(result->data, ss.str().c_str(), result->data_size - 1);
-          result->data[result->data_size - 1] = 0;
+          memcpy(result->data, ss.str().c_str(), result->data_size);
         } else {
             result->status = SQLITE_NOMEM;
         }

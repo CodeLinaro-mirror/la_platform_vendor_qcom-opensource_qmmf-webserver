@@ -2406,9 +2406,12 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
         j,_ := json.Marshal(db_result)
         w.Write(j)
     } else {
-        var status = fmt.Sprintf("Database command %d failed: %d", db_res.command, db_res.status)
-        res = Result{status, ErrorTrue}
-        j, _ := json.Marshal(res)
+        var db_result = DatabaseResult {Command: db_res.command,
+                                        Data: "",
+                                        DataSize: 0,
+                                        ElementsCount: 0,
+                                        Status: db_res.status}
+        j, _ := json.Marshal(db_result)
         w.Write(j)
     }
     C.free(unsafe.Pointer(params.id))
