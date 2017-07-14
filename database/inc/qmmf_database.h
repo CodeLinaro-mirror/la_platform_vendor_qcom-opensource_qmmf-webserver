@@ -143,10 +143,12 @@ public:
   int32_t GetEventsForInterval(uint64_t pts_begin,
                                uint64_t pts_end,
                                std::vector<vaapi_event> *events,
-                               uint32_t type = 0);
+                               uint32_t *type,
+                               uint32_t num_types);
   int32_t GetLastEvents(uint32_t max_event_count,
                         std::vector<vaapi_event> *events,
-                        uint32_t type = 0);
+                        uint32_t *type,
+                        uint32_t num_types);
   int32_t GetEventsForRule(const char *rule_id,
                            uint64_t pts_begin,
                            uint64_t pts_end,

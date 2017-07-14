@@ -456,7 +456,9 @@ int32_t qmmf_configure_multicamera(qmmf_handle *handle,
 }
 
 struct qmmf_db_result_t qmmf_database_command(qmmf_handle *handle,
-                                              struct qmmf_db_param_t *params) {
+                                              struct qmmf_db_param_t *params,
+                                              uint32_t *event_type) {
+    params->event_type = event_type;
     return handle->qmmf_mod.database_command(&handle->qmmf_mod,
                                              params);
 }
@@ -2351,7 +2353,8 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
                                           id: nil,
                                           pts: 0,
                                           pts1: 0,
-                                          event_type: 0,
+                                          event_type: nil,
+                                          num_event_type: 0,
                                           max_count: 0}
 
     params.command, err, res = queryUintParam(r, input_params.DBCommand)
@@ -2361,12 +2364,18 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    params.event_type, err, res = queryUintParam(r, input_params.DBEventType)
-    if 0 != err {
+    var list_of_events = r.PostFormValue(input_params.DBEventType)
+    fmt.Println("list of camera ids: ", list_of_events)
+    var event_types []C.uint32_t
+    err1 := json.Unmarshal([]byte(list_of_events), &event_types)
+    if err1 != nil {
+        var status = fmt.Sprintf("Invalid event type format, use format:[0,1]", err1)
+        res = Result{status, ErrorTrue}
         j, _ := json.Marshal(res)
         w.Write(j)
         return
     }
+    params.num_event_type = (C.uint32_t)(len(event_types))
 
     params.max_count, err, res = queryUintParam(r, input_params.DBMaxEventCnt)
     if 0 != err {
@@ -2392,7 +2401,7 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
     params.id = C.CString(r.PostFormValue(input_params.DBId))
     params.session = C.CString(r.PostFormValue(input_params.DBSession))
 
-    var db_res = C.qmmf_database_command(qmmf_handle, &params)
+    var db_res = C.qmmf_database_command(qmmf_handle, &params, &event_types[0])
     if (0 == db_res.status) {
         var db_result = DatabaseResult {Command: db_res.command,
                                         Data: "",

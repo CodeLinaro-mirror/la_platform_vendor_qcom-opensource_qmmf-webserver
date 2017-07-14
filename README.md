@@ -130,7 +130,7 @@
 * __vamenroll__ - VAM image enroll. This should get called only after a session with YUV track and VAM output gets started.
  * Arguments
    * vam_enroll_object_type - Enroll object type.
-   * vam_enroll_event_type - Enroll event type.
+   * vam_enroll_event_type - Enroll event types. Format of the parameter is [int1,int2,int3,intN]
    * vam_enroll_format - Format of the enrolled image.
    * vam_enroll_width - Width of the enrolled image.
    * vam_enroll_height - Height of the enrolled image.

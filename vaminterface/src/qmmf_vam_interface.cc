@@ -1036,14 +1036,17 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       }
       case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
         ret = db_ptr->GetEventsForInterval(params->pts, params->pts1,
-                                           &events, params->event_type);
+                                           &events,
+                                           params->event_type,
+                                           params->num_event_types);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }
         break;
       case VAMDatabaseCommand::GET_LAST_EVENTS:
         ret = db_ptr->GetLastEvents(params->max_count, &events,
-                                    params->event_type);
+                                    params->event_type,
+                                    params->num_event_types);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }

@@ -1062,7 +1062,8 @@ int32_t EventDB::GetEventsForFrame(const char *frame_id,
 int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
                                       uint64_t pts_end,
                                       std::vector<vaapi_event> *events,
-                                      uint32_t type) {
+                                      uint32_t *type,
+                                      uint32_t num_types) {
   if (!events) {
     return SQLITE_ERROR;
   }
@@ -1070,8 +1071,12 @@ int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
   std::stringstream sql_condition;
   sql_condition << "WHERE DateTS >= " << pts_begin;
   sql_condition << " AND DateTS <= " << pts_end;
-  if (type) {
-      sql_condition << " AND Type=" << type;
+  if (type && type[0]) {
+      sql_condition << " AND (Type=" << type[0];
+      for (uint32_t i = 1; i < num_types; i++) {
+          sql_condition << " OR Type=" << type[i];
+      }
+      sql_condition << ")";
   }
 
   return GetMultipleEvents(sql_condition.str().c_str(), events);
@@ -1079,14 +1084,19 @@ int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
 
 int32_t EventDB::GetLastEvents(uint32_t max_event_count,
                                std::vector<vaapi_event> *events,
-                               uint32_t type) {
+                               uint32_t *type,
+                               uint32_t num_types) {
   if (!events) {
     return SQLITE_ERROR;
   }
 
   std::stringstream sql_condition;
-  if (type) {
-      sql_condition << "WHERE Type=" << type << " ";
+  if (type && type[0]) {
+      sql_condition << "WHERE (Type=" << type[0];
+      for (uint32_t i = 1; i < num_types; i++) {
+        sql_condition << " OR Type=" << type[i];
+      }
+      sql_condition << ") ";
   }
   sql_condition << "ORDER BY DateTS DESC";
   if (max_event_count) {

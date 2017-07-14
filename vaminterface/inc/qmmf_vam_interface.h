@@ -110,7 +110,8 @@ typedef struct VAMDatabaseCmdParams_t {
     char *id;
     uint64_t pts;
     uint64_t pts1;
-    uint32_t event_type;
+    uint32_t *event_type;
+    uint32_t num_event_types;
     uint32_t max_count;
 } VAMDatabaseCmdParams;
 
