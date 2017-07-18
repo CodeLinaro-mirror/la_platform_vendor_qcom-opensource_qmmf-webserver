@@ -576,6 +576,8 @@ type InputParameters struct {
     DBMaxEventCnt string
     DBFrameTs string
     DBFrameTs1 string
+    DBPageIndex string
+    DBIndexRange string
 }
 
 var input_params = InputParameters {
@@ -641,6 +643,8 @@ var input_params = InputParameters {
     "db_max_event_cnt",
     "db_frame_ts",
     "db_frame_ts1",
+    "db_page_index",
+    "db_index_range",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -2397,6 +2401,26 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
         w.Write(j)
         return
     }
+
+    params.page_index, err, res = queryUintParam(r, input_params.DBPageIndex)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var list_of_ranges = r.PostFormValue(input_params.DBIndexRange)
+    fmt.Println("list of ranges: ", list_of_ranges)
+    var event_ranges []C.uint32_t
+    err2 := json.Unmarshal([]byte(list_of_ranges), &event_ranges)
+    if err2 != nil {
+        var status = fmt.Sprintf("Invalid event range format, use format:[0,1]", err2)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+    params.num_index_ranges = (C.uint32_t)(len(event_ranges))
 
     params.id = C.CString(r.PostFormValue(input_params.DBId))
     params.session = C.CString(r.PostFormValue(input_params.DBSession))

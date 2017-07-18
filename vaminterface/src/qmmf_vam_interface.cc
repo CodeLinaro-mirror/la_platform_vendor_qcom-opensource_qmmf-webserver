@@ -1070,6 +1070,65 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
           results.push_back(getStrFromEvent(&events[i]));
         }
         break;
+      case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS: {
+        std::vector<std::string> tmp_res;
+        ret = db_ptr->GetEventsTimestamps(&tmp_res);
+        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT_COUNT: {
+        std::stringstream ss;
+        uint32_t tmp_res;
+        ret = db_ptr->GetEventCount(&tmp_res);
+        results.push_back(ss.str());
+        break;
+      }
+      case VAMDatabaseCommand::SET_EVENT_PAGE_SIZE: {
+        ret = db_ptr->SetEventPageSize(params->page_index);
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE: {
+        std::stringstream ss;
+        uint32_t tmp_res;
+        ret = db_ptr->GetEventPageSize(&tmp_res);
+        results.push_back(ss.str());
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT_PAGE: {
+        ret = db_ptr->GetEventPage(params->page_index, &events,
+                               params->event_type, params->num_event_types);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE: {
+        ret = db_ptr->GetEventsByIndexRange(&events,
+                params->event_type, params->num_event_types,
+                params->index_range, params->num_index_ranges);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS: {
+        ret = db_ptr->GetEventsByIndexRangeBeforeTS(&events,
+               params->event_type, params->num_event_types,
+               params->index_range, params->num_index_ranges, params->pts);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS: {
+        ret = db_ptr->GetEventsByIndexRangeAfterTS(&events,
+               params->event_type, params->num_event_types,
+               params->index_range, params->num_index_ranges, params->pts);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
       case VAMDatabaseCommand::REMOVE_EVENT:
         ret = db_ptr->RemoveEvent(params->id);
         break;
@@ -1131,6 +1190,13 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
       case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT:
+      case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS:
+      case VAMDatabaseCommand::GET_EVENT_COUNT:
+      case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE:
+      case VAMDatabaseCommand::GET_EVENT_PAGE:
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE:
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS:
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS:
       case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
       case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
       case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:

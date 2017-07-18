@@ -49,6 +49,8 @@ function dbcommand(args) {
     cmd_image_args.data += "&db_max_event_cnt=" +args[6];
     cmd_image_args.data += "&db_frame_ts=" +args[7];
     cmd_image_args.data += "&db_frame_ts1=" +args[8];
+    cmd_image_args.data += "&db_page_index=" +args[9];
+    cmd_image_args.data += "&db_index_range=" +args[10];
     var cmd_image_page = require('webpage').create();
     var url = args[1] + cmd_image_url;
     cmd_image_page.open(url, cmd_image_args, function(status) {
@@ -65,8 +67,8 @@ function dbcommand(args) {
     });
 }
 
-if (system.args.length < 10) {
-    console.log("Usage: <server-url> <db_session> <db_command> <db_id> <db_event_type> <db_max_event_cnt> <db_frame_ts> <db_frame_ts1> <output_file>");
+if (system.args.length < 12) {
+    console.log("Usage: <server-url> <db_session> <db_command> <db_id> <db_event_type> <db_max_event_cnt> <db_frame_ts> <db_frame_ts1> <db_page_index> <db_index_range> <output_file>");
     phantom.exit(1);
 } else {
     dbcommand(system.args);

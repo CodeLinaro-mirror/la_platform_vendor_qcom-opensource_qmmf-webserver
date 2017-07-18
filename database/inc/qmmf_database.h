@@ -46,6 +46,7 @@
 #define VAM_DATABASE_LOGLEVEL_PROP "vam.database.log_level"
 #define VAM_DIR "/data/misc/vam"
 #define VAM_ENROLLDB_DIR "/data/misc/vam/facereco"
+#define VAM_EVENT_PAGE_SIZE 100
 
 namespace qmmf {
 
@@ -99,6 +100,7 @@ private:
   std::string events_dir_;
 
   std::mutex delete_lock_;
+  uint32_t current_event_page_size_;
 
   bool IsVAAPIIdValid(const char *vaapi_id);
   int32_t WriteToFile(const char *file_name, const uint8_t *data, size_t size);
@@ -149,6 +151,31 @@ public:
                         std::vector<vaapi_event> *events,
                         uint32_t *type,
                         uint32_t num_types);
+  int32_t GetEventsTimestamps(std::vector<std::string> *timestamps);
+  int32_t GetEventCount(uint32_t *event_count);
+  int32_t SetEventPageSize(uint32_t page_size);
+  int32_t GetEventPageSize(uint32_t *page_size);
+  int32_t GetEventPage(uint32_t page_index,
+                       std::vector<vaapi_event> *events,
+                       uint32_t *type,
+                       uint32_t num_types);
+  int32_t GetEventsByIndexRange(std::vector<vaapi_event> *events,
+                                uint32_t *type,
+                                uint32_t num_types,
+                                uint32_t *idx_range,
+                                uint32_t num_ranges);
+  int32_t GetEventsByIndexRangeBeforeTS(std::vector<vaapi_event> *events,
+                                        uint32_t *type,
+                                        uint32_t num_types,
+                                        uint32_t *idx_range,
+                                        uint32_t num_ranges,
+                                        uint64_t pts);
+  int32_t GetEventsByIndexRangeAfterTS(std::vector<vaapi_event> *events,
+                                       uint32_t *type,
+                                       uint32_t num_types,
+                                       uint32_t *idx_range,
+                                       uint32_t num_ranges,
+                                       uint64_t pts);
   int32_t GetEventsForRule(const char *rule_id,
                            uint64_t pts_begin,
                            uint64_t pts_end,
