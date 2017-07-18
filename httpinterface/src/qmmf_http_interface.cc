@@ -1581,6 +1581,9 @@ param_type HTTPInterface::ValidateParamType(CodecParamType param) {
     case CodecParamType::kEnableFrameRepeat:
       type = kEnableFrameRepeat;
       break;
+    case CodecParamType::kVQZipInfo:
+      type = kVQZipInfoType;
+      break;
   }
   return type;
 }
@@ -1620,6 +1623,9 @@ CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
       break;
     case kEnableFrameRepeat:
       param = CodecParamType::kEnableFrameRepeat;
+      break;
+    case kVQZipInfoType:
+      param = CodecParamType::kVQZipInfo;
       break;
   }
   return param;
