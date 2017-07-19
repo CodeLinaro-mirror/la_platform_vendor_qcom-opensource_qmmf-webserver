@@ -44,6 +44,8 @@ import (
     "strconv"
     "strings"
     "sync"
+    "sort"
+    "regexp"
 )
 
 type Files_conf []map[string]string
@@ -63,10 +65,27 @@ var VPNum int = 10
 // image page num
 var IPNum int = 10
 
+// sort File list
+var videoFiles []string
+var imageFiles []string
+
 type RespMedia struct {
     Files        []map[string]string `json:"files"`
     TotalPageNum int                 `json:"totalPageNum"`
     Status       bool                `json:"status"`
+}
+
+type Files []string
+
+func (a Files) Len() int      { return  len(a) }
+func (a Files) Swap(i, j int) { a[i], a[j] = a[j], a[i] }
+
+type ByMtime struct{ Files }
+
+func (a ByMtime) Less(i, j int) bool {
+    iFi, _ := os.Stat(a.Files[i])
+    jFi, _ := os.Stat(a.Files[j])
+    return iFi.ModTime().Before(jFi.ModTime())
 }
 
 func Callback(files, dirs, events []string) {
@@ -106,8 +125,10 @@ func __deal_file_event(file, dir, event string) {
 
 func Scan_media_file() {
     // clear list
-    video_list = video_list[:0]
-    images_list = images_list[:0]
+    video_list = video_list[0:0]
+    images_list = images_list[0:0]
+    videoFiles = videoFiles[0:0]
+    imageFiles = videoFiles[0:0]
 
     // scan media file
     filepath.Walk(MEDIA_DIR,
@@ -123,20 +144,38 @@ func Scan_media_file() {
 
             // video
             if path.Ext(file) == ".mp4" {
-                filename := strings.Replace(file, MEDIA_DIR, "", -1)
-                __insert_video_list(filename)
+                videoFiles = append(videoFiles, file)
                 return nil
             }
 
             // image
             if path.Ext(file) == ".jpeg" ||
                 path.Ext(file) == ".jpg" {
-                filename := strings.Replace(file, MEDIA_DIR, "", -1)
-                __insert_images_list(filename)
+
+                matched, _ := regexp.MatchString("dist", file)
+
+                if (!matched) {
+                    imageFiles = append(imageFiles, file)
+                }
                 return nil
             }
             return nil
         })
+        // sort by time
+        sort.Sort(ByMtime{videoFiles})
+        sort.Sort(ByMtime{imageFiles})
+
+        // insert list
+        for _, value := range videoFiles {
+            filename := strings.Replace(value, MEDIA_DIR, "", -1)
+            __insert_video_list(filename)
+        }
+
+        for _, value := range imageFiles {
+            filename := strings.Replace(value, MEDIA_DIR, "", -1)
+            __insert_images_list(filename)
+        }
+
 }
 
 func __insert_video_list(filename string) {

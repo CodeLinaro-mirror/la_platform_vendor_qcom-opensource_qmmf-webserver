@@ -364,10 +364,7 @@ func VamConfigHandler(w http.ResponseWriter, r *http.Request) {
 
     sessinfo, ok := SMap.Get(sess)
 
-    // get session channel
-    ch := sessinfo.Channel
-    // get channel info
-    chinfo, _ := CMap.ChMap_Get(ChList[ch])
+    chinfo, ch := Vam_tmp_one_streaming(sessinfo)
 
     if r.Method == "POST" {
         __vam_config_post(w, r, chinfo, ch)
@@ -455,10 +452,7 @@ func VamRemoveConfigHandler(w http.ResponseWriter, r *http.Request) {
 
     sessinfo, ok := SMap.Get(sess)
 
-    // get session channel
-    ch := sessinfo.Channel
-    // get channel info
-    chinfo, _ := CMap.ChMap_Get(ChList[ch])
+    chinfo, ch := Vam_tmp_one_streaming(sessinfo)
 
     if r.Method == "POST" {
         __vam_remove_config_post(w, r, chinfo, ch)
@@ -493,7 +487,7 @@ func __vam_enroll_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
     // id + 1
     EnrollId++
 
-    enroll_params := string(body) + "&" + strconv.Itoa(EnrollId)
+    enroll_params := string(body) + "&" + "vam_enroll_image_id=" + strconv.Itoa(EnrollId)
 
     data := ioutil.NopCloser(strings.NewReader(enroll_params))
 
@@ -537,7 +531,7 @@ func Vam_tmp_one_streaming(sessinfo Session) (Channel, int) {
     var ch int
 
     for index := 0; index < MaxChannelNum; index++ {
-        chinfo, _ = CMap.ChMap_Get(ChList[ch])
+        chinfo, _ = CMap.ChMap_Get(ChList[index])
         if chinfo.VCounter != 0 {
             ch = index
             opened = true
