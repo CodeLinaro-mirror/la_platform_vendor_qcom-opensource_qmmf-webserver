@@ -30,6 +30,7 @@ LOCAL_SHARED_LIBRARIES += libqmmf_mux_interface
 LOCAL_SHARED_LIBRARIES += libqmmf_vam_interface
 LOCAL_SHARED_LIBRARIES += libcamera_client
 LOCAL_SHARED_LIBRARIES += libqmmf_recorder_client
+LOCAL_SHARED_LIBRARIES += libqmmf_display_client
 
 LOCAL_MODULE = libhttp_interface
 

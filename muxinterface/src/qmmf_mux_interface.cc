@@ -264,7 +264,9 @@ int32_t MuxInterface::Stop() {
 }
 
 int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
-                                       BufferDescriptor &buffer, int32_t idx) {
+                                       BufferDescriptor &buffer,
+                                       __attribute__((unused)) MetaData &meta_data,
+                                       int32_t idx) {
   MUX_sample_info_type *sample_info;
   MUX_STATUS status = MUX_FAIL;
   qmmf_muxer_client_data *client_data;
@@ -316,7 +318,8 @@ int32_t MuxInterface::WriteAudioBuffer(uint32_t track_id, uint32_t session_id,
 }
 
 int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
-                                       BufferDescriptor &buffer, int32_t idx) {
+                                       BufferDescriptor &buffer,
+                                       MetaData &meta_data, int32_t idx) {
   MUX_STATUS status = MUX_FAIL;
   MUX_sample_info_type *sample_info;
   qmmf_muxer_client_data *client_data;
@@ -383,6 +386,13 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
     sample_info->is_time_valid = true;
     sample_info->size = buffer.size;
 
+    if (meta_data.video_frame_type_info &
+        static_cast<uint32_t>(BufferFlags::kFlagIDRFrame)) {
+      sample_info->sync = 1;
+    } else  {
+      sample_info->sync = 0;
+    }
+
     status = mux_->MUX_Process_Sample(idx, 1,
                                       sample_info,
                                       (uint8_t *) buffer.data,
@@ -399,7 +409,7 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
 }
 
 int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
-                                  BufferDescriptor &buffer) {
+                                  BufferDescriptor &buffer, MetaData &meta_data) {
   int32_t ret;
   int32_t idx;
   if (NULL == mux_) {
@@ -425,9 +435,9 @@ int32_t MuxInterface::WriteBuffer(uint32_t track_id, uint32_t session_id,
   }
 
   if (AUDIO_STREAM_INDEX == idx) {
-    ret = WriteAudioBuffer(track_id, session_id, buffer, idx);
+    ret = WriteAudioBuffer(track_id, session_id, buffer, meta_data, idx);
   } else {
-    ret = WriteVideoBuffer(track_id, session_id, buffer, idx);
+    ret = WriteVideoBuffer(track_id, session_id, buffer, meta_data, idx);
   }
 
   return ret;

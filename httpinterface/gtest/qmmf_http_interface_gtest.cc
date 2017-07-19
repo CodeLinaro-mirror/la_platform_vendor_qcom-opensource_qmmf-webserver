@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -238,6 +238,75 @@ TEST_F(HTTPInterfaceGtest, VAM_1080p) {
 
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_session(
       &http_intf_.qmmf_mod, session_id_vam));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_camera(&http_intf_.qmmf_mod,
+                                                          camera_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.disconnect(
+      &http_intf_.qmmf_mod));
+}
+
+TEST_F(HTTPInterfaceGtest, SetTrackParams) {
+  size_t camera_id = 0;
+  size_t video_track_id = 1;
+  struct qmmf_camera_start_param_t start_parm;
+  struct qmmf_video_track_param_t video_parm;
+  uint32_t session_id;
+  qmmf_track_param track_param;
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.connect(&http_intf_.qmmf_mod));
+
+  memset(&start_parm, 0, sizeof(start_parm));
+  start_parm.zsl_width = 1920;
+  start_parm.zsl_height = 1080;
+  start_parm.frame_rate = 30;
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_camera(&http_intf_.qmmf_mod,
+                                                           camera_id,
+                                                           start_parm));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_session(&http_intf_.qmmf_mod,
+                                                             &session_id));
+
+  memset(&video_parm, 0, sizeof(video_parm));
+  video_parm.camera_id = camera_id;
+  video_parm.width = 1920;
+  video_parm.height = 1080;
+  video_parm.framerate = 30;
+  video_parm.codec = CODEC_AVC;
+  video_parm.bitrate = 10000000;
+  video_parm.output = TRACK_OUTPUT_MP4;
+  video_parm.track_id = video_track_id;
+  video_parm.session_id = session_id;
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.create_video_track(
+      &http_intf_.qmmf_mod, video_parm));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_session(
+      &http_intf_.qmmf_mod, session_id));
+
+  float fps = 15.0;
+  memset(&track_param, 0, sizeof(track_param));
+  track_param.type = param_type::kFrameRateType;
+  track_param.param = &fps;
+  track_param.param_size = sizeof(fps);
+
+  //Record for 5 sec.
+  sleep(5);
+
+  //SetVideoTrackParam
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.set_video_track_param(
+      &http_intf_.qmmf_mod, session_id, video_track_id, track_param));
+
+  //Record for 5 sec.
+  sleep(5);
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_session(
+      &http_intf_.qmmf_mod, session_id, 1));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_video_track(
+      &http_intf_.qmmf_mod, session_id, video_track_id));
+
+  ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.delete_session(
+      &http_intf_.qmmf_mod, session_id));
 
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.stop_camera(&http_intf_.qmmf_mod,
                                                           camera_id));
