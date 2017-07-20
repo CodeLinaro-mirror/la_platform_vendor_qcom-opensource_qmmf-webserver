@@ -309,7 +309,10 @@ func __preview_get(w http.ResponseWriter, chinfo Channel, sess string, sessinfo 
         log.Printf("Preview get proxy port:%v \n", port)
     }
 
-    rtspURL := Make_resp_rtspURL(CameraIp, rtsp_url)
+    rtspURL := rtsp_url
+    if IsWifiAPMode {
+        rtspURL = Make_resp_rtspURL(CameraIp, rtsp_url)
+    }
     log.Printf("Preview resp rtsp url:%v \n", rtspURL)
 
     // get new sessinfo
