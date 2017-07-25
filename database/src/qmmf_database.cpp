@@ -460,7 +460,6 @@ int32_t EventDB::OpenDB(const char *session_id) {
     sql << "Id TEXT PRIMARY KEY NOT NULL, ";
     sql << "Type INT, ";
     sql << "Pts BIGINT, ";
-    sql << "DateTS BIGINT, ";
     sql << "FrameId TEXT, ";
     sql << "RuleId TEXT, ";
     sql << "HasImage INT, ";
@@ -923,19 +922,15 @@ int32_t EventDB::Insert(const vaapi_snapshot_info *snapshot) {
   WriteMeta(snapshot->objects, snapshot->objects_count);
   WriteEvents(snapshot->id, snapshot->events, snapshot->events_count);
 
-  std::chrono::system_clock::time_point dateTS;
-  dateTS = std::chrono::system_clock::now();
-
   for (uint32_t i = 0; i < snapshot->events_count; i++) {
     std::stringstream sql;
 
-    sql << "INSERT INTO Events(Id, Type, Pts, DateTS, FrameId, RuleId, ";
+    sql << "INSERT INTO Events(Id, Type, Pts, FrameId, RuleId, ";
     sql << "HasImage, HasVideo, HasThumbnail) ";
     sql << "VALUES (";
     sql << "'" << snapshot->events[i].id << "', ";
     sql <<        snapshot->events[i].type << ", ";
     sql <<        snapshot->events[i].pts << ", ";
-    sql <<        std::chrono::system_clock::to_time_t(dateTS) << ", ";
     sql << "'" << snapshot->id << "', ";
     sql << "'" << snapshot->events[i].rule_id << "', ";
     sql <<        hasImage << ", ";
@@ -1070,8 +1065,8 @@ int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
   }
 
   std::stringstream sql_condition;
-  sql_condition << "WHERE DateTS >= " << pts_begin;
-  sql_condition << " AND DateTS <= " << pts_end;
+  sql_condition << "WHERE Pts >= " << pts_begin;
+  sql_condition << " AND Pts <= " << pts_end;
   if (type && type[0]) {
       sql_condition << " AND (Type=" << type[0];
       for (uint32_t i = 1; i < num_types; i++) {
@@ -1099,7 +1094,7 @@ int32_t EventDB::GetLastEvents(uint32_t max_event_count,
       }
       sql_condition << ") ";
   }
-  sql_condition << "ORDER BY DateTS DESC";
+  sql_condition << "ORDER BY Pts DESC";
   if (max_event_count) {
       sql_condition << " LIMIT " << max_event_count;
   }
@@ -1116,13 +1111,13 @@ int32_t EventDB::GetEventsTimestamps(std::vector<std::string> *timestamps) {
   vector<SQLiteDataEntry> dbRes;
   SQLiteDataEntry e;
 
-  // date timestamp (DateTS)
+  // date timestamp
   e.type = SQLiteDataType::INTEGER64;
   e.addr = NULL;
   dbRes.push_back(e);
 
   std::stringstream sql;
-  sql << "SELECT DateTS FROM Events;";
+  sql << "SELECT Pts FROM Events;";
 
   SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
   SQLiteQueryCleanup qc(q, &db_);
@@ -1221,7 +1216,7 @@ int32_t EventDB::GetEventsByIndexRange(std::vector<vaapi_event> *events,
                                        uint32_t *idx_range,
                                        uint32_t num_ranges) {
   if (!events || !idx_range || (num_ranges % 2)) {
-    ALOGE("%s: invalid imput param", __func__);
+    ALOGE("%s: invalid input param", __func__);
     return SQLITE_ERROR;
   }
 
@@ -1251,12 +1246,12 @@ int32_t EventDB::GetEventsByIndexRangeBeforeTS(std::vector<vaapi_event> *events,
                                                uint32_t num_ranges,
                                                uint64_t pts) {
   if (!events || !idx_range || (num_ranges % 2)) {
-    ALOGE("%s: invalid imput param", __func__);
+    ALOGE("%s: invalid input param", __func__);
     return SQLITE_ERROR;
   }
 
   std::stringstream baseSql;
-  baseSql << "WHERE DateTS < " << pts;
+  baseSql << "WHERE Pts < " << pts;
   if (type && type[0]) {
     baseSql << "AND (Type=" << type[0];
     for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
@@ -1283,12 +1278,12 @@ int32_t EventDB::GetEventsByIndexRangeAfterTS(std::vector<vaapi_event> *events,
                                               uint32_t num_ranges,
                                               uint64_t pts) {
   if (!events || !idx_range || (num_ranges % 2)) {
-    ALOGE("%s: invalid imput param", __func__);
+    ALOGE("%s: invalid input param", __func__);
     return SQLITE_ERROR;
   }
 
   std::stringstream baseSql;
-  baseSql << "WHERE DateTS > " << pts;
+  baseSql << "WHERE Pts > " << pts;
   if (type && type[0]) {
     baseSql << "AND (Type=" << type[0];
     for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
@@ -1317,8 +1312,8 @@ int32_t EventDB::GetEventsForRule(const char *rule_id,
 
   std::stringstream sql_condition;
   sql_condition << "WHERE RuleId='" << rule_id << "'";
-  sql_condition << " AND DateTS >= " << pts_begin;
-  sql_condition << " AND DateTS <= " << pts_end;
+  sql_condition << " AND Pts >= " << pts_begin;
+  sql_condition << " AND Pts <= " << pts_end;
 
   return GetMultipleEvents(sql_condition.str().c_str(), events);
 }
