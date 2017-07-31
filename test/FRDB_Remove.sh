@@ -31,4 +31,4 @@ echo -n "Image ID? ->"
 read imageID
 echo "===Sending command==="
 fileName="'no_output'"
-phantomjs dbcommand.js http://$serverIP:4000 "" 105 "$imageID" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_command=105&db_id=$imageID"

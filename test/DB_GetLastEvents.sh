@@ -35,6 +35,6 @@ echo -n "Event Type? ->"
 read eventType
 echo "===Sending command==="
 fileName="db_output/last_events_type_$eventType"
-phantomjs dbcommand.js http://$serverIP:4000 $session 10 "" $eventType $lastNevents 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=10&db_event_type=$eventType&db_max_event_cnt=$lastNevents"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

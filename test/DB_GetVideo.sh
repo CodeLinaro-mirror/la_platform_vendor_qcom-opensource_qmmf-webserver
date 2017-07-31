@@ -33,6 +33,6 @@ echo -n "Frame ID? ->"
 read frameID
 echo "===Sending command==="
 fileName="db_output/video_for_frame_$frameID"
-phantomjs dbcommand.js http://$serverIP:4000 $session 7 "$frameID" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=7&db_id=$frameID"
 base64 -d "$fileName.base64" > "$fileName.vid"
 rm "$fileName.base64"

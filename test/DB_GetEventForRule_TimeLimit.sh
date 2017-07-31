@@ -35,8 +35,10 @@ echo -n "To timestamp? ->"
 read pts2
 echo -n "Rule ID? ->"
 read ruleID
+echo -n "Max count ->"
+read maxEvents
 echo "===Sending command==="
 fileName="db_output/events_in_interval_"$pts1"_to_"$pts2"_for_rule_$ruleID"
-phantomjs dbcommand.js http://$serverIP:4000 $session 13 "$ruleID" 0 0 $pts1 $pts2 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=13&db_id=$ruleID&db_frame_ts=$pts&db_frame_ts1=$pts2&db_max_event_cnt=$maxEvents"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

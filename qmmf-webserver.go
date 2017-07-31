@@ -457,8 +457,10 @@ int32_t qmmf_configure_multicamera(qmmf_handle *handle,
 
 struct qmmf_db_result_t qmmf_database_command(qmmf_handle *handle,
                                               struct qmmf_db_param_t *params,
-                                              uint32_t *event_type) {
+                                              uint32_t *event_type,
+                                              uint32_t *index_range) {
     params->event_type = event_type;
+    params->index_range = index_range;
     return handle->qmmf_mod.database_command(&handle->qmmf_mod,
                                              params);
 }
@@ -2353,12 +2355,16 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
-    var params = C.struct_qmmf_db_param_t{command: 0,
+    var params = C.struct_qmmf_db_param_t{session: nil,
+                                          command: 0,
                                           id: nil,
                                           pts: 0,
                                           pts1: 0,
                                           event_type: nil,
                                           num_event_type: 0,
+                                          index_range: nil,
+                                          num_index_ranges: 0,
+                                          page_index: 0,
                                           max_count: 0}
 
     params.command, err, res = queryUintParam(r, input_params.DBCommand)
@@ -2369,63 +2375,32 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     var list_of_events = r.PostFormValue(input_params.DBEventType)
-    fmt.Println("list of camera ids: ", list_of_events)
     var event_types []C.uint32_t
+    var p_event_types *C.uint32_t = (*C.uint32_t)(nil)
     err1 := json.Unmarshal([]byte(list_of_events), &event_types)
-    if err1 != nil {
-        var status = fmt.Sprintf("Invalid event type format, use format:[0,1]", err1)
-        res = Result{status, ErrorTrue}
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
-    }
-    params.num_event_type = (C.uint32_t)(len(event_types))
-
-    params.max_count, err, res = queryUintParam(r, input_params.DBMaxEventCnt)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
+    if err1 == nil {
+        params.num_event_type = (C.uint32_t)(len(event_types))
+        p_event_types = (*C.uint32_t)(&event_types[0])
     }
 
     params.pts, err, res = queryUint64Param(r, input_params.DBFrameTs)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
-    }
-
     params.pts1, err, res = queryUint64Param(r, input_params.DBFrameTs1)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
-    }
-
     params.page_index, err, res = queryUintParam(r, input_params.DBPageIndex)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
-    }
+    params.max_count, err, res = queryUintParam(r, input_params.DBMaxEventCnt)
 
     var list_of_ranges = r.PostFormValue(input_params.DBIndexRange)
-    fmt.Println("list of ranges: ", list_of_ranges)
     var event_ranges []C.uint32_t
+    var p_event_ranges *C.uint32_t = (*C.uint32_t)(nil)
     err2 := json.Unmarshal([]byte(list_of_ranges), &event_ranges)
-    if err2 != nil {
-        var status = fmt.Sprintf("Invalid event range format, use format:[0,1]", err2)
-        res = Result{status, ErrorTrue}
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        return
+    if err2 == nil {
+        params.num_index_ranges = (C.uint32_t)(len(event_ranges))
+        p_event_ranges = (*C.uint32_t)(&event_ranges[0])
     }
-    params.num_index_ranges = (C.uint32_t)(len(event_ranges))
 
     params.id = C.CString(r.PostFormValue(input_params.DBId))
     params.session = C.CString(r.PostFormValue(input_params.DBSession))
 
-    var db_res = C.qmmf_database_command(qmmf_handle, &params, &event_types[0])
+    var db_res = C.qmmf_database_command(qmmf_handle, &params, p_event_types, p_event_ranges)
     if (0 == db_res.status) {
         var db_result = DatabaseResult {Command: db_res.command,
                                         Data: "",
@@ -2448,6 +2423,7 @@ func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
         w.Write(j)
     }
     C.free(unsafe.Pointer(params.id))
+    C.free(unsafe.Pointer(params.session))
 
     if nil != db_res.data {
         C.free(unsafe.Pointer(db_res.data))

@@ -141,8 +141,10 @@ public:
   int32_t RemoveRule(const char *rule_id);
 
   int32_t GetEventsForFrame(const char *frame_id,
+                            uint32_t max_event_count,
                             std::vector<vaapi_event> *events);
-  int32_t GetEventsForInterval(uint64_t pts_begin,
+  int32_t GetEventsForInterval(uint32_t max_event_count,
+                               uint64_t pts_begin,
                                uint64_t pts_end,
                                std::vector<vaapi_event> *events,
                                uint32_t *type,
@@ -177,6 +179,7 @@ public:
                                        uint32_t num_ranges,
                                        uint64_t pts);
   int32_t GetEventsForRule(const char *rule_id,
+                           uint32_t max_event_count,
                            uint64_t pts_begin,
                            uint64_t pts_end,
                            std::vector<vaapi_event> *events);

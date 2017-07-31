@@ -74,6 +74,9 @@ private:
   int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override {
       return NO_ERROR;
   }
+  int32_t CheckDBParams(const VAMDatabaseCmdParams *params) {
+      return NO_ERROR;
+  }
   int32_t DatabaseCommand(UNUSED const VAMDatabaseCmdParams *params,
                           UNUSED VAMDatabaseCmdResult *result) override {
       return NO_ERROR;

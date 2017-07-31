@@ -1044,6 +1044,7 @@ int32_t EventDB::RemoveRule(const char *rule_id) {
 }
 
 int32_t EventDB::GetEventsForFrame(const char *frame_id,
+                                   uint32_t max_event_count,
                                    std::vector<vaapi_event> *events) {
   if (!events || !frame_id || !strlen(frame_id)) {
     return SQLITE_ERROR;
@@ -1051,11 +1052,15 @@ int32_t EventDB::GetEventsForFrame(const char *frame_id,
 
   std::stringstream sql_condition;
   sql_condition << "WHERE FrameId='" << frame_id << "'";
+  if (max_event_count) {
+      sql_condition << " LIMIT " << max_event_count;
+  }
 
   return GetMultipleEvents(sql_condition.str().c_str(), events);
 }
 
-int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
+int32_t EventDB::GetEventsForInterval(uint32_t max_event_count,
+                                      uint64_t pts_begin,
                                       uint64_t pts_end,
                                       std::vector<vaapi_event> *events,
                                       uint32_t *type,
@@ -1073,6 +1078,9 @@ int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
           sql_condition << " OR Type=" << type[i];
       }
       sql_condition << ")";
+  }
+  if (max_event_count) {
+      sql_condition << " LIMIT " << max_event_count;
   }
 
   return GetMultipleEvents(sql_condition.str().c_str(), events);
@@ -1251,7 +1259,7 @@ int32_t EventDB::GetEventsByIndexRangeBeforeTS(std::vector<vaapi_event> *events,
   }
 
   std::stringstream baseSql;
-  baseSql << "WHERE Pts < " << pts;
+  baseSql << "WHERE Pts <= " << pts;
   if (type && type[0]) {
     baseSql << "AND (Type=" << type[0];
     for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
@@ -1283,7 +1291,7 @@ int32_t EventDB::GetEventsByIndexRangeAfterTS(std::vector<vaapi_event> *events,
   }
 
   std::stringstream baseSql;
-  baseSql << "WHERE Pts > " << pts;
+  baseSql << "WHERE Pts >= " << pts;
   if (type && type[0]) {
     baseSql << "AND (Type=" << type[0];
     for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
@@ -1303,6 +1311,7 @@ int32_t EventDB::GetEventsByIndexRangeAfterTS(std::vector<vaapi_event> *events,
 }
 
 int32_t EventDB::GetEventsForRule(const char *rule_id,
+                                  uint32_t max_event_count,
                                   uint64_t pts_begin,
                                   uint64_t pts_end,
                                   std::vector<vaapi_event> *events) {
@@ -1314,6 +1323,9 @@ int32_t EventDB::GetEventsForRule(const char *rule_id,
   sql_condition << "WHERE RuleId='" << rule_id << "'";
   sql_condition << " AND Pts >= " << pts_begin;
   sql_condition << " AND Pts <= " << pts_end;
+  if (max_event_count) {
+      sql_condition << " LIMIT " << max_event_count;
+  }
 
   return GetMultipleEvents(sql_condition.str().c_str(), events);
 }
@@ -1420,7 +1432,7 @@ int32_t EventDB::GetMetadataForFrame(const char *frame_id,
   memset(meta, 0, sizeof(vaapi_metadata_frame));
 
   std::vector<vaapi_event> events;
-  GetEventsForFrame(frame_id, &events);
+  GetEventsForFrame(frame_id, 0, &events);
   if (!events.size()) {
     VAM_DB_LOGE("%s: could not find events for frame %s", __func__, frame_id);
     return SQLITE_ERROR;

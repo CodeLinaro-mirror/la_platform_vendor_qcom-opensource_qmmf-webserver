@@ -163,6 +163,7 @@ public:
   virtual int32_t InitVAMVLog(uint32_t framerate) = 0;
   virtual int32_t DeinitVAMVLog() = 0;
   virtual int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) = 0;
+  virtual int32_t CheckDBParams(const VAMDatabaseCmdParams *params) = 0;
   virtual int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
                                   VAMDatabaseCmdResult *result) = 0;
   virtual ~VAMInterface() {};

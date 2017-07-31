@@ -98,6 +98,7 @@ private:
   int32_t InitVAMVLog(uint32_t framerate) override;
   int32_t DeinitVAMVLog() override;
   int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override;
+  int32_t CheckDBParams(const VAMDatabaseCmdParams *params);
   int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
                           VAMDatabaseCmdResult *result) override;
 
@@ -860,6 +861,85 @@ int32_t VAMInstance::ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) 
   return RcConvert(ret);
 }
 
+int32_t VAMInstance::CheckDBParams(const VAMDatabaseCmdParams *params) {
+  if (!params) {
+    ALOGE("%s: null input parameter", __func__);
+    return BAD_VALUE;
+  }
+
+  int32_t res = OK;
+  switch (params->command) {
+    case VAMDatabaseCommand::GET_ALL_SESSIONS:
+    case VAMDatabaseCommand::GET_ALL_EVENT_IDS:
+    case VAMDatabaseCommand::GET_ALL_FRAME_IDS:
+    case VAMDatabaseCommand::GET_ALL_RULES_IDS:
+    case VAMDatabaseCommand::GET_CURRENT_SESSION:
+    case VAMDatabaseCommand::GET_EVENT_PAGE:
+    case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS:
+    case VAMDatabaseCommand::GET_EVENT_COUNT:
+    case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE:
+    case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
+    case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS:
+      break;
+
+    case VAMDatabaseCommand::GET_EVENT:
+    case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
+    case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
+    case VAMDatabaseCommand::GET_VIDEO:
+    case VAMDatabaseCommand::GET_SNAPSHOT:
+    case VAMDatabaseCommand::GET_RULE:
+    case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
+    case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
+    case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
+    case VAMDatabaseCommand::REMOVE_EVENT:
+    case VAMDatabaseCommand::REMOVE_RULE:
+    case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT:
+    case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
+    case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
+    case VAMDatabaseCommand::GET_THUMBNAIL:
+    case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
+    case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
+    case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
+    case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE:
+    case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
+    case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
+    case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
+    case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE:
+      if (!params->id || !strlen(params->id)) {
+        res = NOT_ENOUGH_DATA;
+      }
+      break;
+
+    case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
+    case VAMDatabaseCommand::GET_LAST_EVENTS:
+      if (!params->event_type || !params->num_event_types) {
+        res = NOT_ENOUGH_DATA;
+      }
+      break;
+
+    case VAMDatabaseCommand::SET_EVENT_PAGE_SIZE:
+      if (!params->page_index) {
+        res = BAD_VALUE;
+      }
+      break;
+
+    case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE:
+    case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS:
+    case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS:
+      if (!params->index_range || !params->num_index_ranges ||
+          !params->event_type || !params->num_event_types) {
+        res = NOT_ENOUGH_DATA;
+      }
+      break;
+
+    default:
+      res = INVALID_OPERATION;
+      break;
+  }
+
+  return res;
+}
+
 int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                                      VAMDatabaseCmdResult *result) {
   if (!params || !result) {
@@ -874,6 +954,15 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
   std::vector<std::string> session_list;
   std::string current_session;
   bool isEnrollCmd = false;
+
+  ret = CheckDBParams(params);
+  if (ret != OK) {
+    memset(result, 0, sizeof(*result));
+    result->status = SQLITE_ERROR;
+    result->command = params->command;
+    ALOGE("%s: invalid input parameters", __func__);
+    return ret;
+  }
 
   if (params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS ||
       params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE ||
@@ -1035,7 +1124,8 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         break;
       }
       case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
-        ret = db_ptr->GetEventsForInterval(params->pts, params->pts1,
+        ret = db_ptr->GetEventsForInterval(params->max_count,
+                                           params->pts, params->pts1,
                                            &events,
                                            params->event_type,
                                            params->num_event_types);
@@ -1052,7 +1142,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         }
         break;
       case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
-        ret = db_ptr->GetEventsForFrame(params->id, &events);
+        ret = db_ptr->GetEventsForFrame(params->id, params->max_count, &events);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }
@@ -1064,8 +1154,8 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         }
         break;
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
-        ret = db_ptr->GetEventsForRule(params->id, params->pts,
-                                       params->pts1, &events);
+        ret = db_ptr->GetEventsForRule(params->id, params->max_count,
+                                       params->pts, params->pts1, &events);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }

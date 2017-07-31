@@ -153,11 +153,11 @@
         GET_SNAPSHOT                    = 6 - Input params: 'db_id' - the frame id. Returns the snapshot of the event in JPEG binary data
         GET_VIDEO                       = 7 - Input params: 'db_id' - the frame id. Returns the last few moments that caused the event in video format H264 binary format
         GET_RULE                        = 8 - Input params: 'db_id'. Returns the rule used for configuration in JSON format
-        GET_EVENTS_FOR_TS_LIMIT         = 9 - Input params: 'db_frame_ts', 'db_frame_ts1`, 'db_event_type'. Returns the last events of the specified type in some time interval [ts, ts1] in JSON format.
+        GET_EVENTS_FOR_TS_LIMIT         = 9 - Input params: 'db_frame_ts', 'db_frame_ts1`, 'db_event_type', 'db_max_event_cnt'. Returns the last events of the specified type in some time interval [ts, ts1] in JSON format.
         GET_LAST_EVENTS                 = 10- Input params: 'db_max_event_cnt', 'db_event_type'. Returns the last events of the specified type in JSON format. The input param can limit the retrieved events (0 for all).
-        GET_EVENTS_FOR_FRAME            = 11- Input params: 'db_id' - the frame id. Returns all events for specific frame in JSON format.
-        GET_EVENTS_FOR_RULE             = 12- Input params: 'db_id' - the rule id, 'db_max_event_cnt'. Returns all events for specific rule in JSON format. Second param can limit the retrieved events (0 for all).
-        GET_EVENTS_FOR_RULE_TS_LIMIT    = 13- Input params: 'db_id' - the rule id, 'db_frame_ts', 'db_frame_ts1'. Returns all events for specific rule in some time interval [ts, ts1] in JSON format
+        GET_EVENTS_FOR_FRAME            = 11- Input params: 'db_id', 'db_max_event_cnt' - the frame id. Returns all events for specific frame in JSON format.
+        GET_EVENTS_FOR_RULE             = 12- Input params: 'db_id', 'db_max_event_cnt' - the rule id, 'db_max_event_cnt'. Returns all events for specific rule in JSON format. Second param can limit the retrieved events (0 for all).
+        GET_EVENTS_FOR_RULE_TS_LIMIT    = 13- Input params: 'db_id' - the rule id, 'db_frame_ts', 'db_frame_ts1', 'db_max_event_cnt'. Returns all events for specific rule in some time interval [ts, ts1] in JSON format
         REMOVE_EVENT                    = 14- Input params: 'db_id'. No return data
         REMOVE_RULE                     = 15- Input params: 'db_id'. No return data
         GET_CURRENT_SESSION             = 16- Input params: none. Returns the current session of VAM database in JSON format

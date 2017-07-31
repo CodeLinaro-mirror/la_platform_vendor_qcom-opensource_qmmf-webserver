@@ -31,6 +31,6 @@ echo -n "Display name? ->"
 read displayName
 echo "===Sending command==="
 fileName="db_output/frdb_image_ids_for_display_name_$displayName"
-phantomjs dbcommand.js http://$serverIP:4000 "" 102 "$displayName" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_command=102&db_id=$displayName"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"
