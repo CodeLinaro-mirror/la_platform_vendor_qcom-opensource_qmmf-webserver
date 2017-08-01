@@ -528,9 +528,16 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
         chinfo.OverlayConf[0].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[0].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[0].Ov_position = ov_position
         chinfo.OverlayConf[0].Ov_date, _ = jsdata.Get("ov_date_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_time, _ = jsdata.Get("ov_time_SelectVal").Int()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[0].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[0].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[0].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[0].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if Exist(ChConfList[chindex].Ov_Text_Conf) {
@@ -540,8 +547,15 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
         chinfo.OverlayConf[1].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[1].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[1].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[1].Ov_position = ov_position
         chinfo.OverlayConf[1].Ov_user_text, _ = jsdata.Get("ov_usertext").String()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[1].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[1].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[1].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[1].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if Exist(ChConfList[chindex].Ov_Box_Conf) {
