@@ -263,7 +263,7 @@ func Http_post(url string, reader io.Reader) *http.Response {
     resp, err := client.Do(req)
 
     if err != nil {
-        log.Printf("Server http error:%v \n", err)
+        log.Printf("Server http post:%v \n", err)
     }
 
     return resp
@@ -279,9 +279,9 @@ func Get_resp_ret(resp *http.Response) bool {
     body, err := ioutil.ReadAll(resp.Body)
 
     if err != nil {
-        log.Printf("Server response error:%v \n", err)
+        log.Printf("Server read body err:%v \n", err)
     }
-    log.Printf("Http response:%v \n", string(body))
+    log.Printf("Http post resp body:%v \n", string(body))
 
     js, err := simplejson.NewJson(body)
 
@@ -316,7 +316,7 @@ func Create_video_track(chinfo Channel, trackid int, sessid int, output int) boo
 
     // camera res
 
-    log.Printf("Preview createvideotrack HTTP request:%v \n", v.Encode())
+    log.Printf("Preview createvideotrack form:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__crate_video_track_URL, body)
@@ -327,7 +327,7 @@ func Start_session(sessid int) bool {
     v := url.Values{}
     v.Add("session_id", strconv.Itoa(sessid))
 
-    log.Printf("Preview startsession HTTP request:%v \n", v.Encode())
+    log.Printf("Preview startsession form:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__start_session_URL, body)
@@ -339,7 +339,6 @@ func Stop_session(sessid int) bool {
     v.Add("session_id", strconv.Itoa(sessid))
     v.Add("flush", "1")
 
-    log.Printf("Stop session HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__stop_session_URL, body)
@@ -348,7 +347,6 @@ func Stop_session(sessid int) bool {
 
 func Create_session() int {
     respCs := Http_post(__create_session_URL, nil)
-    log.Printf("Create session HTTP request\n")
     sid := __get_resp_sid(respCs)
     return sid
 }
@@ -357,9 +355,9 @@ func __get_resp_sid(resp *http.Response) int {
     body, err := ioutil.ReadAll(resp.Body)
 
     if err != nil {
-        log.Printf("Server response error:%v \n", err)
+        log.Printf("Server read body err:%v \n", err)
     }
-    log.Printf("Server connect response:%v \n", string(body))
+    log.Printf("Server connect resp body:%v \n", string(body))
 
     js, err := simplejson.NewJson(body)
 
@@ -374,7 +372,7 @@ func Delete_video_track(trackid int, sessid int) bool {
     v := url.Values{}
     v.Add("track_id", strconv.Itoa(trackid))
     v.Add("session_id", strconv.Itoa(sessid))
-    log.Printf("Delete video track HTTP request:%v \n", v.Encode())
+
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__delete_video_track_URL, body)
@@ -429,7 +427,7 @@ func Get_server_info(sid int) (url string) {
     body, err := ioutil.ReadAll(respGet.Body)
 
     if err != nil {
-        log.Printf("Server response error:%v \n", err)
+        log.Printf("Server read body err:%v \n", err)
     }
 
     if len(body) == 0 {
@@ -443,7 +441,7 @@ func Get_server_info(sid int) (url string) {
 func __resp_get_server_info(body []byte, sid int) (url string) {
     js, _ := simplejson.NewJson(body)
 
-    log.Printf("Server response:%v \n", string(body))
+    log.Printf("get qmmfwebserver resp body:%v \n", string(body))
 
     tracks := js.Get("Tracks")
 

@@ -64,7 +64,6 @@ import . "camera/preview"
 import . "camera/recording"
 import . "camera/overlay"
 import . "camera/vam"
-import "server"
 
 // const define
 const (
@@ -127,10 +126,6 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
     if !__authenticate_login(body) {
         Resp_ret(w, false)
         return
-    }
-
-    if SMap.Size() < 1 {
-        server.InitConnection()
     }
 
     // generate session
@@ -199,10 +194,6 @@ func LogoutHandler(w http.ResponseWriter, r *http.Request) {
     }
     // delete session
     SMap.Delete(sess)
-
-    if SMap.Size() < 1 {
-        server.DeInitConnection()
-    }
 
     log.Printf("Logout smap size:%v \n", SMap.Size())
 

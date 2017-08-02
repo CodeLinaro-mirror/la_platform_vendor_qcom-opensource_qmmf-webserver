@@ -35,7 +35,6 @@ import (
     . "camera/recording"
     . "camera/vam"
     . "common"
-    . "server"
     "github.com/bitly/go-simplejson"
     "github.com/gorilla/websocket"
     "log"
@@ -260,10 +259,6 @@ func __session_close_notify(sess string) {
 
     // delete session
     SMap.Delete(sess)
-
-    if SMap.Size() < 1 {
-        DeInitConnection()
-    }
 
     log.Printf("Close smap size:%v \n", SMap.Size())
 }
