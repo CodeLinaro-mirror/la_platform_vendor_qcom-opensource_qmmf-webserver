@@ -234,6 +234,7 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   }
 
   if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
+#ifdef USE_JPEG_ENCODER
     JpegEncoderConfiguration jcfg;
     jcfg.width[0] = enroll_info.image_width;
     jcfg.height[0] = enroll_info.image_height;
@@ -258,6 +259,9 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
     delete [] encInfo.plane_addr[0];
 
     if (vam_enroll_db_.Insert(&e) != SQLITE_OK) {
+#else
+    if (vam_enroll_db_.Insert(&eInfo) != SQLITE_OK) {
+#endif
       ALOGE("%s: could not save enroll info in global database", __func__);
     } else {
       ALOGE("%s: saved enroll info in global database", __func__);
@@ -700,6 +704,7 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       AVQueuePushHead(vam_video_que_, packets[i]);
     }
 
+#ifdef USE_JPEG_ENCODER
     JpegFrameInfo jpeg_frame;
     for (uint32_t i = 0; i < JPEG_MAX_BUFFER_PLANES; i++) {
       jpeg_frame.plane_addr[i] = snapshot_info->img_data[i];
@@ -719,6 +724,12 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
 
     size_t image_size;
     uint8_t *image_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &image_size, 0.0f);
+#else
+    size_t thumb_size = vam_width_ * vam_height_;
+    uint8_t *thumb_data = snapshot_info->img_data[0];
+    size_t image_size = vam_width_ * vam_height_;
+    uint8_t *image_data = snapshot_info->img_data[0];
+#endif
     if (image_data) {
         struct vaapi_snapshot_info info;
         memcpy(&info, snapshot_info, sizeof(info));
@@ -736,7 +747,9 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       ALOGE("%s: could not create jpeg file.", __func__);
     }
 
+#ifdef USE_JPEG_ENCODER
     delete [] thumb_data;
+#endif
     delete [] video_data;
   return VAM_OK;
 }
