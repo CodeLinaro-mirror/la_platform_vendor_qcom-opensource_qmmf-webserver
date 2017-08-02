@@ -1652,9 +1652,9 @@ int32_t EnrolledFacesDB::OpenDB() {
   if (!db_.checkIfExisting("EnrollInfo", NULL)) {
     std::stringstream sql;
     sql << "CREATE TABLE EnrollInfo( ";
-    sql << "Id TEXT NOT NULL, ";
+    sql << "Id TEXT PRIMARY KEY NOT NULL, ";
     sql << "DisplayName TEXT, ";
-    sql << "ImageId TEXT PRIMARY KEY NOT NULL, ";
+    sql << "ImageId TEXT NOT NULL, ";
     sql << "Type INT, ";
     sql << "ImageFormat INT, ";
     sql << "ImageWidth1 INT, ImageHeight1 INT, ImageStride1 INT, ";
@@ -2009,6 +2009,11 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
       return res;
     }
 
+    if (!dbRes[0].addr) {
+      VAM_DB_LOGE("%s: no enroll info entry for %s.", __func__, img_id);
+      return res;
+    }
+
     int iArg = 0;
     strncpy(enroll_info->id, (char *)dbRes[iArg++].addr, VAAPI_UUID_LEN);
     strncpy(enroll_info->display_name, (char *)dbRes[iArg++].addr, VAAPI_NAME_LEN);
@@ -2019,6 +2024,10 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
         enroll_info->img_width[i]  = *((uint32_t *)dbRes[iArg++].addr);
         enroll_info->img_height[i] = *((uint32_t *)dbRes[iArg++].addr);
         enroll_info->img_pitch[i]  = *((uint32_t *)dbRes[iArg++].addr);
+    }
+
+    for (size_t i = 0; i < dbRes.size(); i++) {
+      delete [] (uint8_t *)dbRes[i].addr;
     }
 
     res = SQLITE_OK;
