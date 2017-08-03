@@ -454,6 +454,12 @@ int32_t qmmf_configure_multicamera(qmmf_handle *handle,
 
     return handle->qmmf_mod.configure_multicamera(&handle->qmmf_mod, params);
 }
+
+struct qmmf_db_result_t qmmf_database_command(qmmf_handle *handle,
+                                              struct qmmf_db_param_t *params) {
+    return handle->qmmf_mod.database_command(&handle->qmmf_mod,
+                                             params);
+}
 */
 import "C"
 import "log"
@@ -487,6 +493,14 @@ type Result struct {
 type SnapshotResult struct {
     Timestamp C.int64_t
     Data string
+}
+
+type DatabaseResult struct {
+    Command C.uint32_t
+    Data string
+    DataSize C.uint32_t
+    ElementsCount C.uint32_t
+    Status C.uint32_t
 }
 
 type SessionId struct {
@@ -553,6 +567,13 @@ type InputParameters struct {
     CameraIds string
     VideoId string
     ImageId string
+    DBSession string
+    DBCommand string
+    DBId string
+    DBEventType string
+    DBMaxEventCnt string
+    DBFrameTs string
+    DBFrameTs1 string
 }
 
 var input_params = InputParameters {
@@ -611,6 +632,13 @@ var input_params = InputParameters {
     "camera_ids",
     "video_id",
     "image_id",
+    "db_session",
+    "db_command",
+    "db_id",
+    "db_event_type",
+    "db_max_event_cnt",
+    "db_frame_ts",
+    "db_frame_ts1",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -717,6 +745,26 @@ func queryUintParam(r *http.Request, param string) (ret C.uint32_t,
             err = -1
         } else {
             ret = C.uint32_t(uintValue)
+        }
+    } else {
+        res = Result {"Parameter missing", ErrorTrue}
+        err = -1
+    }
+
+    return
+}
+
+func queryUint64Param(r *http.Request, param string) (ret C.uint64_t,
+    err int, res Result) {
+    var value = r.PostFormValue(param)
+    err = 0
+    if 0 < len(value) {
+        var uintValue, status = strconv.ParseUint(value, 10, 64)
+        if nil != status {
+            res = Result {"Error converting string to integer64", ErrorTrue}
+            err = -1
+        } else {
+            ret = C.uint64_t(uintValue)
         }
     } else {
         res = Result {"Parameter missing", ErrorTrue}
@@ -2295,6 +2343,81 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     base_kpi_end(cFunctionName)
 }
 
+func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_db_param_t{command: 0,
+                                          id: nil,
+                                          pts: 0,
+                                          pts1: 0,
+                                          event_type: 0,
+                                          max_count: 0}
+
+    params.command, err, res = queryUintParam(r, input_params.DBCommand)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.event_type, err, res = queryUintParam(r, input_params.DBEventType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.max_count, err, res = queryUintParam(r, input_params.DBMaxEventCnt)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.pts, err, res = queryUint64Param(r, input_params.DBFrameTs)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.pts1, err, res = queryUint64Param(r, input_params.DBFrameTs1)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    params.id = C.CString(r.PostFormValue(input_params.DBId))
+    params.session = C.CString(r.PostFormValue(input_params.DBSession))
+
+    var db_res = C.qmmf_database_command(qmmf_handle, &params)
+    if (0 == db_res.status) {
+        var db_result = DatabaseResult {Command: db_res.command,
+                                        Data: "",
+                                        DataSize: db_res.data_size,
+                                        ElementsCount: db_res.elements_count,
+                                        Status: db_res.status}
+        if (db_res.data_size > 0) {
+            var buffer = (*[1<<30]byte)(unsafe.Pointer(db_res.data))[0:db_res.data_size]
+            db_result.Data = base64.StdEncoding.EncodeToString(buffer)
+        }
+        j,_ := json.Marshal(db_result)
+        w.Write(j)
+    } else {
+        var status = fmt.Sprintf("Database command %d failed: %d", db_res.command, db_res.status)
+        res = Result{status, ErrorTrue}
+        j, _ := json.Marshal(res)
+        w.Write(j)
+    }
+    C.free(unsafe.Pointer(params.id))
+
+    if nil != db_res.data {
+        C.free(unsafe.Pointer(db_res.data))
+    }
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     var cFunctionName = base_kpi_begin("GetUnsupportedHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
@@ -2464,6 +2587,8 @@ func main() {
     r.HandleFunc("/updateoverlay", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/createmulticamera", PostCreateMultiCameraHandler).Methods("POST")
     r.HandleFunc("/configuremulticamera", PostConfigureMultiCameraHandler).Methods("POST")
+    r.HandleFunc("/dbcommand", PostDBCommandHandler).Methods("POST")
+    r.HandleFunc("/dbcommand", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {
