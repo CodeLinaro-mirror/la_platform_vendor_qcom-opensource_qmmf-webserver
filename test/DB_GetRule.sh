@@ -32,7 +32,7 @@ read session
 echo -n "Rule ID? ->"
 read ruleID
 echo "===Sending command==="
-fileName="db_output/rule_$eventID"
-phantomjs dbcommand.js http://$serverIP:4000 $session 8 "$ruleID" 0 0 0 0 "$fileName.base64"
+fileName="db_output/rule_$ruleID"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=8&db_id=$ruleID"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

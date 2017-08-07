@@ -31,6 +31,6 @@ echo -n "Image ID? ->"
 read imageID
 echo "===Sending command==="
 fileName="db_output/enroll_info_$imageID"
-phantomjs dbcommand.js http://$serverIP:4000 "" 103 "$imageID" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_command=103&db_id=$imageID"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

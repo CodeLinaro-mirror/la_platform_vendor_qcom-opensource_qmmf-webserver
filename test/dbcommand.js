@@ -39,16 +39,11 @@ function dbcommand(args) {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Connection": "keep-alive",
         },
-        data: "db_session=",
+        data: "",
     };
 
-    cmd_image_args.data += args[2];
-    cmd_image_args.data += "&db_command=" +args[3];
-    cmd_image_args.data += "&db_id=" +args[4];
-    cmd_image_args.data += "&db_event_type=" +args[5];
-    cmd_image_args.data += "&db_max_event_cnt=" +args[6];
-    cmd_image_args.data += "&db_frame_ts=" +args[7];
-    cmd_image_args.data += "&db_frame_ts1=" +args[8];
+
+    cmd_image_args.data += args[3];
     var cmd_image_page = require('webpage').create();
     var url = args[1] + cmd_image_url;
     cmd_image_page.open(url, cmd_image_args, function(status) {
@@ -57,7 +52,7 @@ function dbcommand(args) {
         console.log("request error: " + reply.Error);
         if (reply.Status == 0) {
             var fs = require('fs');
-            var stream = fs.open(args[9], 'w');
+            var stream = fs.open(args[2], 'w');
             stream.write(reply.Data);
             stream.close();
         }
@@ -65,8 +60,8 @@ function dbcommand(args) {
     });
 }
 
-if (system.args.length < 10) {
-    console.log("Usage: <server-url> <db_session> <db_command> <db_id> <db_event_type> <db_max_event_cnt> <db_frame_ts> <db_frame_ts1> <output_file>");
+if (system.args.length < 4) {
+    console.log("Usage: <server-url> <output_file> <db_session=&db_command=0&db_id=&db_event_type=[1,3,7]&db_max_event_cnt=10&db_frame_ts=0&db_frame_ts1=0&db_page_index=0&db_index_range=[0, 10]");
     phantom.exit(1);
 } else {
     dbcommand(system.args);

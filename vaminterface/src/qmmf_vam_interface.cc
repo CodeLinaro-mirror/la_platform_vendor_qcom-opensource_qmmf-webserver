@@ -98,6 +98,7 @@ private:
   int32_t InitVAMVLog(uint32_t framerate) override;
   int32_t DeinitVAMVLog() override;
   int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override;
+  int32_t CheckDBParams(const VAMDatabaseCmdParams *params);
   int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
                           VAMDatabaseCmdResult *result) override;
 
@@ -233,6 +234,7 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   }
 
   if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
+#ifdef USE_JPEG_ENCODER
     JpegEncoderConfiguration jcfg;
     jcfg.width[0] = enroll_info.image_width;
     jcfg.height[0] = enroll_info.image_height;
@@ -257,6 +259,9 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
     delete [] encInfo.plane_addr[0];
 
     if (vam_enroll_db_.Insert(&e) != SQLITE_OK) {
+#else
+    if (vam_enroll_db_.Insert(&eInfo) != SQLITE_OK) {
+#endif
       ALOGE("%s: could not save enroll info in global database", __func__);
     } else {
       ALOGE("%s: saved enroll info in global database", __func__);
@@ -699,6 +704,7 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       AVQueuePushHead(vam_video_que_, packets[i]);
     }
 
+#ifdef USE_JPEG_ENCODER
     JpegFrameInfo jpeg_frame;
     for (uint32_t i = 0; i < JPEG_MAX_BUFFER_PLANES; i++) {
       jpeg_frame.plane_addr[i] = snapshot_info->img_data[i];
@@ -718,6 +724,12 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
 
     size_t image_size;
     uint8_t *image_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &image_size, 0.0f);
+#else
+    size_t thumb_size = vam_width_ * vam_height_;
+    uint8_t *thumb_data = snapshot_info->img_data[0];
+    size_t image_size = vam_width_ * vam_height_;
+    uint8_t *image_data = snapshot_info->img_data[0];
+#endif
     if (image_data) {
         struct vaapi_snapshot_info info;
         memcpy(&info, snapshot_info, sizeof(info));
@@ -735,7 +747,9 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       ALOGE("%s: could not create jpeg file.", __func__);
     }
 
+#ifdef USE_JPEG_ENCODER
     delete [] thumb_data;
+#endif
     delete [] video_data;
   return VAM_OK;
 }
@@ -860,6 +874,85 @@ int32_t VAMInstance::ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) 
   return RcConvert(ret);
 }
 
+int32_t VAMInstance::CheckDBParams(const VAMDatabaseCmdParams *params) {
+  if (!params) {
+    ALOGE("%s: null input parameter", __func__);
+    return BAD_VALUE;
+  }
+
+  int32_t res = OK;
+  switch (params->command) {
+    case VAMDatabaseCommand::GET_ALL_SESSIONS:
+    case VAMDatabaseCommand::GET_ALL_EVENT_IDS:
+    case VAMDatabaseCommand::GET_ALL_FRAME_IDS:
+    case VAMDatabaseCommand::GET_ALL_RULES_IDS:
+    case VAMDatabaseCommand::GET_CURRENT_SESSION:
+    case VAMDatabaseCommand::GET_EVENT_PAGE:
+    case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS:
+    case VAMDatabaseCommand::GET_EVENT_COUNT:
+    case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE:
+    case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
+    case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS:
+      break;
+
+    case VAMDatabaseCommand::GET_EVENT:
+    case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
+    case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
+    case VAMDatabaseCommand::GET_VIDEO:
+    case VAMDatabaseCommand::GET_SNAPSHOT:
+    case VAMDatabaseCommand::GET_RULE:
+    case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
+    case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
+    case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
+    case VAMDatabaseCommand::REMOVE_EVENT:
+    case VAMDatabaseCommand::REMOVE_RULE:
+    case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT:
+    case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
+    case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
+    case VAMDatabaseCommand::GET_THUMBNAIL:
+    case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
+    case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
+    case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
+    case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE:
+    case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
+    case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
+    case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
+    case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE:
+      if (!params->id || !strlen(params->id)) {
+        res = NOT_ENOUGH_DATA;
+      }
+      break;
+
+    case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
+    case VAMDatabaseCommand::GET_LAST_EVENTS:
+      if (!params->event_type || !params->num_event_types) {
+        res = NOT_ENOUGH_DATA;
+      }
+      break;
+
+    case VAMDatabaseCommand::SET_EVENT_PAGE_SIZE:
+      if (!params->page_index) {
+        res = BAD_VALUE;
+      }
+      break;
+
+    case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE:
+    case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS:
+    case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS:
+      if (!params->index_range || !params->num_index_ranges ||
+          !params->event_type || !params->num_event_types) {
+        res = NOT_ENOUGH_DATA;
+      }
+      break;
+
+    default:
+      res = INVALID_OPERATION;
+      break;
+  }
+
+  return res;
+}
+
 int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                                      VAMDatabaseCmdResult *result) {
   if (!params || !result) {
@@ -874,6 +967,15 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
   std::vector<std::string> session_list;
   std::string current_session;
   bool isEnrollCmd = false;
+
+  ret = CheckDBParams(params);
+  if (ret != OK) {
+    memset(result, 0, sizeof(*result));
+    result->status = SQLITE_ERROR;
+    result->command = params->command;
+    ALOGE("%s: invalid input parameters", __func__);
+    return ret;
+  }
 
   if (params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS ||
       params->command == VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE ||
@@ -1035,21 +1137,25 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         break;
       }
       case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
-        ret = db_ptr->GetEventsForInterval(params->pts, params->pts1,
-                                           &events, params->event_type);
+        ret = db_ptr->GetEventsForInterval(params->max_count,
+                                           params->pts, params->pts1,
+                                           &events,
+                                           params->event_type,
+                                           params->num_event_types);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }
         break;
       case VAMDatabaseCommand::GET_LAST_EVENTS:
         ret = db_ptr->GetLastEvents(params->max_count, &events,
-                                    params->event_type);
+                                    params->event_type,
+                                    params->num_event_types);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }
         break;
       case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
-        ret = db_ptr->GetEventsForFrame(params->id, &events);
+        ret = db_ptr->GetEventsForFrame(params->id, params->max_count, &events);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }
@@ -1061,12 +1167,71 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         }
         break;
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
-        ret = db_ptr->GetEventsForRule(params->id, params->pts,
-                                       params->pts1, &events);
+        ret = db_ptr->GetEventsForRule(params->id, params->max_count,
+                                       params->pts, params->pts1, &events);
         for (size_t i = 0; i < events.size(); i++) {
           results.push_back(getStrFromEvent(&events[i]));
         }
         break;
+      case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS: {
+        std::vector<std::string> tmp_res;
+        ret = db_ptr->GetEventsTimestamps(&tmp_res);
+        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT_COUNT: {
+        std::stringstream ss;
+        uint32_t tmp_res;
+        ret = db_ptr->GetEventCount(&tmp_res);
+        results.push_back(ss.str());
+        break;
+      }
+      case VAMDatabaseCommand::SET_EVENT_PAGE_SIZE: {
+        ret = db_ptr->SetEventPageSize(params->page_index);
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE: {
+        std::stringstream ss;
+        uint32_t tmp_res;
+        ret = db_ptr->GetEventPageSize(&tmp_res);
+        results.push_back(ss.str());
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENT_PAGE: {
+        ret = db_ptr->GetEventPage(params->page_index, &events,
+                               params->event_type, params->num_event_types);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE: {
+        ret = db_ptr->GetEventsByIndexRange(&events,
+                params->event_type, params->num_event_types,
+                params->index_range, params->num_index_ranges);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS: {
+        ret = db_ptr->GetEventsByIndexRangeBeforeTS(&events,
+               params->event_type, params->num_event_types,
+               params->index_range, params->num_index_ranges, params->pts);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS: {
+        ret = db_ptr->GetEventsByIndexRangeAfterTS(&events,
+               params->event_type, params->num_event_types,
+               params->index_range, params->num_index_ranges, params->pts);
+        for (size_t i = 0; i < events.size(); i++) {
+          results.push_back(getStrFromEvent(&events[i]));
+        }
+        break;
+      }
       case VAMDatabaseCommand::REMOVE_EVENT:
         ret = db_ptr->RemoveEvent(params->id);
         break;
@@ -1128,6 +1293,13 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
       case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
       case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT:
+      case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS:
+      case VAMDatabaseCommand::GET_EVENT_COUNT:
+      case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE:
+      case VAMDatabaseCommand::GET_EVENT_PAGE:
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE:
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS:
+      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS:
       case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
       case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
       case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
@@ -1139,19 +1311,19 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         result->elements_count = results.size();
         ss << "{";
         for (uint32_t i = 0; i < result->elements_count; i++) {
-            ss << "\"result" << i << "\":\"";
+            ss << "\"result" << i << "\":";
+            if (results[i].c_str()[0] != '{') ss << "\"";
             ss << results[i].c_str();
-            ss << "\"";
+            if (results[i].c_str()[0] != '{') ss << "\"";
             if (i < result->elements_count - 1)
                 ss << ",";
         }
         ss << "}";
 
-        result->data_size = ss.str().length() + 1;
+        result->data_size = ss.str().length();
         result->data = new char[result->data_size];
         if (result->data) {
-          memcpy(result->data, ss.str().c_str(), result->data_size - 1);
-          result->data[result->data_size - 1] = 0;
+          memcpy(result->data, ss.str().c_str(), result->data_size);
         } else {
             result->status = SQLITE_NOMEM;
         }

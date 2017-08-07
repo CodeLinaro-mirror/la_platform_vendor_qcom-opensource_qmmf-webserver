@@ -29,6 +29,6 @@ echo -n "Server IP? ->"
 read serverIP
 echo "===Sending command==="
 fileName="db_output/all_sessions"
-phantomjs dbcommand.js http://$serverIP:4000 "" 17 "" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_command=17"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

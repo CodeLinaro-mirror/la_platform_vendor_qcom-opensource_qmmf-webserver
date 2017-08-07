@@ -31,6 +31,6 @@ echo -n "Session? ->"
 read session
 echo "===Sending command==="
 fileName="db_output/all_rules"
-phantomjs dbcommand.js http://$serverIP:4000 $session 2 "" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=2"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

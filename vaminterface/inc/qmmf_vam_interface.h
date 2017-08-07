@@ -93,6 +93,15 @@ typedef enum VAMDatabaseCommand_t {
     GET_THUMBNAIL,
     GET_THUMBNAIL_FOR_EVENT,
 
+    GET_EVENTS_TIMESTAMPS,
+    GET_EVENT_COUNT,
+    SET_EVENT_PAGE_SIZE,
+    GET_EVENT_PAGE_SIZE,
+    GET_EVENT_PAGE,
+    GET_EVENTS_BY_INDEX_RANGE,
+    GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS,
+    GET_EVENTS_BY_INDEX_RANGE_AFTER_TS,
+
     FRDB_GET_IMAGE_IDS = 100,
     FRDB_GET_IMAGE_IDS_FOR_FEATURE,
     FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME,
@@ -110,7 +119,11 @@ typedef struct VAMDatabaseCmdParams_t {
     char *id;
     uint64_t pts;
     uint64_t pts1;
-    uint32_t event_type;
+    uint32_t *event_type;
+    uint32_t num_event_types;
+    uint32_t *index_range;
+    uint32_t num_index_ranges;
+    uint32_t page_index;
     uint32_t max_count;
 } VAMDatabaseCmdParams;
 
@@ -150,6 +163,7 @@ public:
   virtual int32_t InitVAMVLog(uint32_t framerate) = 0;
   virtual int32_t DeinitVAMVLog() = 0;
   virtual int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) = 0;
+  virtual int32_t CheckDBParams(const VAMDatabaseCmdParams *params) = 0;
   virtual int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
                                   VAMDatabaseCmdResult *result) = 0;
   virtual ~VAMInterface() {};

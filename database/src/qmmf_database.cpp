@@ -406,6 +406,7 @@ int32_t SQLiteDB::FinalizeQuery(SQLiteQuery *query) {
 }
 
 EventDB::EventDB() {
+    current_event_page_size_ = VAM_EVENT_PAGE_SIZE;
 }
 
 EventDB::~EventDB() {
@@ -459,7 +460,6 @@ int32_t EventDB::OpenDB(const char *session_id) {
     sql << "Id TEXT PRIMARY KEY NOT NULL, ";
     sql << "Type INT, ";
     sql << "Pts BIGINT, ";
-    sql << "DateTS BIGINT, ";
     sql << "FrameId TEXT, ";
     sql << "RuleId TEXT, ";
     sql << "HasImage INT, ";
@@ -922,19 +922,15 @@ int32_t EventDB::Insert(const vaapi_snapshot_info *snapshot) {
   WriteMeta(snapshot->objects, snapshot->objects_count);
   WriteEvents(snapshot->id, snapshot->events, snapshot->events_count);
 
-  std::chrono::system_clock::time_point dateTS;
-  dateTS = std::chrono::system_clock::now();
-
   for (uint32_t i = 0; i < snapshot->events_count; i++) {
     std::stringstream sql;
 
-    sql << "INSERT INTO Events(Id, Type, Pts, DateTS, FrameId, RuleId, ";
+    sql << "INSERT INTO Events(Id, Type, Pts, FrameId, RuleId, ";
     sql << "HasImage, HasVideo, HasThumbnail) ";
     sql << "VALUES (";
     sql << "'" << snapshot->events[i].id << "', ";
     sql <<        snapshot->events[i].type << ", ";
     sql <<        snapshot->events[i].pts << ", ";
-    sql <<        std::chrono::system_clock::to_time_t(dateTS) << ", ";
     sql << "'" << snapshot->id << "', ";
     sql << "'" << snapshot->events[i].rule_id << "', ";
     sql <<        hasImage << ", ";
@@ -1048,6 +1044,7 @@ int32_t EventDB::RemoveRule(const char *rule_id) {
 }
 
 int32_t EventDB::GetEventsForFrame(const char *frame_id,
+                                   uint32_t max_event_count,
                                    std::vector<vaapi_event> *events) {
   if (!events || !frame_id || !strlen(frame_id)) {
     return SQLITE_ERROR;
@@ -1055,40 +1052,6 @@ int32_t EventDB::GetEventsForFrame(const char *frame_id,
 
   std::stringstream sql_condition;
   sql_condition << "WHERE FrameId='" << frame_id << "'";
-
-  return GetMultipleEvents(sql_condition.str().c_str(), events);
-}
-
-int32_t EventDB::GetEventsForInterval(uint64_t pts_begin,
-                                      uint64_t pts_end,
-                                      std::vector<vaapi_event> *events,
-                                      uint32_t type) {
-  if (!events) {
-    return SQLITE_ERROR;
-  }
-
-  std::stringstream sql_condition;
-  sql_condition << "WHERE DateTS >= " << pts_begin;
-  sql_condition << " AND DateTS <= " << pts_end;
-  if (type) {
-      sql_condition << " AND Type=" << type;
-  }
-
-  return GetMultipleEvents(sql_condition.str().c_str(), events);
-}
-
-int32_t EventDB::GetLastEvents(uint32_t max_event_count,
-                               std::vector<vaapi_event> *events,
-                               uint32_t type) {
-  if (!events) {
-    return SQLITE_ERROR;
-  }
-
-  std::stringstream sql_condition;
-  if (type) {
-      sql_condition << "WHERE Type=" << type << " ";
-  }
-  sql_condition << "ORDER BY DateTS DESC";
   if (max_event_count) {
       sql_condition << " LIMIT " << max_event_count;
   }
@@ -1096,7 +1059,259 @@ int32_t EventDB::GetLastEvents(uint32_t max_event_count,
   return GetMultipleEvents(sql_condition.str().c_str(), events);
 }
 
+int32_t EventDB::GetEventsForInterval(uint32_t max_event_count,
+                                      uint64_t pts_begin,
+                                      uint64_t pts_end,
+                                      std::vector<vaapi_event> *events,
+                                      uint32_t *type,
+                                      uint32_t num_types) {
+  if (!events) {
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  sql_condition << "WHERE Pts >= " << pts_begin;
+  sql_condition << " AND Pts <= " << pts_end;
+  if (type && type[0]) {
+      sql_condition << " AND (Type=" << type[0];
+      for (uint32_t i = 1; i < num_types; i++) {
+          sql_condition << " OR Type=" << type[i];
+      }
+      sql_condition << ")";
+  }
+  if (max_event_count) {
+      sql_condition << " LIMIT " << max_event_count;
+  }
+
+  return GetMultipleEvents(sql_condition.str().c_str(), events);
+}
+
+int32_t EventDB::GetLastEvents(uint32_t max_event_count,
+                               std::vector<vaapi_event> *events,
+                               uint32_t *type,
+                               uint32_t num_types) {
+  if (!events) {
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  if (type && type[0]) {
+      sql_condition << "WHERE (Type=" << type[0];
+      for (uint32_t i = 1; i < num_types; i++) {
+        sql_condition << " OR Type=" << type[i];
+      }
+      sql_condition << ") ";
+  }
+  sql_condition << "ORDER BY Pts DESC";
+  if (max_event_count) {
+      sql_condition << " LIMIT " << max_event_count;
+  }
+
+  return GetMultipleEvents(sql_condition.str().c_str(), events);
+}
+
+int32_t EventDB::GetEventsTimestamps(std::vector<std::string> *timestamps) {
+  if (!timestamps) {
+    ALOGE("%s: invalid input param", __func__);
+    return SQLITE_ERROR;
+  }
+
+  vector<SQLiteDataEntry> dbRes;
+  SQLiteDataEntry e;
+
+  // date timestamp
+  e.type = SQLiteDataType::INTEGER64;
+  e.addr = NULL;
+  dbRes.push_back(e);
+
+  std::stringstream sql;
+  sql << "SELECT Pts FROM Events;";
+
+  SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+  SQLiteQueryCleanup qc(q, &db_);
+  int32_t res;
+  do {
+    res = db_.GetNextResult(q, &dbRes);
+    if (res == SQLITE_ROW) {
+      std::stringstream ss;
+      ss << *((uint64_t *)dbRes[0].addr);
+      timestamps->push_back(ss.str().c_str());
+      delete [] (uint8_t *)dbRes[0].addr;
+      dbRes[0].addr = NULL;
+    } else if (res != SQLITE_DONE) {
+      return res;
+    }
+  } while (res == SQLITE_ROW);
+
+  return SQLITE_OK;
+
+}
+
+int32_t EventDB::GetEventCount(uint32_t *event_count) {
+  if (!event_count) {
+    ALOGE("%s: invalid input param", __func__);
+    return SQLITE_ERROR;
+  }
+  std::stringstream sql;
+  sql << "SELECT COUNT(*) FROM Events;";
+
+  vector<SQLiteDataEntry> dbRes;
+  SQLiteDataEntry e;
+  e.type = SQLiteDataType::INTEGER;
+  e.addr = NULL;
+  dbRes.push_back(e);
+
+  SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+  SQLiteQueryCleanup qc(q, &db_);
+  int32_t res = db_.GetNextResult(q, &dbRes);
+  if (res != SQLITE_DONE && res != SQLITE_ROW && res != SQLITE_OK) {
+    return SQLITE_ERROR;
+  }
+
+  *event_count = *((int32_t *)dbRes[0].addr);
+  delete [] (uint8_t *)dbRes[0].addr;
+
+  return SQLITE_OK;
+}
+
+int32_t EventDB::SetEventPageSize(uint32_t page_size) {
+  if (!page_size) {
+    ALOGE("%s: page size can't be 0", __func__);
+    return SQLITE_ERROR;
+  }
+  current_event_page_size_ = page_size;
+  return SQLITE_OK;
+}
+
+int32_t EventDB::GetEventPageSize(uint32_t *page_size) {
+  if (!page_size) {
+    ALOGE("%s: invalid input param", __func__);
+    return SQLITE_ERROR;
+  }
+  *page_size = current_event_page_size_;
+  return SQLITE_OK;
+}
+
+int32_t EventDB::GetEventPage(uint32_t page_index,
+                              std::vector<vaapi_event> *events,
+                              uint32_t *type,
+                              uint32_t num_types) {
+  if (!events) {
+    ALOGE("%s: invalid imput param", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql_condition;
+  if (type && type[0]) {
+      sql_condition << "WHERE (Type=" << type[0];
+      for (uint32_t i = 1; i < num_types; i++) {
+        sql_condition << " OR Type=" << type[i];
+      }
+      sql_condition << ") ";
+  }
+  sql_condition << "LIMIT "<< current_event_page_size_;
+  if (page_index) {
+      sql_condition << " OFFSET " << page_index * current_event_page_size_;
+  }
+
+  return GetMultipleEvents(sql_condition.str().c_str(), events);
+
+}
+
+int32_t EventDB::GetEventsByIndexRange(std::vector<vaapi_event> *events,
+                                       uint32_t *type,
+                                       uint32_t num_types,
+                                       uint32_t *idx_range,
+                                       uint32_t num_ranges) {
+  if (!events || !idx_range || (num_ranges % 2)) {
+    ALOGE("%s: invalid input param", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream baseSql;
+  if (type && type[0]) {
+    baseSql << "WHERE (Type=" << type[0];
+    for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
+    baseSql << ") ";
+  }
+
+  for (uint32_t i = 0; i < num_ranges; i+=2) {
+    std::stringstream sql_condition;
+    sql_condition << baseSql.str() << "LIMIT "<< (idx_range[i+1] - idx_range[i] + 1);
+    if (idx_range[i]) sql_condition << " OFFSET " << idx_range[i];
+
+    std::vector<vaapi_event> eList;
+    GetMultipleEvents(sql_condition.str().c_str(), &eList);
+    events->insert(events->end(), eList.begin(), eList.end());
+  }
+  return SQLITE_OK;
+}
+
+int32_t EventDB::GetEventsByIndexRangeBeforeTS(std::vector<vaapi_event> *events,
+                                               uint32_t *type,
+                                               uint32_t num_types,
+                                               uint32_t *idx_range,
+                                               uint32_t num_ranges,
+                                               uint64_t pts) {
+  if (!events || !idx_range || (num_ranges % 2)) {
+    ALOGE("%s: invalid input param", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream baseSql;
+  baseSql << "WHERE Pts <= " << pts;
+  if (type && type[0]) {
+    baseSql << "AND (Type=" << type[0];
+    for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
+    baseSql << ") ";
+  }
+
+  for (uint32_t i = 0; i < num_ranges; i+=2) {
+    std::stringstream sql_condition;
+    sql_condition << baseSql.str() << "LIMIT "<< (idx_range[i+1] - idx_range[i] + 1);
+    if (idx_range[i]) sql_condition << " OFFSET " << idx_range[i];
+
+    std::vector<vaapi_event> eList;
+    GetMultipleEvents(sql_condition.str().c_str(), &eList);
+    events->insert(events->end(), eList.begin(), eList.end());
+  }
+
+  return SQLITE_OK;
+}
+
+int32_t EventDB::GetEventsByIndexRangeAfterTS(std::vector<vaapi_event> *events,
+                                              uint32_t *type,
+                                              uint32_t num_types,
+                                              uint32_t *idx_range,
+                                              uint32_t num_ranges,
+                                              uint64_t pts) {
+  if (!events || !idx_range || (num_ranges % 2)) {
+    ALOGE("%s: invalid input param", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream baseSql;
+  baseSql << "WHERE Pts >= " << pts;
+  if (type && type[0]) {
+    baseSql << "AND (Type=" << type[0];
+    for (uint32_t i = 1; i < num_types; i++) baseSql << " OR Type=" << type[i];
+    baseSql << ") ";
+  }
+
+  for (uint32_t i = 0; i < num_ranges; i+=2) {
+    std::stringstream sql_condition;
+    sql_condition << baseSql.str() << "LIMIT "<< (idx_range[i+1] - idx_range[i] + 1);
+    if (idx_range[i]) sql_condition << " OFFSET " << idx_range[i];
+
+    std::vector<vaapi_event> eList;
+    GetMultipleEvents(sql_condition.str().c_str(), &eList);
+    events->insert(events->end(), eList.begin(), eList.end());
+  }
+  return SQLITE_OK;
+}
+
 int32_t EventDB::GetEventsForRule(const char *rule_id,
+                                  uint32_t max_event_count,
                                   uint64_t pts_begin,
                                   uint64_t pts_end,
                                   std::vector<vaapi_event> *events) {
@@ -1106,8 +1321,11 @@ int32_t EventDB::GetEventsForRule(const char *rule_id,
 
   std::stringstream sql_condition;
   sql_condition << "WHERE RuleId='" << rule_id << "'";
-  sql_condition << " AND DateTS >= " << pts_begin;
-  sql_condition << " AND DateTS <= " << pts_end;
+  sql_condition << " AND Pts >= " << pts_begin;
+  sql_condition << " AND Pts <= " << pts_end;
+  if (max_event_count) {
+      sql_condition << " LIMIT " << max_event_count;
+  }
 
   return GetMultipleEvents(sql_condition.str().c_str(), events);
 }
@@ -1214,7 +1432,7 @@ int32_t EventDB::GetMetadataForFrame(const char *frame_id,
   memset(meta, 0, sizeof(vaapi_metadata_frame));
 
   std::vector<vaapi_event> events;
-  GetEventsForFrame(frame_id, &events);
+  GetEventsForFrame(frame_id, 0, &events);
   if (!events.size()) {
     VAM_DB_LOGE("%s: could not find events for frame %s", __func__, frame_id);
     return SQLITE_ERROR;
@@ -1434,9 +1652,9 @@ int32_t EnrolledFacesDB::OpenDB() {
   if (!db_.checkIfExisting("EnrollInfo", NULL)) {
     std::stringstream sql;
     sql << "CREATE TABLE EnrollInfo( ";
-    sql << "Id TEXT NOT NULL, ";
+    sql << "Id TEXT PRIMARY KEY NOT NULL, ";
     sql << "DisplayName TEXT, ";
-    sql << "ImageId TEXT PRIMARY KEY NOT NULL, ";
+    sql << "ImageId TEXT NOT NULL, ";
     sql << "Type INT, ";
     sql << "ImageFormat INT, ";
     sql << "ImageWidth1 INT, ImageHeight1 INT, ImageStride1 INT, ";
@@ -1791,6 +2009,11 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
       return res;
     }
 
+    if (!dbRes[0].addr) {
+      VAM_DB_LOGE("%s: no enroll info entry for %s.", __func__, img_id);
+      return res;
+    }
+
     int iArg = 0;
     strncpy(enroll_info->id, (char *)dbRes[iArg++].addr, VAAPI_UUID_LEN);
     strncpy(enroll_info->display_name, (char *)dbRes[iArg++].addr, VAAPI_NAME_LEN);
@@ -1801,6 +2024,10 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
         enroll_info->img_width[i]  = *((uint32_t *)dbRes[iArg++].addr);
         enroll_info->img_height[i] = *((uint32_t *)dbRes[iArg++].addr);
         enroll_info->img_pitch[i]  = *((uint32_t *)dbRes[iArg++].addr);
+    }
+
+    for (size_t i = 0; i < dbRes.size(); i++) {
+      delete [] (uint8_t *)dbRes[i].addr;
     }
 
     res = SQLITE_OK;

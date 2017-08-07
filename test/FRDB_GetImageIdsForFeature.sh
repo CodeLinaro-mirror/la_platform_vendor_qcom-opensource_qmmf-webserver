@@ -31,6 +31,6 @@ echo -n "Feature ID? ->"
 read featureID
 echo "===Sending command==="
 fileName="db_output/frdb_image_ids_for_feature_$featureID"
-phantomjs dbcommand.js http://$serverIP:4000 "" 101 "$featureID" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_command=101&db_id=$featureID"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"

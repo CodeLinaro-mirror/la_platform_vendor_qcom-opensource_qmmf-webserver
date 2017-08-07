@@ -1107,6 +1107,7 @@ qmmf_db_result HTTPInterface::DatabaseCommandOp(struct qmmf_module_t *module,
   vam_params.max_count     = params->max_count;
   vam_params.command       = params->command;
   vam_params.event_type    = params->event_type;
+  vam_params.num_event_types = params->num_event_type;
   vam_params.id            = params->id;
   vam_params.session       = params->session;
 

@@ -33,4 +33,4 @@ echo -n "Event ID? ->"
 read eventID
 echo "===Sending command==="
 fileName="'no_output'"
-phantomjs dbcommand.js http://$serverIP:4000 $session 14 "$eventID" 0 0 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=14&db_id=$eventID"

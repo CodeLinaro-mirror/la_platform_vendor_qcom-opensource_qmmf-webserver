@@ -35,6 +35,6 @@ echo -n "Max events? ->"
 read maxEvents
 echo "===Sending command==="
 fileName="db_output/events_for_rule_$ruleID"
-phantomjs dbcommand.js http://$serverIP:4000 $session 12 "$ruleID" 0 $maxEvents 0 0 "$fileName.base64"
+phantomjs dbcommand.js http://$serverIP:4000 "$fileName.base64" "db_session=$session&db_command=12&db_id=$ruleID&db_max_event_cnt=$maxEvents"
 base64 -d "$fileName.base64" > "$fileName.txt"
 rm "$fileName.base64"
