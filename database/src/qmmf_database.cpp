@@ -881,6 +881,10 @@ int32_t EventDB::GetEventsCountForFrame(const char *frame_id) {
     return -1;
   }
 
+  if (!dbRes[0].addr) {
+    return 0;
+  }
+
   int32_t count = *((int32_t *)dbRes[0].addr);
   delete [] (uint8_t *)dbRes[0].addr;
   return count;
@@ -1166,6 +1170,11 @@ int32_t EventDB::GetEventCount(uint32_t *event_count) {
   int32_t res = db_.GetNextResult(q, &dbRes);
   if (res != SQLITE_DONE && res != SQLITE_ROW && res != SQLITE_OK) {
     return SQLITE_ERROR;
+  }
+
+  if (!dbRes[0].addr) {
+    *event_count = 0;
+    return SQLITE_OK;
   }
 
   *event_count = *((int32_t *)dbRes[0].addr);
@@ -1567,8 +1576,10 @@ int32_t EventDB::GetRule(const char *rule_id, vaapi_rule *rule) {
     return res;
   }
 
-  memcpy(rule, dbRes[0].addr, sizeof(vaapi_rule));
-  delete [] (uint8_t *)dbRes[0].addr;
+  if (dbRes[0].addr) {
+    memcpy(rule, dbRes[0].addr, sizeof(vaapi_rule));
+    delete [] (uint8_t *)dbRes[0].addr;
+  }
 
   return SQLITE_OK;
 }
