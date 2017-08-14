@@ -35,7 +35,8 @@ import (
     "log"
     "net/http"
     . "system/smap"
-    . "camera/media"
+    "strconv"
+    "os"
 )
 
 var __recording_num int = 0
@@ -93,9 +94,21 @@ func __recording_on(chinfo Channel) bool {
         return false
     }
 
+    // VideoId + 1
+    VideoId++
+
+    // tmp video id
+    Save_file(TMP_VIDEO_ID_FILE, []byte(strconv.Itoa(VideoId)))
+
     if !Start_session(chinfo.Sids.RecordingId) {
+        // If fail -1
+        VideoId--
         return false
     }
+    // save file
+    __save_video_id()
+
+    os.Remove(TMP_VIDEO_ID_FILE)
 
     return true
 }
@@ -108,9 +121,6 @@ func __recording_off(chinfo Channel) bool {
         chinfo.Sids.RecordingId) {
         return false
     }
-
-   Scan_media_file()
-
     return true
 }
 

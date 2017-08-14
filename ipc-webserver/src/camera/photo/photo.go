@@ -39,6 +39,7 @@ import (
     "strconv"
     "strings"
     . "system/smap"
+    "os"
 )
 
 type ImageIdParams struct {
@@ -66,6 +67,10 @@ func __resp_capture_image(w http.ResponseWriter, resp *http.Response) {
     if err != nil {
         log.Printf("Server read body err:%v \n", err)
     }
+    // save file
+    __save_image_id()
+
+    os.Remove(TMP_IMAGE_ID_FILE)
 
     w.Header().Set("Content-Type", "application/json")
     w.Write(body)
@@ -99,6 +104,11 @@ func PhotoHandler(w http.ResponseWriter, r *http.Request) {
     chinfo, _ := CMap.ChMap_Get(ChList[ch])
 
     if r.Method == "POST" {
+        // image id +1
+        ImageId++
+
+        // tmp video id
+        Save_file(TMP_IMAGE_ID_FILE, []byte(strconv.Itoa(ImageId)))
 
         __capture_image(w, chinfo)
     }

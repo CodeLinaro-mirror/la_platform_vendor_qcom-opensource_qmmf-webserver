@@ -2770,12 +2770,11 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
                                        qmmf_muxer_init &init_params) {
   // Add by TS
   uint32_t video_id = 0;
-  ifstream in_file;
-  in_file.open(videoIdFileName);
-  if (in_file) {
-    in_file >> video_id;
+  ifstream File;
+  File.open(videoIdFileName);
+  if (File) {
+      File >> video_id;
   }
-  in_file.close();
 
   String8 file;
   MUX_brand_type brand = init_params.brand;
@@ -2808,18 +2807,10 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
   auto ret = mux->Init(init_params);
   if (NO_ERROR == ret) {
     muxers_.add(session_id, mux);
-    video_id++;
   } else {
     ALOGE("%s: Unable to initialize muxer!\n", __func__);
     delete mux;
   }
-
-  ofstream out_file;
-  out_file.open(videoIdFileName);
-  if (out_file) {
-    out_file << video_id;
-  }
-  out_file.close();
 
   return ret;
 }
@@ -3550,13 +3541,11 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
   size_t written_len;
   // Add by TS
   uint32_t image_id = 0;
-  ifstream in_file;
-  in_file.open(imageIdFileName);
-  if (in_file) {
-    in_file >> image_id;
+  ifstream File;
+  File.open(imageIdFileName);
+  if (File) {
+      File >> image_id;
   }
-  in_file.close();
-
   file_path.appendFormat("/data/misc/qmmf/qmmf_snapshot_%u.jpg", image_id);
 
   FILE *file = fopen(file_path.string(), "w+");
@@ -3565,7 +3554,7 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
         file_path.string());
     goto FAIL;
   }
-  image_id++;
+
   written_len = fwrite(buffer.data, sizeof(uint8_t), buffer.size, file);
   if (buffer.size != written_len) {
     ALOGE("%s: Bad Write error (%d):(%s)\n", __func__, errno,
@@ -3577,13 +3566,6 @@ FAIL:
   if (file != nullptr) {
     fclose(file);
   }
-
-  ofstream out_file;
-  out_file.open(imageIdFileName);
-  if (out_file) {
-    out_file << image_id;
-  }
-  out_file.close();
 #endif
 
   snapshot_result_.snapshot_buffer = (uint8_t *) malloc(buffer.size);
