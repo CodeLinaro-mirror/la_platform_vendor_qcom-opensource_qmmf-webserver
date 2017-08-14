@@ -1877,6 +1877,9 @@ param_type HTTPInterface::ValidateParamType(CodecParamType param) {
     case CodecParamType::kAudioVolumeParamType:
       type = kAudioVolumeParamType;
       break;
+    case CodecParamType::kAudioFluencePro:
+      type = kAudioFluencePro;
+      break;
     case CodecParamType::kDecodeOperatingRate:
       type = kDecodeOperatingRate;
       break;
@@ -1919,6 +1922,9 @@ CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
       break;
     case kAudioVolumeParamType:
       param = CodecParamType::kAudioVolumeParamType;
+      break;
+    case kAudioFluencePro:
+      param = CodecParamType::kAudioFluencePro;
       break;
     case kDecodeOperatingRate:
       param = CodecParamType::kDecodeOperatingRate;

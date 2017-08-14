@@ -238,6 +238,7 @@ typedef enum param_type_t {
   kUseLtrType,
   kAudioEffectsParamType,
   kAudioVolumeParamType,
+  kAudioFluencePro,
   kDecodeOperatingRate,
   kEnableFrameRepeat,
   kVQZipInfoType,
