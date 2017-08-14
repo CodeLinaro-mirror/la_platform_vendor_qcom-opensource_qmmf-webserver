@@ -79,6 +79,10 @@ type Resp_Time struct {
     Ov_time_SelectVal     int      `json:"ov_time_SelectVal"`
     Ov_time               []string `json:"ov_time"`
     Ov_color              string   `json:"ov_color"`
+    Ov_start_x            int      `json:"ov_start_x"`
+    Ov_start_y            int      `json:"ov_start_y"`
+    Ov_width              int      `json:"ov_width"`
+    Ov_height             int      `json:"ov_height"`
     Status                bool     `json:"status"`
 }
 
@@ -89,6 +93,10 @@ type Resp_Text struct {
     Ov_position           []string `json:"ov_position"`
     Ov_color              string   `json:"ov_color"`
     Ov_user_text          string   `json:"ov_usertext"`
+    Ov_start_x            int      `json:"ov_start_x"`
+    Ov_start_y            int      `json:"ov_start_y"`
+    Ov_width              int      `json:"ov_width"`
+    Ov_height             int      `json:"ov_height"`
     Status                bool     `json:"status"`
 }
 
@@ -159,6 +167,10 @@ func __overlay_config_get(w http.ResponseWriter, r *http.Request, chinfo Channel
             Ov_position:           OvPositionList,
             Ov_color:              chinfo.OverlayConf[1].Ov_color,
             Ov_user_text:          chinfo.OverlayConf[1].Ov_user_text,
+            Ov_start_x:            chinfo.OverlayConf[1].Ov_start_x,
+            Ov_start_y:            chinfo.OverlayConf[1].Ov_start_y,
+            Ov_width:              chinfo.OverlayConf[1].Ov_width,
+            Ov_height:             chinfo.OverlayConf[1].Ov_height,
             Status:                true,
         }
     } else if ov_type == 1 {
@@ -172,6 +184,10 @@ func __overlay_config_get(w http.ResponseWriter, r *http.Request, chinfo Channel
             Ov_time_SelectVal:     chinfo.OverlayConf[0].Ov_time,
             Ov_time:               OvTimeList,
             Ov_color:              chinfo.OverlayConf[0].Ov_color,
+            Ov_start_x:            chinfo.OverlayConf[0].Ov_start_x,
+            Ov_start_y:            chinfo.OverlayConf[0].Ov_start_y,
+            Ov_width:              chinfo.OverlayConf[0].Ov_width,
+            Ov_height:             chinfo.OverlayConf[0].Ov_height,
             Status:                true,
         }
     } else if ov_type == 2 {
@@ -230,8 +246,15 @@ func __save_channel_overlay_map(body []byte, ch int, ov_type int) {
 
         chinfo.OverlayConf[1].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[1].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[1].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[1].Ov_position = ov_position
         chinfo.OverlayConf[1].Ov_user_text, _ = jsdata.Get("ov_usertext").String()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[1].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[1].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[1].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[1].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if ov_type == 1 {
@@ -239,9 +262,16 @@ func __save_channel_overlay_map(body []byte, ch int, ov_type int) {
 
         chinfo.OverlayConf[0].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[0].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[0].Ov_position = ov_position
         chinfo.OverlayConf[0].Ov_date, _ = jsdata.Get("ov_date_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_time, _ = jsdata.Get("ov_time_SelectVal").Int()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[0].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[0].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[0].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[0].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if ov_type == 2 {
@@ -349,11 +379,19 @@ func __create_overlay(chinfo Channel) (string, bool) {
         v.Add("ov_position", OvPositionList[chinfo.OverlayConf[1].Ov_position])
         v.Add("ov_color", chinfo.OverlayConf[1].Ov_color)
         v.Add("ov_user_text", chinfo.OverlayConf[1].Ov_user_text)
+        v.Add("ov_start_x", strconv.Itoa(chinfo.OverlayConf[1].Ov_start_x))
+        v.Add("ov_start_y", strconv.Itoa(chinfo.OverlayConf[1].Ov_start_y))
+        v.Add("ov_width", strconv.Itoa(chinfo.OverlayConf[1].Ov_width))
+        v.Add("ov_height", strconv.Itoa(chinfo.OverlayConf[1].Ov_height))
     } else if chinfo.OverlayType == 1 {
         v.Add("ov_position", OvPositionList[chinfo.OverlayConf[0].Ov_position])
         v.Add("ov_color", chinfo.OverlayConf[0].Ov_color)
         v.Add("ov_date", OvDateList[chinfo.OverlayConf[0].Ov_date])
         v.Add("ov_time", OvTimeList[chinfo.OverlayConf[0].Ov_time])
+        v.Add("ov_start_x", strconv.Itoa(chinfo.OverlayConf[0].Ov_start_x))
+        v.Add("ov_start_y", strconv.Itoa(chinfo.OverlayConf[0].Ov_start_y))
+        v.Add("ov_width", strconv.Itoa(chinfo.OverlayConf[0].Ov_width))
+        v.Add("ov_height", strconv.Itoa(chinfo.OverlayConf[0].Ov_height))
     } else if chinfo.OverlayType == 2 {
         v.Add("ov_box_name", chinfo.OverlayConf[2].Ov_box_name)
         v.Add("ov_start_x", strconv.Itoa(chinfo.OverlayConf[2].Ov_start_x))

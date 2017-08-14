@@ -42,7 +42,7 @@ import "fmt"
 
 const (
     WATCH_PATH string = "/data/misc/qmmf"
-    __ver      string = "1.0.3"
+    __ver      string = "1.0.4"
 )
 
 var servers sync.WaitGroup

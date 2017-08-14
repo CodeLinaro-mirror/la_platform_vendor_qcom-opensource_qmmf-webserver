@@ -130,7 +130,7 @@ func __set_video_default_conf(index int, preview_sid int, recording_sid int, vam
         Track_Id{index + 1, index + 3, index + 5, index + 7},
         "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
             {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
-            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
 }
 
 func __sync_channel_config() {
@@ -171,7 +171,7 @@ func __sync_channel_config() {
                 Track_Id{index + 1, index + 3, index + 5, index + 7},
                 "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
                     {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
-                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
         } else {
             // default 4K HEVC
             __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
@@ -447,6 +447,30 @@ func __sync_onvif() {
     }
 }
 
+func __sync_audio_config() {
+    if Exist(AUDIO_CONFIG_FILE) {
+        body, err := ioutil.ReadFile(AUDIO_CONFIG_FILE)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error audio config file null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        AudioConf.Sample_rate, _ = js.Get("sample_rate").Int()
+        AudioConf.Num_channels, _ = js.Get("num_channels").Int()
+        AudioConf.Bit_depth, _ = js.Get("bit_depth").Int()
+        AudioConf.Track_codec, _ = js.Get("track_codec").Int()
+        AudioConf.Track_output, _ = js.Get("track_output").Int()
+        AudioConf.Bitrate, _ = js.Get("bitrate").Int()
+    }
+}
+
 func InitCamera() {
     log.Printf("Server init\n")
 
@@ -468,6 +492,8 @@ func InitCamera() {
     __sync_video_id()
     // sync onvif
     __sync_onvif()
+    // sync audio config
+    __sync_audio_config()
 }
 
 func InitConnection() {

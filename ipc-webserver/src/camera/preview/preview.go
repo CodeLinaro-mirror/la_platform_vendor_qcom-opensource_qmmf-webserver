@@ -58,10 +58,26 @@ func __deal_camera_res(chinfo Channel, status State) {
     }
 }
 
-func __preview_on(chinfo Channel) bool {
-    if !Create_video_track(chinfo, chinfo.TrackIds.RtspId,
+func __preview_on(chinfo Channel, stream int) bool {
+    log.Printf("Preview on stream:%v \n", stream)
+
+    if stream == -1 || stream == Es {
+        // only video 0 -> RTSP
+        if !Create_video_track(chinfo, chinfo.TrackIds.RtspId,
         chinfo.Sids.PreviewId, 0) {
-        return false
+            return false
+        }
+    } else {
+        // MpegTs 4 -> MpegTs muxing and streaming over RTSP
+        if !Create_video_track(chinfo, chinfo.TrackIds.RtspId,
+        chinfo.Sids.PreviewId, 4) {
+            return false
+        }
+
+        if !Create_audio_track(chinfo.TrackIds.AudioId,
+        chinfo.Sids.PreviewId, 2) {
+            return false
+        }
     }
 
     if !Start_session(chinfo.Sids.PreviewId) {
@@ -71,11 +87,23 @@ func __preview_on(chinfo Channel) bool {
 }
 
 func __preview_off(chinfo Channel) bool {
+    log.Printf("Preview off stream:%v \n", chinfo.Stream)
+
     if !Stop_session(chinfo.Sids.PreviewId) {
         return false
     }
-    if !Delete_video_track(chinfo.TrackIds.RtspId, chinfo.Sids.PreviewId) {
+
+    if !Delete_video_track(chinfo.TrackIds.RtspId,
+        chinfo.Sids.PreviewId) {
         return false
+    }
+
+    // MpegTs
+    if chinfo.Stream == Ts {
+        if !Delete_audio_track(chinfo.TrackIds.AudioId,
+        chinfo.Sids.PreviewId) {
+            return false
+        }
     }
     return true
 }
@@ -87,7 +115,7 @@ func __save_channel_state(chinfo Channel, ch int, status State) {
 }
 
 func __switch_preview_on(w http.ResponseWriter, chinfo Channel,
-    sess string, ch int) {
+    sess string, ch int, stream int) {
     chState := chinfo.Status
 
     log.Printf("__switch_preview_on chinfo chstate: %v \n", chState)
@@ -102,6 +130,10 @@ func __switch_preview_on(w http.ResponseWriter, chinfo Channel,
 
     // preview on
     if chState == Preview {
+        if chinfo.Stream != stream {
+            Resp_ret_reason(w, "Please switch to another channel")
+            return
+        }
         // update session status
         __update_session_preview_st(sess, true)
         // preview counter +1
@@ -124,13 +156,14 @@ func __switch_preview_on(w http.ResponseWriter, chinfo Channel,
         return
     }
 
-    if !__preview_on(chinfo) {
+    if !__preview_on(chinfo, stream) {
         Resp_ret_reason(w, "Internal error")
         return
     }
 
     // preview counter +1
     chinfo.PCounter++
+    chinfo.Stream = stream
     CMap.ChMap_Set(ChList[ch], chinfo)
     // save map
     __save_channel_state(chinfo, ch, Preview)
@@ -172,6 +205,7 @@ func Switch_preview_off(chinfo Channel, sess string, ch int) {
     }
     // preview counter -1
     chinfo.PCounter--
+    chinfo.Stream = -1
 
     __save_channel_state(chinfo, ch, Normal)
 
@@ -225,6 +259,7 @@ func __switch_preview_off(w http.ResponseWriter, chinfo Channel,
     }
     // preview counter -1
     chinfo.PCounter--
+    chinfo.Stream = -1
 
     __save_channel_state(chinfo, ch, Normal)
 
@@ -242,10 +277,10 @@ func __switch_preview_off(w http.ResponseWriter, chinfo Channel,
 
 func __preview_post(w http.ResponseWriter, r *http.Request, chinfo Channel,
     sess string, ch int) {
-    st, _ := Get_switch_status(r)
+    st, stream := Get_stream_mode(r)
 
     if st {
-        __switch_preview_on(w, chinfo, sess, ch)
+        __switch_preview_on(w, chinfo, sess, ch, stream)
     } else {
         __switch_preview_off(w, chinfo, sess, ch)
     }

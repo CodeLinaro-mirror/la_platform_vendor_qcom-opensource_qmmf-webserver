@@ -112,12 +112,17 @@ const (
     // tmp cameraip file
     TMP_CAMERA_IP_FILE string = "/var/run/cameraip"
 
+    // Audio config file
+    AUDIO_CONFIG_FILE string = Webserver_dir + "/audio_config"
+
     // post common url
-    __crate_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
+    __create_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
     __start_session_URL      string = "http://127.0.0.1:4000/startsession"
     __delete_video_track_URL string = "http://127.0.0.1:4000/deletevideotrack"
     __stop_session_URL       string = "http://127.0.0.1:4000/stopsession"
     __create_session_URL     string = "http://127.0.0.1:4000/createsession"
+    __create_audio_track_URL  string = "http://127.0.0.1:4000/createaudiotrack"
+    __delete_audio_track_URL string = "http://127.0.0.1:4000/deleteaudiotrack"
     Get_server_info_URL      string = "http://127.0.0.1:4000/"
 )
 
@@ -254,6 +259,18 @@ var CameraPort string = ":1080"
 // Camera recovery
 var IsRecovery bool = false
 
+// audio config
+type Audio struct {
+    Sample_rate  int
+    Num_channels int
+    Bit_depth    int
+    Track_codec  int
+    Track_output int
+    Bitrate      int
+}
+
+var AudioConf Audio
+
 func Http_post(url string, reader io.Reader) *http.Response {
     // Create request
     req, err := http.NewRequest("POST", url, reader)
@@ -319,7 +336,7 @@ func Create_video_track(chinfo Channel, trackid int, sessid int, output int) boo
     log.Printf("Preview createvideotrack HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
-    resp := Http_post(__crate_video_track_URL, body)
+    resp := Http_post(__create_video_track_URL, body)
     return Get_resp_ret(resp)
 }
 
@@ -528,9 +545,16 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
         chinfo.OverlayConf[0].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[0].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[0].Ov_position = ov_position
         chinfo.OverlayConf[0].Ov_date, _ = jsdata.Get("ov_date_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_time, _ = jsdata.Get("ov_time_SelectVal").Int()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[0].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[0].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[0].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[0].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if Exist(ChConfList[chindex].Ov_Text_Conf) {
@@ -540,8 +564,15 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
         chinfo.OverlayConf[1].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[1].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[1].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[1].Ov_position = ov_position
         chinfo.OverlayConf[1].Ov_user_text, _ = jsdata.Get("ov_usertext").String()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[1].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[1].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[1].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[1].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if Exist(ChConfList[chindex].Ov_Box_Conf) {
@@ -590,4 +621,54 @@ func Save_file(path string, body []byte) {
 
     f.Write(body)
     f.Sync()
+}
+
+func Create_audio_track(trackid int, sessid int, output int) bool {
+    v := url.Values{}
+    v.Set("sample_rate", strconv.Itoa(AudioConf.Sample_rate))
+    v.Add("track_id", strconv.Itoa(trackid))
+    v.Add("session_id", strconv.Itoa(sessid))
+    v.Add("num_channels", strconv.Itoa(AudioConf.Num_channels))
+    v.Add("bit_depth", strconv.Itoa(AudioConf.Bit_depth))
+    v.Add("track_codec", strconv.Itoa(AudioConf.Track_codec))
+    v.Add("track_output", strconv.Itoa(output))
+    v.Add("bitrate", strconv.Itoa(AudioConf.Bitrate))
+
+    log.Printf("Createaudiotrack form:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__create_audio_track_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func Delete_audio_track(trackid int, sessid int) bool {
+    v := url.Values{}
+    v.Add("track_id", strconv.Itoa(trackid))
+    v.Add("session_id", strconv.Itoa(sessid))
+
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__delete_audio_track_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func Get_stream_mode(r *http.Request) (bool, int) {
+    body, err := ioutil.ReadAll(r.Body)
+
+    if err != nil {
+        panic("error")
+    }
+
+    js, _ := simplejson.NewJson(body)
+
+    st, _ := js.Get("switchStatus").Bool()
+
+    val := js.Get("stream")
+
+    if val != nil {
+        stream, _ := val.Int()
+        return st, stream
+    }
+
+    return st, -1
 }
