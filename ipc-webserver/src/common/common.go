@@ -112,12 +112,17 @@ const (
     // tmp cameraip file
     TMP_CAMERA_IP_FILE string = "/var/run/cameraip"
 
+    // Audio config file
+    AUDIO_CONFIG_FILE string = Webserver_dir + "/audio_config"
+
     // post common url
-    __crate_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
+    __create_video_track_URL  string = "http://127.0.0.1:4000/createvideotrack"
     __start_session_URL      string = "http://127.0.0.1:4000/startsession"
     __delete_video_track_URL string = "http://127.0.0.1:4000/deletevideotrack"
     __stop_session_URL       string = "http://127.0.0.1:4000/stopsession"
     __create_session_URL     string = "http://127.0.0.1:4000/createsession"
+    __create_audio_track_URL  string = "http://127.0.0.1:4000/createaudiotrack"
+    __delete_audio_track_URL string = "http://127.0.0.1:4000/deleteaudiotrack"
     Get_server_info_URL      string = "http://127.0.0.1:4000/"
 )
 
@@ -254,6 +259,18 @@ var CameraPort string = ":1080"
 // Camera recovery
 var IsRecovery bool = false
 
+// audio config
+type Audio struct {
+    Sample_rate  int
+    Num_channels int
+    Bit_depth    int
+    Track_codec  int
+    Track_output int
+    Bitrate      int
+}
+
+var AudioConf Audio
+
 func Http_post(url string, reader io.Reader) *http.Response {
     // Create request
     req, err := http.NewRequest("POST", url, reader)
@@ -263,7 +280,7 @@ func Http_post(url string, reader io.Reader) *http.Response {
     resp, err := client.Do(req)
 
     if err != nil {
-        log.Printf("Server http post:%v \n", err)
+        log.Printf("Server http error:%v \n", err)
     }
 
     return resp
@@ -279,9 +296,9 @@ func Get_resp_ret(resp *http.Response) bool {
     body, err := ioutil.ReadAll(resp.Body)
 
     if err != nil {
-        log.Printf("Server read body err:%v \n", err)
+        log.Printf("Server response error:%v \n", err)
     }
-    log.Printf("Http post resp body:%v \n", string(body))
+    log.Printf("Http response:%v \n", string(body))
 
     js, err := simplejson.NewJson(body)
 
@@ -316,10 +333,10 @@ func Create_video_track(chinfo Channel, trackid int, sessid int, output int) boo
 
     // camera res
 
-    log.Printf("Preview createvideotrack form:%v \n", v.Encode())
+    log.Printf("Preview createvideotrack HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
-    resp := Http_post(__crate_video_track_URL, body)
+    resp := Http_post(__create_video_track_URL, body)
     return Get_resp_ret(resp)
 }
 
@@ -327,7 +344,7 @@ func Start_session(sessid int) bool {
     v := url.Values{}
     v.Add("session_id", strconv.Itoa(sessid))
 
-    log.Printf("Preview startsession form:%v \n", v.Encode())
+    log.Printf("Preview startsession HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__start_session_URL, body)
@@ -339,6 +356,7 @@ func Stop_session(sessid int) bool {
     v.Add("session_id", strconv.Itoa(sessid))
     v.Add("flush", "1")
 
+    log.Printf("Stop session HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__stop_session_URL, body)
@@ -347,6 +365,7 @@ func Stop_session(sessid int) bool {
 
 func Create_session() int {
     respCs := Http_post(__create_session_URL, nil)
+    log.Printf("Create session HTTP request\n")
     sid := __get_resp_sid(respCs)
     return sid
 }
@@ -355,9 +374,9 @@ func __get_resp_sid(resp *http.Response) int {
     body, err := ioutil.ReadAll(resp.Body)
 
     if err != nil {
-        log.Printf("Server read body err:%v \n", err)
+        log.Printf("Server response error:%v \n", err)
     }
-    log.Printf("Server connect resp body:%v \n", string(body))
+    log.Printf("Server connect response:%v \n", string(body))
 
     js, err := simplejson.NewJson(body)
 
@@ -372,7 +391,7 @@ func Delete_video_track(trackid int, sessid int) bool {
     v := url.Values{}
     v.Add("track_id", strconv.Itoa(trackid))
     v.Add("session_id", strconv.Itoa(sessid))
-
+    log.Printf("Delete video track HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     resp := Http_post(__delete_video_track_URL, body)
@@ -427,7 +446,7 @@ func Get_server_info(sid int) (url string) {
     body, err := ioutil.ReadAll(respGet.Body)
 
     if err != nil {
-        log.Printf("Server read body err:%v \n", err)
+        log.Printf("Server response error:%v \n", err)
     }
 
     if len(body) == 0 {
@@ -441,7 +460,7 @@ func Get_server_info(sid int) (url string) {
 func __resp_get_server_info(body []byte, sid int) (url string) {
     js, _ := simplejson.NewJson(body)
 
-    log.Printf("get qmmfwebserver resp body:%v \n", string(body))
+    log.Printf("Server response:%v \n", string(body))
 
     tracks := js.Get("Tracks")
 
@@ -526,9 +545,16 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
         chinfo.OverlayConf[0].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[0].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[0].Ov_position = ov_position
         chinfo.OverlayConf[0].Ov_date, _ = jsdata.Get("ov_date_SelectVal").Int()
         chinfo.OverlayConf[0].Ov_time, _ = jsdata.Get("ov_time_SelectVal").Int()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[0].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[0].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[0].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[0].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if Exist(ChConfList[chindex].Ov_Text_Conf) {
@@ -538,8 +564,15 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
         chinfo.OverlayConf[1].Ov_type, _ = jsdata.Get("ov_type_SelectVal").Int()
         chinfo.OverlayConf[1].Ov_color, _ = jsdata.Get("ov_color").String()
-        chinfo.OverlayConf[1].Ov_position, _ = jsdata.Get("ov_position_SelectVal").Int()
+        ov_position, _ := jsdata.Get("ov_position_SelectVal").Int()
+        chinfo.OverlayConf[1].Ov_position = ov_position
         chinfo.OverlayConf[1].Ov_user_text, _ = jsdata.Get("ov_usertext").String()
+        if ov_position == 5 { // If position is random
+            chinfo.OverlayConf[1].Ov_start_x, _ = jsdata.Get("ov_start_x").Int()
+            chinfo.OverlayConf[1].Ov_start_y, _ = jsdata.Get("ov_start_y").Int()
+            chinfo.OverlayConf[1].Ov_width, _ = jsdata.Get("ov_width").Int()
+            chinfo.OverlayConf[1].Ov_height, _ = jsdata.Get("ov_height").Int()
+        }
     }
 
     if Exist(ChConfList[chindex].Ov_Box_Conf) {
@@ -588,4 +621,54 @@ func Save_file(path string, body []byte) {
 
     f.Write(body)
     f.Sync()
+}
+
+func Create_audio_track(trackid int, sessid int, output int) bool {
+    v := url.Values{}
+    v.Set("sample_rate", strconv.Itoa(AudioConf.Sample_rate))
+    v.Add("track_id", strconv.Itoa(trackid))
+    v.Add("session_id", strconv.Itoa(sessid))
+    v.Add("num_channels", strconv.Itoa(AudioConf.Num_channels))
+    v.Add("bit_depth", strconv.Itoa(AudioConf.Bit_depth))
+    v.Add("track_codec", strconv.Itoa(AudioConf.Track_codec))
+    v.Add("track_output", strconv.Itoa(output))
+    v.Add("bitrate", strconv.Itoa(AudioConf.Bitrate))
+
+    log.Printf("Createaudiotrack form:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__create_audio_track_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func Delete_audio_track(trackid int, sessid int) bool {
+    v := url.Values{}
+    v.Add("track_id", strconv.Itoa(trackid))
+    v.Add("session_id", strconv.Itoa(sessid))
+
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__delete_audio_track_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func Get_stream_mode(r *http.Request) (bool, int) {
+    body, err := ioutil.ReadAll(r.Body)
+
+    if err != nil {
+        panic("error")
+    }
+
+    js, _ := simplejson.NewJson(body)
+
+    st, _ := js.Get("switchStatus").Bool()
+
+    val := js.Get("stream")
+
+    if val != nil {
+        stream, _ := val.Int()
+        return st, stream
+    }
+
+    return st, -1
 }

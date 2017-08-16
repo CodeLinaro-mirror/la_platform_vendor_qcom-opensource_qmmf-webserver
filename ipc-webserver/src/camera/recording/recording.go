@@ -25,18 +25,17 @@
 * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
 * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-*/
+ */
 
 package recording
 
 import (
+    . "camera/media"
     . "common"
     "encoding/json"
     "log"
     "net/http"
     . "system/smap"
-    "strconv"
-    "os"
 )
 
 var __recording_num int = 0
@@ -94,21 +93,14 @@ func __recording_on(chinfo Channel) bool {
         return false
     }
 
-    // VideoId + 1
-    VideoId++
-
-    // tmp video id
-    Save_file(TMP_VIDEO_ID_FILE, []byte(strconv.Itoa(VideoId)))
-
-    if !Start_session(chinfo.Sids.RecordingId) {
-        // If fail -1
-        VideoId--
+    if !Create_audio_track(chinfo.TrackIds.AudioId,
+        chinfo.Sids.RecordingId, AudioConf.Track_output) {
         return false
     }
-    // save file
-    __save_video_id()
 
-    os.Remove(TMP_VIDEO_ID_FILE)
+    if !Start_session(chinfo.Sids.RecordingId) {
+        return false
+    }
 
     return true
 }
@@ -121,6 +113,13 @@ func __recording_off(chinfo Channel) bool {
         chinfo.Sids.RecordingId) {
         return false
     }
+
+    if !Delete_audio_track(chinfo.TrackIds.AudioId,
+        chinfo.Sids.RecordingId) {
+        return false
+    }
+
+    Scan_media_file()
     return true
 }
 
