@@ -235,21 +235,21 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   }
 
   if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
-#ifdef USE_JPEG_ENCODER
     JpegEncoderConfiguration jcfg;
     jcfg.width[0] = enroll_info.image_width;
     jcfg.height[0] = enroll_info.image_height;
     jcfg.stride[0] = enroll_info.image_width;
     jcfg.scanline[0] = (enroll_info.image_height + 7) & (~7);
-    jcfg.num_planes = 1;
+    jcfg.num_planes = 2;
+    jcfg.quality = 95;
     jcfg.format = JpegEncoderFormat::NV12;
     JpegEncoder encoder(&jcfg);
 
     struct JpegFrameInfo encInfo = { 0 };
-    size_t lumaSize = jcfg.stride[0] * jcfg.scanline[0];
-    encInfo.plane_addr[0] = new uint8_t[3 * lumaSize / 2];
-    memcpy(encInfo.plane_addr[0], enroll_info.data, jcfg.width[0] * jcfg.height[0]);
-    memset(&encInfo.plane_addr[0][lumaSize], 0x7F, lumaSize / 2);
+    size_t chromaSize = jcfg.stride[0] * jcfg.scanline[0] / 2;
+    encInfo.plane_addr[0] = enroll_info.data;
+    encInfo.plane_addr[1] = new uint8_t[chromaSize];
+    memset(encInfo.plane_addr[1], 0x7F, chromaSize);
 
     size_t eJpegSize;
     vaapi_enrollment_info e = eInfo;
@@ -257,16 +257,15 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
     e.img_width[0] = e.img_pitch[0] = eJpegSize;
     e.img_height[0] = 1;
 
-    delete [] encInfo.plane_addr[0];
+    delete [] encInfo.plane_addr[1];
 
     if (vam_enroll_db_.Insert(&e) != SQLITE_OK) {
-#else
-    if (vam_enroll_db_.Insert(&eInfo) != SQLITE_OK) {
-#endif
       ALOGE("%s: could not save enroll info in global database", __func__);
     } else {
       ALOGE("%s: saved enroll info in global database", __func__);
     }
+
+    delete [] e.img_data[0];
 
     vam_enroll_db_.CloseDB();
   } else {
@@ -485,6 +484,7 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
     jpeg_cfg.scanline[i] = meta_data.plane_info[i].scanline;
   }
   jpeg_cfg.num_planes = meta_data.num_planes;
+  jpeg_cfg.quality = 95;
   switch (meta_data.format) {
   case BufferFormat::kNV12:
     jpeg_cfg.format = JpegEncoderFormat::NV12;
@@ -723,7 +723,6 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       AVQueuePushHead(vam_video_que_, packets[i]);
     }
 
-#ifdef USE_JPEG_ENCODER
     JpegFrameInfo jpeg_frame;
     for (uint32_t i = 0; i < JPEG_MAX_BUFFER_PLANES; i++) {
       jpeg_frame.plane_addr[i] = snapshot_info->img_data[i];
@@ -733,22 +732,10 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
     float scale = (float)vam_width_ / 640.0f;
 
     size_t thumb_size;
-    uint8_t *thumb_data_temp = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &thumb_size, scale);
-    uint8_t *thumb_data = nullptr;
-    if (thumb_data_temp) {
-        thumb_data = new uint8_t[thumb_size];
-        memcpy(thumb_data, thumb_data_temp, thumb_size);
-    }
-
+    uint8_t *thumb_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &thumb_size, scale);
 
     size_t image_size;
     uint8_t *image_data = (uint8_t *)jpeg_encoder_->Encode(&jpeg_frame, &image_size, 0.0f);
-#else
-    size_t thumb_size = vam_width_ * vam_height_;
-    uint8_t *thumb_data = snapshot_info->img_data[0];
-    size_t image_size = vam_width_ * vam_height_;
-    uint8_t *image_data = snapshot_info->img_data[0];
-#endif
     if (image_data) {
         struct vaapi_snapshot_info info;
         memcpy(&info, snapshot_info, sizeof(info));
@@ -766,9 +753,8 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       ALOGE("%s: could not create jpeg file.", __func__);
     }
 
-#ifdef USE_JPEG_ENCODER
     delete [] thumb_data;
-#endif
+    delete [] image_data;
     delete [] video_data;
   return VAM_OK;
 }
