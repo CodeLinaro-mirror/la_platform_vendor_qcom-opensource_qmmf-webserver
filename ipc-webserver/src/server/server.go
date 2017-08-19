@@ -46,6 +46,12 @@ uint32_t camera_mode() {
   camera_mode_ = atoi (prop);
   return camera_mode_;
 }
+
+int32_t get_wifi_mode(void) {
+    char prop[2];
+    property_get("persist.qmmf.ws.wifi.ap.mode", prop, 0);
+    return atoi(prop);
+}
 */
 import "C"
 import (
@@ -581,9 +587,15 @@ func Is360Cam() bool {
     }
 }
 
+func __initWifiAPMode() {
+    IsWifiAPMode = (C.get_wifi_mode() == 1)
+}
+
 func InitCamera() {
     log.Printf("Server init\n")
 
+    // Check wifi mode
+    __initWifiAPMode()
     // sync res config
     __sync_res_config()
     // sync camera config
