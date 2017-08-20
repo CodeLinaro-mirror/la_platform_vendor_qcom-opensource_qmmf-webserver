@@ -39,6 +39,7 @@ import (
     "net/url"
     "strings"
     . "system/smap"
+    "strconv"
 )
 
 const (
@@ -78,7 +79,7 @@ func __save_hdr_params(hdr string) {
 
 func __params_post_tnr(tnr string) bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
 
     if tnr == "on" {
         v.Add("nr_mode", "high-quality")
@@ -95,7 +96,7 @@ func __params_post_tnr(tnr string) bool {
 
 func __params_post_shdr(hdr string) bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
 
     v.Add("hdr_mode", hdr)
 

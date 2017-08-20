@@ -179,19 +179,11 @@ type resolution_info struct {
     Height int
 }
 
-var ResolutionOption = []resolution_info{
-    {3840, 2160},
-    {1920, 1080},
-    {1280, 720},
-}
-
-// 4k->3840*2160 1080P->1920*1080 720P->1280*720
-var ResolutionConf = []int{3840*2160, 1920*1080, 1280*720}
-
+var ResolutionOption = []resolution_info{}
+var ResolutionConf = []int{}
+var ResolutionList = []string{}
 var EncodeOption = []int{0, 1}
-
-// Resolution list
-var ResolutionList = []string{"4K", "1080P", "720P"}
+var VAMResolution = resolution_info{}
 
 // Encode list
 var EncodeList = []string{"HEVC/H.265", "AVC/H.264"}
@@ -209,6 +201,13 @@ type HttpHeaderContent struct {
     ContentType  string
     ContentValue string
 }
+
+type DeviceConf struct {
+     CamType string `json:"CamType"`
+     CamResolutionRange []string `json:"CamResolutionOption"`
+     VAMResolutionVal string `json:"VAMResolution"`
+}
+
 
 // resp http header
 var HTTPHeader = HttpHeaderContent{"Content-Type", "application/json"}
@@ -241,6 +240,9 @@ var CameraIp string = "192.168.1.111"
 // Enroll id
 var EnrollId int = 0
 
+// Camera ID
+var CameraID int =0
+
 // Image id
 var ImageId int = 0
 
@@ -270,6 +272,7 @@ type Audio struct {
 }
 
 var AudioConf Audio
+var DeviceConfig = DeviceConf{}
 
 func Http_post(url string, reader io.Reader) *http.Response {
     // Create request
@@ -319,7 +322,7 @@ func Exist(filename string) bool {
 
 func Create_video_track(chinfo Channel, trackid int, sessid int, output int) bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
     v.Add("track_id", strconv.Itoa(trackid))
     v.Add("session_id", strconv.Itoa(sessid))
     v.Add("track_width", strconv.Itoa(ResolutionOption[chinfo.VideoConf.Resolution].Width))
@@ -521,9 +524,14 @@ func CheckSession(r *http.Request) (sess string, ok bool) {
     var ret = false
     cookie, _ := r.Cookie("session")
 
+    if SMap.Size() == 0 {
+        log.Printf("No active session")
+        return "", ret
+    }
     if _, ok := SMap.Get(cookie.Value); ok {
         ret = true
     }
+
     return cookie.Value, ret
 }
 
@@ -609,6 +617,26 @@ func Close_rtsp_proxy(state int, sess string) {
         sessinfo.ProxyConf[state].Port = ""
         SMap.Set(sess, sessinfo)
     }
+}
+
+func AddResolutionConf(resVal int) {
+    ResolutionConf = append(ResolutionConf, resVal)
+}
+
+func AddResolutionOption( w int, h int) {
+    ResolutionOption = append(ResolutionOption, resolution_info{w,h})
+}
+
+func AddResolutionList(resVal string) {
+    ResolutionList = append(ResolutionList,resVal)
+}
+
+func SetCameraID(value int) {
+    CameraID = value
+}
+
+func SetVAMResolution(width int, height int) {
+    VAMResolution = resolution_info{width,height}
 }
 
 func Save_file(path string, body []byte) {

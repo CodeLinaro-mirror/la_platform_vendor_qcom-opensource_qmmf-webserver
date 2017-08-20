@@ -69,11 +69,11 @@ var __conf_state = map[string]int{
 
 func __create_vam_video_track(chinfo Channel) bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
     v.Add("track_id", strconv.Itoa(chinfo.TrackIds.VamId))
     v.Add("session_id", strconv.Itoa(chinfo.Sids.VamId))
-    v.Add("track_width", "1920")
-    v.Add("track_height", "1080")
+    v.Add("track_width", strconv.Itoa(VAMResolution.Width))
+    v.Add("track_height", strconv.Itoa(VAMResolution.Height))
     v.Add("framerate", "30")
     v.Add("track_codec", "2")
     // input vam

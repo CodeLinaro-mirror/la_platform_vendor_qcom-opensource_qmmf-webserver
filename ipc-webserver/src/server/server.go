@@ -29,15 +29,36 @@
 
 package server
 
+/*
+#cgo LDFLAGS: -lcutils
+
+#include <string.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <cutils/properties.h>
+#include <unistd.h>
+
+volatile uint32_t camera_mode_;
+
+uint32_t camera_mode() {
+  char prop[PROPERTY_VALUE_MAX];
+  property_get("persist.qmmf.ipcweb.camtype", prop, 0);
+  camera_mode_ = atoi (prop);
+  return camera_mode_;
+}
+*/
+import "C"
 import (
     "bytes"
     . "camera/media"
     . "common"
     "github.com/bitly/go-simplejson"
     "strconv"
+    "encoding/json"
     "io/ioutil"
     "log"
     "net/url"
+    "net/http"
     . "network"
     . "os/exec"
     "strings"
@@ -46,7 +67,15 @@ import (
 )
 
 const (
+    CAMERA_IP = iota
+    CAMERA_360
+)
+
+const (
     RES_CONF string = Webserver_dir + "/res_config"
+
+    camIP_conf string = "/ip_cam.conf"
+    cam360_conf string = "/360_cam.conf"
 
     // qmmfwebserver url
     __connect_URL            string = "http://127.0.0.1:4000/connect"
@@ -54,6 +83,7 @@ const (
     __disconnect_URL         string = "http://127.0.0.1:4000/disconnect"
     __stop_camera_URL        string = "http://127.0.0.1:4000/stopcamera"
     __delete_session_URL     string = "http://127.0.0.1:4000/deletesession"
+    __create_multicamera_URL string = "http://127.0.0.1:4000/createmulticamera"
 
     // cmd
     __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
@@ -75,7 +105,7 @@ func __disconnect() bool {
 
 func __start_camera() bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
     v.Add("zsl_mode", "0")
     v.Add("zsl_width", "1920")
     v.Add("zsl_height", "1080")
@@ -92,7 +122,7 @@ func __start_camera() bool {
 
 func __stop_camera() bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
 
     log.Printf("Server stop camera HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
@@ -109,6 +139,77 @@ func __delete_session(sessid int) bool {
 
     resp := Http_post(__delete_session_URL, body)
     return Get_resp_ret(resp)
+}
+
+func __create_multicamera() int {
+    v := url.Values{}
+    v.Set("camera_ids", "[0,1]")
+
+    log.Printf("Server create multicamera HTTP request:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    respSC := Http_post(__create_multicamera_URL, body)
+    vcid := __get_resp_vcid(respSC)
+    return vcid
+}
+
+func __get_resp_vcid(resp *http.Response) int {
+    body, err := ioutil.ReadAll(resp.Body)
+
+    if err != nil {
+        log.Printf("Server read body err:%v \n", err)
+    }
+    log.Printf("Server connect resp body:%v \n", string(body))
+
+    js, err := simplejson.NewJson(body)
+
+    sid, _ := js.Get("VirtualCameraId").Int()
+
+    defer resp.Body.Close()
+
+    return sid
+}
+
+func __parse_device_config() {
+    var file_name string
+    if (Is360Cam()) {
+        file_name = Webserver_dir + cam360_conf
+    } else {
+        file_name = Webserver_dir + camIP_conf
+    }
+
+    if Exist(file_name) {
+        body, err := ioutil.ReadFile(file_name)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error device config is null\n")
+            return
+        }
+
+        _ = json.Unmarshal([]byte(body),&DeviceConfig)
+
+        log.Printf("Camera Type %v\n",DeviceConfig.CamType)
+
+        for _, v := range DeviceConfig.CamResolutionRange {
+            log.Printf("OK %v \n",v)
+
+            stringSlice := strings.Split(v, "x")
+            w, _ := strconv.Atoi(stringSlice[0])
+            h, _ := strconv.Atoi(stringSlice[1])
+
+            AddResolutionConf(w*h)
+            AddResolutionOption(w,h)
+            AddResolutionList(v)
+        }
+            stringSlice := strings.Split(DeviceConfig.VAMResolutionVal, "x")
+            w, _ := strconv.Atoi(stringSlice[0])
+            h, _ := strconv.Atoi(stringSlice[1])
+            SetVAMResolution(w,h)
+    }
 }
 
 func __sync_camera_config() {
@@ -471,6 +572,15 @@ func __sync_audio_config() {
     }
 }
 
+func Is360Cam() bool {
+    var cam_mode =  C.camera_mode()
+    if cam_mode == CAMERA_IP {
+        return false
+    } else {
+        return true
+    }
+}
+
 func InitCamera() {
     log.Printf("Server init\n")
 
@@ -503,9 +613,20 @@ func InitConnection() {
         return
     }
 
+    __parse_device_config()
+
+    if Is360Cam() {
+        var vid = __create_multicamera()
+        SetCameraID(vid)
+        log.Printf("Camera Running in Multi Camera mode\n")
+    } else {
+        log.Printf("Camera Running in Single Camera mode\n")
+    }
+
     if !__start_camera() {
         return
     }
+
     // sync video config
     __sync_channel_config()
     // sync overlay config

@@ -73,7 +73,7 @@ func __resp_capture_image(w http.ResponseWriter, resp *http.Response) {
 
 func __capture_image(w http.ResponseWriter, chinfo Channel) {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
     v.Set("image_width", strconv.Itoa(ResolutionOption[chinfo.VideoConf.Resolution].Width))
     v.Set("image_height", strconv.Itoa(ResolutionOption[chinfo.VideoConf.Resolution].Height))
     v.Set("image_quality", "100")
