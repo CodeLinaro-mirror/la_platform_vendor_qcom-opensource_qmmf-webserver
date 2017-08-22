@@ -310,12 +310,13 @@ int32_t VAMInstance::VAMConfig(const char *json_config) {
 
     ret = parser.ParseConfig(json_config, vam_config_);
     if (NO_ERROR == ret) {
-        for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
-          vam_event_db_.InsertRule(&vam_config_.rules[i]);
-        }
         ret = vaapi_set_config(&vam_config_);
         if (VAM_OK != ret) {
           ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
+        } else {
+          for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
+            vam_event_db_.InsertRule(&vam_config_.rules[i]);
+          }
         }
         ret = RcConvert(ret);
         memset(&vam_config_, 0, sizeof(vam_config_));
@@ -352,6 +353,10 @@ int32_t VAMInstance::VAMRemoveConfig(const char *json_config) {
         ret = vaapi_del_config(&vam_config_);
         if (VAM_OK != ret) {
           ALOGE("%s: Failed to remove VAM config: %d\n", __func__, ret);
+        } else {
+          for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
+            vam_event_db_.RemoveRule(vam_config_.rules[i].id);
+          }
         }
         ret = RcConvert(ret);
         memset(&vam_config_, 0, sizeof(vam_config_));
