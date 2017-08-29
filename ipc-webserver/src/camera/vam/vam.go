@@ -232,11 +232,7 @@ func __vam_get(w http.ResponseWriter, r *http.Request, sess string,
         return
     }
 
-    vamURL := vam_url
-    if IsWifiAPMode {
-        vamURL = Make_resp_rtspURL(CameraIp, vam_url)
-    }
-
+    vamURL := Make_resp_rtspURL(CameraIp, vam_url)
     log.Printf("Vam resp rtsp url:%v \n", vamURL)
 
     if r.URL.RawQuery == "" {
