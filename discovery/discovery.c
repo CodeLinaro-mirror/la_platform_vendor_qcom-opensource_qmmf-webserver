@@ -28,7 +28,6 @@
 */
 
 #include <arpa/inet.h>
-#include <cutils/properties.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,23 +38,10 @@
 
 #include <uv.h>
 
-uint32_t camera_mode() {
-  uint32_t camera_mode_;
-  char prop[PROPERTY_VALUE_MAX];
-  property_get("persist.qmmf.ipcweb.camtype", prop, 0);
-  camera_mode_ = atoi (prop);
-  return camera_mode_;
-}
-
 #define BUF_SIZE 64
 #define PORT_RECV_CB 3702
 #define PORT 3704
 #define ADDRESS "239.255.255.250"
-
-enum cam_type {
-    CAM_IP,
-    CAM_360
-};
 
 static uv_tcp_t sub;
 static uv_udp_t mcast;
@@ -64,6 +50,7 @@ static int first_notification = 1;
 
 static unsigned int ip;
 static char _buf[64];
+static char ssid[16];
 
 static void mcast_alloc_cb(uv_handle_t *handle, size_t hint, uv_buf_t *buf) {
     buf->base = _buf;
@@ -101,16 +88,8 @@ static void mcast_recv_cb(uv_udp_t *mcast, ssize_t nread, const uv_buf_t *buf,
     req->data = _buf;
 
     _addr.s_addr = ip;
-
-    uint32_t camera_mode_ = camera_mode();
-
-    if (camera_mode_ == CAM_IP) {
-      _buf->len = snprintf(resp, BUF_SIZE,
-        "{\"id\": \"%s\", \"ipv4\": \"%s\"}", "IPCAMERA", inet_ntoa(_addr));
-    } else {
-      _buf->len = snprintf(resp, BUF_SIZE,
-        "{\"id\": \"%s\", \"ipv4\": \"%s\"}", "360CAMERA", inet_ntoa(_addr));
-    }
+    _buf->len = snprintf(resp, BUF_SIZE,
+        "{\"id\": \"%s\", \"ipv4\": \"%s\"}", ssid, inet_ntoa(_addr));
 
     uv_udp_send(req, mcast, _buf, 1, addr, ucast_xmit_cb);
 }
@@ -164,6 +143,8 @@ int main(int argc, char *argv[]) {
     };
     uv_loop_t *loop;
     uv_connect_t req;
+
+    snprintf(ssid, sizeof ssid, "%s", argv[1]);
 
     loop = uv_default_loop();
 
