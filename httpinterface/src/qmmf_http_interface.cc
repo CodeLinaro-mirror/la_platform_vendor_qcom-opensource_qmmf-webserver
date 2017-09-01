@@ -196,6 +196,9 @@ class HTTPInterface : public VAMCb {
                                    const char *json_config);
   static int32_t VAMEnrollOp(struct qmmf_module_t *module,
                              qmmf_vam_enrollment_info enroll_info);
+  static int32_t VAMDisenrollOp(struct qmmf_module_t *module,
+                                uint32_t evnet_type,
+                                const char *id);
   static int32_t SetCameraParamsOp(struct qmmf_module_t *mode,
                                    qmmf_camera_parameters params);
   static int32_t CreateOverlayOp(struct qmmf_module_t *module,
@@ -562,6 +565,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->vam_config = HTTPInterface::VAMConfigOp;
   module->vam_remove_config = HTTPInterface::VAMRemoveConfigOp;
   module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
+  module->vam_disenroll_data = HTTPInterface::VAMDisenrollOp;
   module->set_camera_params = HTTPInterface::SetCameraParamsOp;
   module->create_overlay = HTTPInterface::CreateOverlayOp;
   module->delete_overlay = HTTPInterface::DeleteOverlayOp;
@@ -902,6 +906,24 @@ int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
                                         enroll_info.image_height);
 
   return vamIntf->VAMEnroll(vam_enrollment_info);
+}
+
+int32_t HTTPInterface::VAMDisenrollOp(struct qmmf_module_t *module,
+                                      uint32_t event_type,
+                                      const char *id) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  VAMInterface *vamIntf = ((HTTPInterface *)module->priv)->vam_interface_;
+
+  return vamIntf->VAMDisenroll(event_type, id);
 }
 
 int32_t HTTPInterface::SetCameraParamsOp(struct qmmf_module_t *module,

@@ -309,6 +309,9 @@ typedef struct qmmf_module_t {
                                 const char *json_config);
   int32_t (*vam_enroll_data) (struct qmmf_module_t *module,
                               qmmf_vam_enrollment_info enroll_info);
+  int32_t (*vam_disenroll_data) (struct qmmf_module_t *module,
+                                 uint32_t event_type,
+                                 const char *id);
   int32_t (*set_camera_params) (struct qmmf_module_t *module,
                                 qmmf_camera_parameters params);
   int32_t (*create_overlay) (struct qmmf_module_t *module, uint32_t track_id,
