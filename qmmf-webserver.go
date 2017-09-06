@@ -354,6 +354,17 @@ int32_t qmmf_vam_enroll(qmmf_handle *handle,
     return handle->qmmf_mod.vam_enroll_data(&handle->qmmf_mod, enroll_info);
 }
 
+int32_t qmmf_vam_disenroll(qmmf_handle *handle,
+                           uint32_t event_type,
+                           const char *id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_disenroll_data(&handle->qmmf_mod, event_type, id);
+}
+
 int32_t qmmf_set_camera_params(qmmf_handle *handle,
                                struct qmmf_camera_parameters_t params) {
     if (NULL == handle) {
@@ -548,6 +559,8 @@ type InputParameters struct {
     VAMEnrollName string
     VAMEnrollImageId string
     VAMEnrollData string
+    VAMDisenrollEventType string
+    VAMDisenrollId string
     NRMode string
     HDRMode string
     IRMode string
@@ -615,6 +628,8 @@ var input_params = InputParameters {
     "vam_enroll_name",
     "vam_enroll_image_id",
     "vam_enroll_data",
+    "vam_disenroll_event_type",
+    "vam_disenroll_id",
     "nr_mode",
     "hdr_mode",
     "ir_mode",
@@ -1469,6 +1484,34 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     C.free(unsafe.Pointer(params.id))
     C.free(unsafe.Pointer(params.display_name))
     C.free(unsafe.Pointer(params.img_id))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostVamDisenrollHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostVamDisenrollHandler")
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var event_type = C.uint32_t(0)
+    var id = C.CString(r.PostFormValue(input_params.VAMDisenrollId))
+    var err = 0
+
+    event_type, err, res = queryUintParam(r, input_params.VAMDisenrollEventType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_vam_disenroll(qmmf_handle, event_type, id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM disenrollment failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(id))
 
     j, _ := json.Marshal(res)
     w.Write(j)
@@ -2583,6 +2626,8 @@ func main() {
     r.HandleFunc("/vamremoveconfig", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/vamenroll", PostVamEnrollHandler).Methods("POST")
     r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamdisenroll", PostVamDisenrollHandler).Methods("POST")
+    r.HandleFunc("/vamdisenroll", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/setcameraparam", PostSetCameraParamHandler).Methods("POST")
     r.HandleFunc("/setcameraparam", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/createoverlay", PostCreateOverlayHandler).Methods("POST")
