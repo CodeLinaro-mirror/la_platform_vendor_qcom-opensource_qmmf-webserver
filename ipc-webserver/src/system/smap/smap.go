@@ -45,6 +45,11 @@ const (
     Vam
 )
 
+const (
+    Es = iota
+    Ts
+)
+
 type VConf struct {
     Resolution int
     Encode     int
@@ -108,6 +113,7 @@ type Channel struct {
     OverlayStatus bool
     OverlayType   int
     OverlayConf   [3]OvConf
+    Stream        int
 }
 
 type RtspProxyConf struct {
@@ -260,6 +266,14 @@ func (c ChMap) ChMap_Get(key string) (value Channel, ok bool) {
     return
 }
 
+func (c *ChMap) GetRef(key string) (value Channel, ok bool) {
+    shard := c.ChMap_GetShard(key)
+    shard.lock.Lock()
+    value, ok = shard.items[key]
+    shard.lock.Unlock()
+    return
+}
+
 func (c ChMap) ChMap_Set(key string, data Channel) {
     shard := c.ChMap_GetShard(key)
     shard.lock.Lock()
@@ -272,6 +286,13 @@ func (c ChMap) ChMap_GetShard(key string) (shard *ChShard) {
     hasher.Write([]byte(key))
     shardKey := fmt.Sprintf("%x", hasher.Sum(nil))[0:2]
     return c[shardKey]
+}
+
+func (c ChMap) ChMap_Remove(key string) {
+    shard := c.ChMap_GetShard(key)
+    shard.lock.Lock()
+    defer shard.lock.Unlock()
+    delete(shard.items, key)
 }
 
 //*************************************************************************//

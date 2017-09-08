@@ -354,6 +354,17 @@ int32_t qmmf_vam_enroll(qmmf_handle *handle,
     return handle->qmmf_mod.vam_enroll_data(&handle->qmmf_mod, enroll_info);
 }
 
+int32_t qmmf_vam_disenroll(qmmf_handle *handle,
+                           uint32_t event_type,
+                           const char *id) {
+    if (NULL == handle) {
+        printf("%s: Invalid handle!\n", __func__);
+        return -EINVAL;
+    }
+
+    return handle->qmmf_mod.vam_disenroll_data(&handle->qmmf_mod, event_type, id);
+}
+
 int32_t qmmf_set_camera_params(qmmf_handle *handle,
                                struct qmmf_camera_parameters_t params) {
     if (NULL == handle) {
@@ -454,6 +465,16 @@ int32_t qmmf_configure_multicamera(qmmf_handle *handle,
 
     return handle->qmmf_mod.configure_multicamera(&handle->qmmf_mod, params);
 }
+
+struct qmmf_db_result_t qmmf_database_command(qmmf_handle *handle,
+                                              struct qmmf_db_param_t *params,
+                                              uint32_t *event_type,
+                                              uint32_t *index_range) {
+    params->event_type = event_type;
+    params->index_range = index_range;
+    return handle->qmmf_mod.database_command(&handle->qmmf_mod,
+                                             params);
+}
 */
 import "C"
 import "log"
@@ -487,6 +508,14 @@ type Result struct {
 type SnapshotResult struct {
     Timestamp C.int64_t
     Data string
+}
+
+type DatabaseResult struct {
+    Command C.uint32_t
+    Data string
+    DataSize C.uint32_t
+    ElementsCount C.uint32_t
+    Status C.uint32_t
 }
 
 type SessionId struct {
@@ -530,6 +559,8 @@ type InputParameters struct {
     VAMEnrollName string
     VAMEnrollImageId string
     VAMEnrollData string
+    VAMDisenrollEventType string
+    VAMDisenrollId string
     NRMode string
     HDRMode string
     IRMode string
@@ -553,6 +584,15 @@ type InputParameters struct {
     CameraIds string
     VideoId string
     ImageId string
+    DBSession string
+    DBCommand string
+    DBId string
+    DBEventType string
+    DBMaxEventCnt string
+    DBFrameTs string
+    DBFrameTs1 string
+    DBPageIndex string
+    DBIndexRange string
 }
 
 var input_params = InputParameters {
@@ -588,6 +628,8 @@ var input_params = InputParameters {
     "vam_enroll_name",
     "vam_enroll_image_id",
     "vam_enroll_data",
+    "vam_disenroll_event_type",
+    "vam_disenroll_id",
     "nr_mode",
     "hdr_mode",
     "ir_mode",
@@ -611,6 +653,15 @@ var input_params = InputParameters {
     "camera_ids",
     "video_id",
     "image_id",
+    "db_session",
+    "db_command",
+    "db_id",
+    "db_event_type",
+    "db_max_event_cnt",
+    "db_frame_ts",
+    "db_frame_ts1",
+    "db_page_index",
+    "db_index_range",
 }
 
 var qmmf_handle = unsafe.Pointer(C.qmmf_open())
@@ -717,6 +768,26 @@ func queryUintParam(r *http.Request, param string) (ret C.uint32_t,
             err = -1
         } else {
             ret = C.uint32_t(uintValue)
+        }
+    } else {
+        res = Result {"Parameter missing", ErrorTrue}
+        err = -1
+    }
+
+    return
+}
+
+func queryUint64Param(r *http.Request, param string) (ret C.uint64_t,
+    err int, res Result) {
+    var value = r.PostFormValue(param)
+    err = 0
+    if 0 < len(value) {
+        var uintValue, status = strconv.ParseUint(value, 10, 64)
+        if nil != status {
+            res = Result {"Error converting string to integer64", ErrorTrue}
+            err = -1
+        } else {
+            ret = C.uint64_t(uintValue)
         }
     } else {
         res = Result {"Parameter missing", ErrorTrue}
@@ -1413,6 +1484,34 @@ func PostVamEnrollHandler(w http.ResponseWriter, r *http.Request) {
     C.free(unsafe.Pointer(params.id))
     C.free(unsafe.Pointer(params.display_name))
     C.free(unsafe.Pointer(params.img_id))
+
+    j, _ := json.Marshal(res)
+    w.Write(j)
+}
+
+func PostVamDisenrollHandler(w http.ResponseWriter, r *http.Request) {
+    var cFunctionName = base_kpi_begin("PostVamDisenrollHandler")
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var event_type = C.uint32_t(0)
+    var id = C.CString(r.PostFormValue(input_params.VAMDisenrollId))
+    var err = 0
+
+    event_type, err, res = queryUintParam(r, input_params.VAMDisenrollEventType)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var rc = C.qmmf_vam_disenroll(qmmf_handle, event_type, id)
+    if (0 == rc) {
+        res = Result{StatusSuccess, ErrorNone}
+    } else {
+        var status = fmt.Sprintf("VAM disenrollment failed: %d", rc)
+        res = Result{status, ErrorTrue}
+    }
+    C.free(unsafe.Pointer(id))
 
     j, _ := json.Marshal(res)
     w.Write(j)
@@ -2295,6 +2394,85 @@ func PostUpdateOverlayHandler(w http.ResponseWriter, r *http.Request) {
     base_kpi_end(cFunctionName)
 }
 
+func PostDBCommandHandler(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
+    var res = Result{StatusUnknown, ErrorTrue}
+    var err = 0
+    var params = C.struct_qmmf_db_param_t{session: nil,
+                                          command: 0,
+                                          id: nil,
+                                          pts: 0,
+                                          pts1: 0,
+                                          event_type: nil,
+                                          num_event_type: 0,
+                                          index_range: nil,
+                                          num_index_ranges: 0,
+                                          page_index: 0,
+                                          max_count: 0}
+
+    params.command, err, res = queryUintParam(r, input_params.DBCommand)
+    if 0 != err {
+        j, _ := json.Marshal(res)
+        w.Write(j)
+        return
+    }
+
+    var list_of_events = r.PostFormValue(input_params.DBEventType)
+    var event_types []C.uint32_t
+    var p_event_types *C.uint32_t = (*C.uint32_t)(nil)
+    err1 := json.Unmarshal([]byte(list_of_events), &event_types)
+    if err1 == nil {
+        params.num_event_type = (C.uint32_t)(len(event_types))
+        p_event_types = (*C.uint32_t)(&event_types[0])
+    }
+
+    params.pts, err, res = queryUint64Param(r, input_params.DBFrameTs)
+    params.pts1, err, res = queryUint64Param(r, input_params.DBFrameTs1)
+    params.page_index, err, res = queryUintParam(r, input_params.DBPageIndex)
+    params.max_count, err, res = queryUintParam(r, input_params.DBMaxEventCnt)
+
+    var list_of_ranges = r.PostFormValue(input_params.DBIndexRange)
+    var event_ranges []C.uint32_t
+    var p_event_ranges *C.uint32_t = (*C.uint32_t)(nil)
+    err2 := json.Unmarshal([]byte(list_of_ranges), &event_ranges)
+    if err2 == nil {
+        params.num_index_ranges = (C.uint32_t)(len(event_ranges))
+        p_event_ranges = (*C.uint32_t)(&event_ranges[0])
+    }
+
+    params.id = C.CString(r.PostFormValue(input_params.DBId))
+    params.session = C.CString(r.PostFormValue(input_params.DBSession))
+
+    var db_res = C.qmmf_database_command(qmmf_handle, &params, p_event_types, p_event_ranges)
+    if (0 == db_res.status) {
+        var db_result = DatabaseResult {Command: db_res.command,
+                                        Data: "",
+                                        DataSize: db_res.data_size,
+                                        ElementsCount: db_res.elements_count,
+                                        Status: db_res.status}
+        if (db_res.data_size > 0) {
+            var buffer = (*[1<<30]byte)(unsafe.Pointer(db_res.data))[0:db_res.data_size]
+            db_result.Data = base64.StdEncoding.EncodeToString(buffer)
+        }
+        j,_ := json.Marshal(db_result)
+        w.Write(j)
+    } else {
+        var db_result = DatabaseResult {Command: db_res.command,
+                                        Data: "",
+                                        DataSize: 0,
+                                        ElementsCount: 0,
+                                        Status: db_res.status}
+        j, _ := json.Marshal(db_result)
+        w.Write(j)
+    }
+    C.free(unsafe.Pointer(params.id))
+    C.free(unsafe.Pointer(params.session))
+
+    if nil != db_res.data {
+        C.free(unsafe.Pointer(db_res.data))
+    }
+}
+
 func GetUnsupportedHandler(w http.ResponseWriter, r *http.Request) {
     var cFunctionName = base_kpi_begin("GetUnsupportedHandler")
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
@@ -2448,6 +2626,8 @@ func main() {
     r.HandleFunc("/vamremoveconfig", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/vamenroll", PostVamEnrollHandler).Methods("POST")
     r.HandleFunc("/vamenroll", GetUnsupportedHandler).Methods("GET")
+    r.HandleFunc("/vamdisenroll", PostVamDisenrollHandler).Methods("POST")
+    r.HandleFunc("/vamdisenroll", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/setcameraparam", PostSetCameraParamHandler).Methods("POST")
     r.HandleFunc("/setcameraparam", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/createoverlay", PostCreateOverlayHandler).Methods("POST")
@@ -2464,6 +2644,8 @@ func main() {
     r.HandleFunc("/updateoverlay", GetUnsupportedHandler).Methods("GET")
     r.HandleFunc("/createmulticamera", PostCreateMultiCameraHandler).Methods("POST")
     r.HandleFunc("/configuremulticamera", PostConfigureMultiCameraHandler).Methods("POST")
+    r.HandleFunc("/dbcommand", PostDBCommandHandler).Methods("POST")
+    r.HandleFunc("/dbcommand", GetUnsupportedHandler).Methods("GET")
 
     err := http.ListenAndServe(":4000", r)
     if err != nil {

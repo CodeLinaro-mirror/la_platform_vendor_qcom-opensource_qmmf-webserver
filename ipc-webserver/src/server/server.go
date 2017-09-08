@@ -29,28 +29,67 @@
 
 package server
 
+/*
+#cgo LDFLAGS: -lcutils
+
+#include <string.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <cutils/properties.h>
+#include <unistd.h>
+
+volatile uint32_t camera_mode_;
+
+uint32_t camera_mode() {
+  char prop[PROPERTY_VALUE_MAX];
+  property_get("persist.qmmf.ipcweb.camtype", prop, 0);
+  camera_mode_ = atoi (prop);
+  return camera_mode_;
+}
+
+int32_t get_wifi_mode(void) {
+    char prop[2];
+    property_get("persist.qmmf.ws.wifi.ap.mode", prop, 0);
+    return atoi(prop);
+}
+*/
+import "C"
 import (
     "bytes"
     . "camera/media"
     . "common"
     "github.com/bitly/go-simplejson"
+    "strconv"
+    "encoding/json"
     "io/ioutil"
     "log"
     "net/url"
+    "net/http"
     . "network"
     . "os/exec"
     "strings"
     . "system/smap"
-    "time"
     "os"
+)
+
+const (
+    CAMERA_IP = iota
+    CAMERA_360
 )
 
 const (
     RES_CONF string = Webserver_dir + "/res_config"
 
+    camIP_conf string = "/ip_cam.conf"
+    cam360_conf string = "/360_cam.conf"
+
     // qmmfwebserver url
-    __connect_URL      string = "http://127.0.0.1:4000/connect"
-    __start_camera_URL string = "http://127.0.0.1:4000/startcamera"
+    __connect_URL            string = "http://127.0.0.1:4000/connect"
+    __start_camera_URL       string = "http://127.0.0.1:4000/startcamera"
+    __disconnect_URL         string = "http://127.0.0.1:4000/disconnect"
+    __stop_camera_URL        string = "http://127.0.0.1:4000/stopcamera"
+    __delete_session_URL     string = "http://127.0.0.1:4000/deletesession"
+    __create_multicamera_URL string = "http://127.0.0.1:4000/createmulticamera"
 
     // cmd
     __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
@@ -63,9 +102,16 @@ func __connect() bool {
     return Get_resp_ret(respCnn)
 }
 
+
+func __disconnect() bool {
+    respCnn := Http_post(__disconnect_URL, nil)
+
+    return Get_resp_ret(respCnn)
+}
+
 func __start_camera() bool {
     v := url.Values{}
-    v.Set("camera_id", "0")
+    v.Set("camera_id", strconv.Itoa(CameraID))
     v.Add("zsl_mode", "0")
     v.Add("zsl_width", "1920")
     v.Add("zsl_height", "1080")
@@ -73,11 +119,103 @@ func __start_camera() bool {
     v.Add("framerate", "30")
     v.Add("flags", "0")
 
-    log.Printf("Server start camera form:%v \n", v.Encode())
+    log.Printf("Server start camera HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
 
     respSC := Http_post(__start_camera_URL, body)
     return Get_resp_ret(respSC)
+}
+
+func __stop_camera() bool {
+    v := url.Values{}
+    v.Set("camera_id", strconv.Itoa(CameraID))
+
+    log.Printf("Server stop camera HTTP request:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    respSC := Http_post(__stop_camera_URL, body)
+    return Get_resp_ret(respSC)
+}
+
+func __delete_session(sessid int) bool {
+    v := url.Values{}
+    v.Add("session_id", strconv.Itoa(sessid))
+
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__delete_session_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func __create_multicamera() int {
+    v := url.Values{}
+    v.Set("camera_ids", "[0,1]")
+
+    log.Printf("Server create multicamera HTTP request:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    respSC := Http_post(__create_multicamera_URL, body)
+    vcid := __get_resp_vcid(respSC)
+    return vcid
+}
+
+func __get_resp_vcid(resp *http.Response) int {
+    body, err := ioutil.ReadAll(resp.Body)
+
+    if err != nil {
+        log.Printf("Server read body err:%v \n", err)
+    }
+    log.Printf("Server connect resp body:%v \n", string(body))
+
+    js, err := simplejson.NewJson(body)
+
+    sid, _ := js.Get("VirtualCameraId").Int()
+
+    defer resp.Body.Close()
+
+    return sid
+}
+
+func __parse_device_config() {
+    var file_name string
+    if (Is360Cam()) {
+        file_name = Webserver_dir + cam360_conf
+    } else {
+        file_name = Webserver_dir + camIP_conf
+    }
+
+    if Exist(file_name) {
+        body, err := ioutil.ReadFile(file_name)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error device config is null\n")
+            return
+        }
+
+        _ = json.Unmarshal([]byte(body),&DeviceConfig)
+
+        log.Printf("Camera Type %v\n",DeviceConfig.CamType)
+
+        for _, v := range DeviceConfig.CamResolutionRange {
+            log.Printf("OK %v \n",v)
+
+            stringSlice := strings.Split(v, "x")
+            w, _ := strconv.Atoi(stringSlice[0])
+            h, _ := strconv.Atoi(stringSlice[1])
+
+            AddResolutionConf(w*h)
+            AddResolutionOption(w,h)
+            AddResolutionList(v)
+        }
+            stringSlice := strings.Split(DeviceConfig.VAMResolutionVal, "x")
+            w, _ := strconv.Atoi(stringSlice[0])
+            h, _ := strconv.Atoi(stringSlice[1])
+            SetVAMResolution(w,h)
+    }
 }
 
 func __sync_camera_config() {
@@ -99,7 +237,7 @@ func __set_video_default_conf(index int, preview_sid int, recording_sid int, vam
         Track_Id{index + 1, index + 3, index + 5, index + 7},
         "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
             {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
-            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+            {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
 }
 
 func __sync_channel_config() {
@@ -121,7 +259,7 @@ func __sync_channel_config() {
             log.Printf("video config length is :%v\n", len(body))
 
             if len(body) == 0 {
-                log.Printf("Error video config is error\n")
+                log.Printf("Error video config is null\n")
                 // default 4K HEVC
                 __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
                 return
@@ -140,11 +278,32 @@ func __sync_channel_config() {
                 Track_Id{index + 1, index + 3, index + 5, index + 7},
                 "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
                     {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
-                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}})
+                    {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
         } else {
             // default 4K HEVC
             __set_video_default_conf(index, preview_sid, recording_sid, vam_sid)
         }
+    }
+}
+
+func __destroy_channels() {
+    var index int
+
+    for index = 0; index < MaxChannelNum; index++ {
+        // destroy channel and session
+
+        ch1, _ := CMap.GetRef(ChList[index])
+        preview_sid   := ch1.Sids.PreviewId
+        recording_sid := ch1.Sids.RecordingId
+        vam_sid       := ch1.Sids.VamId
+
+        // delete session
+        __delete_session(preview_sid)
+        __delete_session(recording_sid)
+        __delete_session(vam_sid)
+
+        // delete channel info
+        CMap.ChMap_Remove(ChList[index])
     }
 }
 
@@ -395,31 +554,52 @@ func __sync_onvif() {
     }
 }
 
+func __sync_audio_config() {
+    if Exist(AUDIO_CONFIG_FILE) {
+        body, err := ioutil.ReadFile(AUDIO_CONFIG_FILE)
+
+        if err != nil {
+            panic(err)
+        }
+
+        if len(body) == 0 {
+            log.Printf("Error audio config file null\n")
+            return
+        }
+
+        js, err := simplejson.NewJson(body)
+
+        AudioConf.Sample_rate, _ = js.Get("sample_rate").Int()
+        AudioConf.Num_channels, _ = js.Get("num_channels").Int()
+        AudioConf.Bit_depth, _ = js.Get("bit_depth").Int()
+        AudioConf.Track_codec, _ = js.Get("track_codec").Int()
+        AudioConf.Track_output, _ = js.Get("track_output").Int()
+        AudioConf.Bitrate, _ = js.Get("bitrate").Int()
+    }
+}
+
+func Is360Cam() bool {
+    var cam_mode =  C.camera_mode()
+    if cam_mode == CAMERA_IP {
+        return false
+    } else {
+        return true
+    }
+}
+
+func __initWifiAPMode() {
+    IsWifiAPMode = (C.get_wifi_mode() == 1)
+}
+
 func InitCamera() {
     log.Printf("Server init\n")
 
-    for {
-        // sleep 1s
-        time.Sleep(1000 * time.Millisecond)
-
-        // connect
-        if __connect() {
-            break
-        }
-    }
-
-    if !__start_camera() {
-        return
-    }
-
+    // Check wifi mode
+    __initWifiAPMode()
     // sync res config
     __sync_res_config()
     // sync camera config
     __sync_camera_config()
-    // sync video config
-    __sync_channel_config()
-    // sync overlay config
-    __sync_overlay_conifg()
     // sync net config
     __sync_network_config()
     // sync wifi config
@@ -434,4 +614,50 @@ func InitCamera() {
     __sync_video_id()
     // sync onvif
     __sync_onvif()
+    // sync audio config
+    __sync_audio_config()
+}
+
+func InitConnection() {
+
+    // connect
+    if !__connect() {
+        return
+    }
+
+    __parse_device_config()
+
+    if Is360Cam() {
+        var vid = __create_multicamera()
+        SetCameraID(vid)
+        log.Printf("Camera Running in Multi Camera mode\n")
+    } else {
+        log.Printf("Camera Running in Single Camera mode\n")
+    }
+
+    if !__start_camera() {
+        return
+    }
+
+    // sync video config
+    __sync_channel_config()
+    // sync overlay config
+    __sync_overlay_conifg()
+    // sync net config
+}
+
+func DeInitConnection() {
+
+    // destroy channel
+    __destroy_channels()
+
+    //stop camera
+    if !__stop_camera() {
+        return
+    }
+
+    // disconnect
+    if !__disconnect() {
+        return
+    }
 }

@@ -56,6 +56,10 @@ private:
   int32_t VAMEnroll(UNUSED VAMEnrollmentInfo &enroll_info) override {
     return NO_ERROR;
   }
+  int32_t VAMDisenroll(UNUSED uint32_t event_type,
+                       UNUSED const char *id) override {
+    return NO_ERROR;
+  }
   int32_t VAMConfig(UNUSED const char *json_config) override {
     return NO_ERROR;
   }
@@ -65,6 +69,22 @@ private:
   int32_t QueueVAMBuffers(uint32_t track_id, uint32_t session_id,
                           vector<BufferDescriptor> &buffers,
                           UNUSED vector<MetaData> &meta_data) override;
+  int32_t InitVAMVLog(UNUSED uint32_t framerate) override {
+      return NO_ERROR;
+  }
+  int32_t DeinitVAMVLog() override {
+      return NO_ERROR;
+  }
+  int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override {
+      return NO_ERROR;
+  }
+  int32_t CheckDBParams(const VAMDatabaseCmdParams *params) {
+      return NO_ERROR;
+  }
+  int32_t DatabaseCommand(UNUSED const VAMDatabaseCmdParams *params,
+                          UNUSED VAMDatabaseCmdResult *result) override {
+      return NO_ERROR;
+  }
 
   VAMCb *vam_cb_;
 };

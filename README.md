@@ -20,9 +20,14 @@
 - FD rule remove
 >curl 'http://<device-ip>:4000/vamremoveconfig' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_config={"version":"1.0","id":"1f2d2853-f382-48d9-83a9-57e47e9c37ff","atomic_rules":[{"id":"d4668d05-faa3-4b2d-0001-fde575fa6b59","event_type":7,"name":"face recognized","sensitivity":1,"status":1}]}' -i
 
+- Disenroll image to VAM
+>curl 'http://device-ip:4000/vamdisenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'vam_disenroll_event_type=8&vam_disenroll_id=0' -i
 
 - Enroll image to VAM
 >(echo -n "vam_enroll_object_type=3&vam_enroll_event_type=8&vam_enroll_format=7&vam_enroll_width=320&vam_enroll_height=400&vam_enroll_id=1&vam_enroll_name=testface&vam_enroll_image_id=1&vam_enroll_data="; cat <path-to-base64-url-encoded_grayscale_face>) | curl --data @- 'http://device-ip:4000/vamenroll' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' -i
+
+- Execute VAM database command
+>curl 'http://device-ip:4000/dbcommand' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'db_command=0&db_id=""&db_event_type=[1,5,7]&db_max_event_cnt=0&db_frame_ts=0&db_frame_ts1=0&db_page_index=0&db_index_range=[0,100,150,200]' -i
 
 - Start camera
 >curl 'http://device-ip:4000/startcamera' -H 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8' -H 'Accept: application/json, text/javascript, */*; q=0.01' -H 'X-Requested-With: XMLHttpRequest' -H 'Connection: keep-alive' --data 'zsl_mode=0&zsl_queue_depth=10&zsl_width=1920&zsl_height=1080&framerate=30&flags=0&camera_id=0' -i
@@ -124,10 +129,17 @@
  * Arguments
    * vam_config - JSON array containing the VAM configuration. Check 'curl' example for reference.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __vamdisenroll__ - VAM image disenroll. This should get called only after a session with YUV track and VAM output gets started.
+ * Arguments
+   * vam_enroll_event_type - Enroll event type.
+   * vam_enroll_id - This parameter could be the enrolled feature display name, or the enrolled image id. This is so because
+                     for each enrolled feature there could be multiple images with unique ids. Passing the display name will
+                     remove all enrolled images for that feature, while passing image id will remove just the unique id.
+ * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __vamenroll__ - VAM image enroll. This should get called only after a session with YUV track and VAM output gets started.
  * Arguments
    * vam_enroll_object_type - Enroll object type.
-   * vam_enroll_event_type - Enroll event type.
+   * vam_enroll_event_type - Enroll event types. Format of the parameter is [int1,int2,int3,intN]
    * vam_enroll_format - Format of the enrolled image.
    * vam_enroll_width - Width of the enrolled image.
    * vam_enroll_height - Height of the enrolled image.
@@ -136,6 +148,59 @@
    * vam_enroll_image_id - Id of the enrolled image.
    * vam_enroll_data - Base64 url encoded data of the enrolled image.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
+* __dbcommand__ - Send various commands to QMMF webserver for the internal VAM database to process as queries.
+ * Arguments
+   * db_session - unique identifier of each session of VAM database. every time VAM is initialized it will create new session. This param can be empty string in which case all databases are queried.
+   * db_session - the session for which the command will be executed. With this parameter earlier sessions can be viewed.
+   * db_command - Integer value indicating the type of DB query to be performed. Available commands:
+        GET_ALL_EVENT_IDS               = 0 - Input params: none. Returns a list of IDs in JSON format
+        GET_ALL_FRAME_IDS               = 1 - Input params: none. Returns a list of IDs in JSON format
+        GET_ALL_RULES_IDS               = 2 - Input params: none. Returns a list of IDs in JSON format
+        GET_EVENT                       = 3 - Input params: 'db_id' - the event id. Returns the event in JSON format
+        GET_METADATA_FOR_FRAME          = 4 - Input params: 'db_id' - the frame id. Returns a list of all objects metadata for that frame in JSON format
+        GET_METADATA_FOR_EVENT          = 5 - Input params: 'db_id' - the event id. Returns a list of all objects metadata for that event in JSON format
+        GET_SNAPSHOT                    = 6 - Input params: 'db_id' - the frame id. Returns the snapshot of the event in JPEG binary data
+        GET_VIDEO                       = 7 - Input params: 'db_id' - the frame id. Returns the last few moments that caused the event in video format H264 binary format
+        GET_RULE                        = 8 - Input params: 'db_id'. Returns the rule used for configuration in JSON format
+        GET_EVENTS_FOR_TS_LIMIT         = 9 - Input params: 'db_frame_ts', 'db_frame_ts1`, 'db_event_type', 'db_max_event_cnt'. Returns the last events of the specified type in some time interval [ts, ts1] in JSON format.
+        GET_LAST_EVENTS                 = 10- Input params: 'db_max_event_cnt', 'db_event_type'. Returns the last events of the specified type in JSON format. The input param can limit the retrieved events (0 for all).
+        GET_EVENTS_FOR_FRAME            = 11- Input params: 'db_id', 'db_max_event_cnt' - the frame id. Returns all events for specific frame in JSON format.
+        GET_EVENTS_FOR_RULE             = 12- Input params: 'db_id', 'db_max_event_cnt' - the rule id, 'db_max_event_cnt'. Returns all events for specific rule in JSON format. Second param can limit the retrieved events (0 for all).
+        GET_EVENTS_FOR_RULE_TS_LIMIT    = 13- Input params: 'db_id' - the rule id, 'db_frame_ts', 'db_frame_ts1', 'db_max_event_cnt'. Returns all events for specific rule in some time interval [ts, ts1] in JSON format
+        REMOVE_EVENT                    = 14- Input params: 'db_id'. No return data
+        REMOVE_RULE                     = 15- Input params: 'db_id'. No return data
+        GET_CURRENT_SESSION             = 16- Input params: none. Returns the current session of VAM database in JSON format
+        GET_ALL_SESSIONS                = 17- Input params: none. Returns all sessions stored on the device in JSON format
+        GET_SNAPSHOT_ID_FOR_EVENT       = 18- Input params: 'db_id' - the event id. Returns the snapshot id for the event in JSON format
+        GET_SNAPSHOT_FOR_EVENT          = 19- Input params: 'db_id' - the event id. Returns the snapshot of the event in JPEG binary data
+        GET_VIDEO_FOR_EVENT             = 20- Input params: 'db_id' - the event id. Returns the last few moments that caused the event in video format H264 binary format
+        GET_THUMBNAIL                   = 21- Input params: 'db_id' - the frame id. Returns the thumbnail of the snapshot of the frame in JPEG binary data
+        GET_THUMBNAIL_FOR_EVENT         = 22- Input params: 'db_id' - the event id. Returns the thumbnail of the snapshot of the event in JPEG binary data
+        GET_EVENTS_TIMESTAMPS               = 23- Input params: none. Returns a list of all events' timestamps
+        GET_EVENT_COUNT                     = 24- Input params: none. Returns the event count in the database
+        SET_EVENT_PAGE_SIZE                 = 25- Input params: 'db_page_index' - the new number of events per page to be returned.
+        GET_EVENT_PAGE_SIZE                 = 26- Input params: none. Returns the current number of events per page to be returned.
+        GET_EVENT_PAGE                      = 27- Input params: 'db_page_index' - the page index from 0 to max_page. The max page is determined based on page size and all events. Returns a list of events in JSON format.
+        GET_EVENTS_BY_INDEX_RANGE           = 28- Input params: 'db_page_index', 'db_index_range' - the range of event indices (starts from 0). Returns a list of events in JSON format.
+        GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS = 29- Input params: 'db_page_index', 'db_index_range', 'db_frame_ts' - the reference timestamp. Returns a list of events in JSON format.
+        GET_EVENTS_BY_INDEX_RANGE_AFTER_TS  = 30- Input params: 'db_page_index', 'db_index_range', 'db_frame_ts'. Returns a list of events in JSON format.
+        FRDB_GET_IMAGE_IDS                      = 100- Input params: none. Returns a list of the image ids for all enrolled images
+        FRDB_GET_IMAGE_IDS_FOR_FEATURE          = 101- Input params: 'db_id'. For the provided feature id, returns a list of all image ids for that feature
+        FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME     = 102- Input params: 'db_id'. For the provided display name, returns a list of all image ids for features with that display name
+        FRDB_GET_FEATURE_IDS                    = 103- Input params: none. Returns a list of the feature ids that were enrolles
+        FRDB_GET_FEATURE_IDS_FOR_IMAGE          = 104- Input params: 'db_id'. For the provided image id, returns a list of all feature ids
+        FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME   = 105- Input params: 'db_id'. For the provided display name, returns a list of all feature ids
+        FRDB_GET_ENROLL_INFO                    = 106- Input params: 'db_id'. Returns the enrollment information in JSON format for the requested image with image id 'db_id'
+        FRDB_GET_ENROLL_IMAGE_DATA              = 107- Input params: 'db_id'. Returns the image data for the requested image with image id 'db_id'
+        FRDB_REMOVE_ENROLLED_IMAGE              = 108- Input params: 'db_id'. Removes the enrollment information for the requested image with image id 'db_id'
+   * db_id - An event/frame/rule/enroll ID parameter used by some of the DB queries
+   * db_event_type - An event type parameter used by some of the DB queries
+   * db_max_event_cnt - The maximum number of event entries to be returned by the database
+   * db_frame_ts - A frame timestamp parameter used by some of the DB queries (start time for time intervals)
+   * db_frame_ts1 - A frame timestamp parameter used by some of the DB queries (end time for time intervals)
+   * db_page_index - A page index parameter. Can be used to set the page size as well
+   * db_index_range - A list of index ranges for retrieval of event entries
+ * Returns the command being executed and the execution status along with any data associated with the query.
 * __startcamera__ - Starts a speficic camera.
  * Arguments
    * camera_id - Index of the camera that needs to be started.
