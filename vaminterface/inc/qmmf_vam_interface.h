@@ -155,6 +155,7 @@ public:
   virtual int32_t StartVAM(CameraBufferMetaData &meta_data) = 0;
 
   virtual int32_t VAMEnroll(VAMEnrollmentInfo &enroll_info) = 0;
+  virtual int32_t VAMDisenroll(uint32_t event_type, const char *id) = 0;
   virtual int32_t VAMConfig(const char *json_config) = 0;
   virtual int32_t VAMRemoveConfig(const char *json_config) = 0;
   virtual int32_t QueueVAMBuffers(uint32_t track_id, uint32_t session_id,

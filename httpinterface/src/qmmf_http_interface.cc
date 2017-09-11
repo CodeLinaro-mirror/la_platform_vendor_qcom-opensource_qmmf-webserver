@@ -196,6 +196,9 @@ class HTTPInterface : public VAMCb {
                                    const char *json_config);
   static int32_t VAMEnrollOp(struct qmmf_module_t *module,
                              qmmf_vam_enrollment_info enroll_info);
+  static int32_t VAMDisenrollOp(struct qmmf_module_t *module,
+                                uint32_t evnet_type,
+                                const char *id);
   static int32_t SetCameraParamsOp(struct qmmf_module_t *mode,
                                    qmmf_camera_parameters params);
   static int32_t CreateOverlayOp(struct qmmf_module_t *module,
@@ -389,6 +392,8 @@ class HTTPInterface : public VAMCb {
   static const OverlayStaticImageEntry kOverlayStaticImageTable[];
   static const char videoIdFileName[];
   static const char imageIdFileName[];
+  static const uint32_t kRepeat = 3;
+  bool camera_error_;
 };
 
 const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
@@ -482,7 +487,8 @@ qmmf_http_interface QMMF_MODULE = {
 
 HTTPInterface::HTTPInterface() :
     snapshot_completed_(false),
-    aec_converged_(false){
+    aec_converged_(false),
+    camera_error_(false) {
   pthread_condattr_t snapshot_cond_attr;
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
   pthread_mutex_init(&snapshot_lock_, nullptr);
@@ -562,6 +568,7 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->vam_config = HTTPInterface::VAMConfigOp;
   module->vam_remove_config = HTTPInterface::VAMRemoveConfigOp;
   module->vam_enroll_data = HTTPInterface::VAMEnrollOp;
+  module->vam_disenroll_data = HTTPInterface::VAMDisenrollOp;
   module->set_camera_params = HTTPInterface::SetCameraParamsOp;
   module->create_overlay = HTTPInterface::CreateOverlayOp;
   module->delete_overlay = HTTPInterface::DeleteOverlayOp;
@@ -902,6 +909,24 @@ int32_t HTTPInterface::VAMEnrollOp(struct qmmf_module_t *module,
                                         enroll_info.image_height);
 
   return vamIntf->VAMEnroll(vam_enrollment_info);
+}
+
+int32_t HTTPInterface::VAMDisenrollOp(struct qmmf_module_t *module,
+                                      uint32_t event_type,
+                                      const char *id) {
+  if (NULL == module) {
+    ALOGE("%s: Bad module parameter!", __func__);
+    return BAD_VALUE;
+  }
+
+  if (NULL == module->priv) {
+    ALOGE("%s: No valid module!", __func__);
+    return BAD_VALUE;
+  }
+
+  VAMInterface *vamIntf = ((HTTPInterface *)module->priv)->vam_interface_;
+
+  return vamIntf->VAMDisenroll(event_type, id);
 }
 
 int32_t HTTPInterface::SetCameraParamsOp(struct qmmf_module_t *module,
@@ -2029,29 +2054,41 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   pthread_mutex_unlock(&aec_converge_lock_);
   ALOGD("%s : %s : Waiting For AEC Done ",LOG_TAG,__func__);
   pthread_mutex_lock(&snapshot_lock_);
-  snapshot_completed_ = false;
-  // Only 1 image at a time is supported for now.
-  auto status = recorder_.CaptureImage(image_args.camera_id, image_param,
-                                       1, meta, cb);
-  if (NO_ERROR != status) {
-    ALOGE("%s: Capture image failed: %d\n", __func__, status);
-    goto exit;
-  }
 
-  int ret;
-  struct timespec tv;
-  clock_gettime(CLOCK_MONOTONIC, &tv);
-  tv.tv_sec += kSnapshotTimeout;
-  while(!snapshot_completed_) {
-    ret = pthread_cond_timedwait(&snapshot_cond_, &snapshot_lock_, &tv);
-    if (ret == ETIMEDOUT) {
-        ALOGE("%s: Failed! Capture image timeout in %d seconds\n", __func__, kSnapshotTimeout);
-        goto exit;
+
+  int32_t repeat = kRepeat;
+  do {
+    camera_error_ = false;
+    snapshot_completed_ = false;
+    // Only 1 image at a time is supported for now.
+    ALOGD("%s :%s Capture Image %d",LOG_TAG, __func__, repeat);
+    auto status = recorder_.CaptureImage(image_args.camera_id, image_param,
+                                         1, meta, cb);
+    if (NO_ERROR != status) {
+      ALOGE("%s : %s: Capture image failed: %d\n",LOG_TAG, __func__, status);
+      goto exit;
     }
-  }
+
+    int ret;
+    struct timespec tv;
+    clock_gettime(CLOCK_MONOTONIC, &tv);
+    tv.tv_sec += kSnapshotTimeout;
+    while(!snapshot_completed_) {
+      ret = pthread_cond_timedwait(&snapshot_cond_, &snapshot_lock_, &tv);
+      if (ret == ETIMEDOUT) {
+          ALOGD("%s : %s: Failed! Capture image timeout in %d seconds\n",LOG_TAG, __func__, kSnapshotTimeout);
+          break;
+      }
+    }
+    if (!camera_error_) {
+      ALOGD("%s :%s Capture Image Done",LOG_TAG, __func__);
+      break;
+    }
+  } while (repeat-- > 0);
 
 exit:
 
+  ALOGD("%s :%s Capture Image END %d",LOG_TAG, __func__, repeat);
   pthread_mutex_unlock(&snapshot_lock_);
 
   return snapshot_result_;
@@ -3853,10 +3890,14 @@ int32_t HTTPInterface::RaveTrackQualityChangeCb(uint32_t framerate,
 }
 #endif
 
-void HTTPInterface::RecorderEventCb(__attribute__((unused)) EventType event_type,
+void HTTPInterface::RecorderEventCb(EventType event_type,
                                     __attribute__((unused)) void *event_data,
                                     __attribute__((unused)) size_t event_data_size) {
-  //TBD: Once support for this callback is present in QMMF
+  if (event_type == EventType::kCameraError) {
+    pthread_mutex_lock(&snapshot_lock_);
+    camera_error_ = true;
+    pthread_mutex_unlock(&snapshot_lock_);
+  }
 }
 
 void HTTPInterface::SessionEventCb(__attribute__((unused)) EventType event_type,

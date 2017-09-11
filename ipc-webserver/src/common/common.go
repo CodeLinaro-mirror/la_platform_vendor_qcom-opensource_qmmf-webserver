@@ -261,6 +261,9 @@ var CameraPort string = ":1080"
 // Camera recovery
 var IsRecovery bool = false
 
+// Is wifi AP mode
+var IsWifiAPMode bool = false
+
 // audio config
 type Audio struct {
     Sample_rate  int
