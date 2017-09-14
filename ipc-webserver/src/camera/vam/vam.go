@@ -79,7 +79,7 @@ func __create_vam_video_track(chinfo Channel) bool {
     // input vam
     v.Add("track_output", "1")
     v.Add("bitrate", "0")
-    v.Add("low_power_mode", "0")
+    v.Add("low_power_mode", "1")
 
     log.Printf("Vam createvideotrack form:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
