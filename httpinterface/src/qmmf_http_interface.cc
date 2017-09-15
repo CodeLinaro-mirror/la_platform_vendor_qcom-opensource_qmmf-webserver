@@ -1209,7 +1209,7 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
     if (NAME_NOT_FOUND == idx) {
       cameras_.add(camera_id, start_parms);
     } else {
-      cameras_.replaceValueAt(camera_id, start_parms);
+      cameras_.replaceValueAt(idx, start_parms);
     }
   }
 
@@ -1244,7 +1244,7 @@ int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
       ALOGE("%s: Camera with id: %d not found in status!\n",
             __func__, camera_id);
     } else {
-      cameras_.removeItemsAt(camera_id, 1);
+      cameras_.removeItemsAt(idx, 1);
     }
 
     idx = camera_configs_.indexOfKey(camera_id);
@@ -1254,7 +1254,7 @@ int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
     } else {
       CameraConfiguration *config = camera_configs_.valueAt(idx);
       delete config;
-      camera_configs_.removeItemsAt(camera_id, 1);
+      camera_configs_.removeItemsAt(idx, 1);
     }
   }
 
