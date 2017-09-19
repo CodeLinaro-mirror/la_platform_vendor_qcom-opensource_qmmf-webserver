@@ -310,12 +310,13 @@ int32_t VAMInstance::VAMConfig(const char *json_config) {
 
     ret = parser.ParseConfig(json_config, vam_config_);
     if (NO_ERROR == ret) {
-        for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
-          vam_event_db_.InsertRule(&vam_config_.rules[i]);
-        }
         ret = vaapi_set_config(&vam_config_);
         if (VAM_OK != ret) {
           ALOGE("%s: Failed to configure VAM: %d\n", __func__, ret);
+        } else {
+          for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
+            vam_event_db_.InsertRule(&vam_config_.rules[i]);
+          }
         }
         ret = RcConvert(ret);
         memset(&vam_config_, 0, sizeof(vam_config_));
@@ -352,6 +353,10 @@ int32_t VAMInstance::VAMRemoveConfig(const char *json_config) {
         ret = vaapi_del_config(&vam_config_);
         if (VAM_OK != ret) {
           ALOGE("%s: Failed to remove VAM config: %d\n", __func__, ret);
+        } else {
+          for (uint32_t i = 0; i < vam_config_.rule_size; i++) {
+            vam_event_db_.RemoveRule(vam_config_.rules[i].id);
+          }
         }
         ret = RcConvert(ret);
         memset(&vam_config_, 0, sizeof(vam_config_));
@@ -1277,9 +1282,26 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
         ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
         break;
-      case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE:
-        ret = vam_enroll_db_.Remove(params->id);
+      case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE: {
+        ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
+        if (!ret) {
+          int32_t ret1 = vam_enroll_db_.Remove(params->id);
+          int32_t ret2 = vaapi_disenroll_obj(vaapi_event_face_recognized, params->id);
+          if (ret1 || ret2) {
+            if (ret1) {
+              ret = vaapi_enroll_obj(vaapi_event_face_recognized, &eInfo);
+              ALOGE("%s: putting back enroll info to local FR DB due to error: %d",
+                    __func__, ret1);
+            } else {
+              ret = vam_enroll_db_.Insert(&eInfo);
+              ALOGE("%s: putting back enroll info to global DB due to error: %d",
+                    __func__, ret2);
+            }
+          }
+          delete [] eInfo.img_data[0];
+        }
         break;
+      }
       default:
         ALOGE("%s: unsupported database operation: %d", __func__, params->command);
         ret = SQLITE_ERROR;

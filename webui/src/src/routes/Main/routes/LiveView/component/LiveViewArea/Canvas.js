@@ -31,10 +31,10 @@
 
 const map = {
   'browser': { width: 960, height: 540 },
-  '480P': { width: 640, height: 480 },
-  '720P': { width: 1280, height: 720 },
-  '1080P': { width: 1920, height: 1080 },
-  '4K': { width: 3840, height: 2160 },
+  '640x480': { width: 640, height: 480 },
+  '1280x720': { width: 1280, height: 720 },
+  '1920X1080': { width: 1920, height: 1080 },
+  '3840x2160': { width: 3840, height: 2160 },
   'horizontalScale': 960 / 10000,
   'verticalScale': 540 / 10000,
 }
