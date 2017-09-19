@@ -32,13 +32,17 @@
 #include <qmmf-sdk/qmmf_display.h>
 #include <qmmf-sdk/qmmf_display_params.h>
 #include <qmmf-sdk/qmmf_recorder.h>
+#include <qmmf-sdk/qmmf_recorder_extra_param.h>
+#include <qmmf-sdk/qmmf_recorder_extra_param_tags.h>
 #include <qmmf_rtsp_server_interface.h>
 #include <qmmf_mux_interface.h>
 #include <qmmf_vam_interface.h>
+#include <cutils/properties.h>
 #include <utils/Log.h>
 #include <utils/Mutex.h>
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
+#include <unistd.h>
 #include <media/msm_media_info.h>
 #ifdef QMMF_LE_BUILD
 #include <fpv_rave/fpv_config.hpp>
@@ -54,6 +58,9 @@
 
 #define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
+
+#define VAM_LOG_VIDEO 1
+#define EXTRA_PARAM 1
 
 namespace qmmf {
 
@@ -331,8 +338,9 @@ class HTTPInterface : public VAMCb {
                     std::vector<MetaData> meta_data);
   void SnapshotCb(uint32_t camera_id, uint32_t image_sequence_count,
                   BufferDescriptor buffer, MetaData meta_data);
-  void CameraCb(uint32_t camera_id,
-                const CameraMetadata &result);
+  void chkCamType();
+  void chkExtraParam();
+  void skipAECConv();
 #ifdef QMMF_LE_BUILD
   int32_t RaveTrackResolutionChangeCb(uint32_t width, uint32_t height,
                                       uint32_t framerate, uint32_t bitrate);
@@ -378,7 +386,6 @@ class HTTPInterface : public VAMCb {
   SurfaceBuffer surface_buffer_;
   bool display_started_;
   uint32_t dsi_counter_ = 0;
-  bool aec_converged_;
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
@@ -394,7 +401,21 @@ class HTTPInterface : public VAMCb {
   static const char imageIdFileName[];
   static const uint32_t kRepeat = 3;
   bool camera_error_;
+  uint32_t qmmf_prop_vam_logging_;
+  uint32_t qmmf_prop_extra_param_;
 };
+
+void HTTPInterface::chkCamType() {
+  char prop[PROPERTY_VALUE_MAX];
+  property_get("persist.qmmf.vam.vidlog", prop, 0);
+  qmmf_prop_vam_logging_ = atoi (prop);
+}
+
+void HTTPInterface::chkExtraParam() {
+  char prop[PROPERTY_VALUE_MAX];
+  property_get("persist.qmmf.opt360.extraparam", prop, 0);
+  qmmf_prop_extra_param_ = atoi (prop);
+}
 
 const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
 const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
@@ -487,7 +508,6 @@ qmmf_http_interface QMMF_MODULE = {
 
 HTTPInterface::HTTPInterface() :
     snapshot_completed_(false),
-    aec_converged_(false),
     camera_error_(false) {
   pthread_condattr_t snapshot_cond_attr;
   memset(&snapshot_result_, 0, sizeof(snapshot_result_));
@@ -1199,10 +1219,8 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
   params.zsl_width = start_parms.zsl_width;
   params.zsl_mode = start_parms.zsl_mode;
   params.zsl_queue_depth = start_parms.zsl_queue_depth;
-  CameraResultCb result_cb = [&] (uint32_t camera_id,
-                                  const CameraMetadata &result) {
-                                  CameraCb(camera_id, result);};
-  auto ret = recorder_.StartCamera(camera_id, params, result_cb);
+
+  auto ret = recorder_.StartCamera(camera_id, params);
   if (NO_ERROR == ret) {
     Mutex::Autolock l(lock_);
     ssize_t idx = cameras_.indexOfKey(camera_id);
@@ -1291,6 +1309,8 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
 }
 
 int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
+
+  ALOGD("%s: Enter \n", __func__);
   struct VideoTrackCreateParam video_track_param;
   memset(&video_track_param, 0x0, sizeof video_track_param);
 
@@ -1387,14 +1407,44 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
                                  __attribute__((unused)) size_t event_data_size)
                                  { /* TODO */ };
 
-  auto ret = recorder_.CreateVideoTrack(track_parms.session_id,
-                                        track_parms.track_id,
-                                        video_track_param,
-                                        video_track_cb);
-  if (NO_ERROR != ret) {
-    ALOGE("%s: Unable to create video track: %d", __func__,
-               ret);
-    return ret;
+  ALOGD("%s: track_parms.output: %d", __func__, track_parms.output);
+
+  status_t ret;
+
+  chkCamType();
+  chkExtraParam();
+
+  if (( qmmf_prop_extra_param_ == EXTRA_PARAM) && track_parms.width == 3840) {
+    ALOGI("%s: Entered Source Surface Crop!!", __func__);
+    VideoExtraParam extra_param;
+    for (int32_t i = 0; i < 2; ++i) {
+      SourceSurfaceDesc source_surface;
+      source_surface.camera_id = i;
+      source_surface.width = 1600;
+      source_surface.height = 1600;
+      source_surface.flags = TransformFlags::kNone;
+      extra_param.Update(QMMF_SOURCE_SURFACE_DESCRIPTOR, source_surface, i);
+    }
+    ret = recorder_.CreateVideoTrack(track_parms.session_id,
+                                      track_parms.track_id,
+                                      video_track_param,
+                                      extra_param,
+                                      video_track_cb);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Unable to create video track: %d", __func__, ret);
+      return ret;
+    }
+
+  } else {
+    ALOGI("%s: Entered Normal CreateVideoTrack!!", __func__);
+    ret = recorder_.CreateVideoTrack(track_parms.session_id,
+                                      track_parms.track_id,
+                                      video_track_param,
+                                      video_track_cb);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Unable to create video track: %d", __func__, ret);
+      return ret;
+    }
   }
   Mutex::Autolock l(lock_);
 
@@ -1484,6 +1534,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       ALOGD("%s: VAM track started successfully!", __func__);
+
       stat = AddRTSPVideoLocked(track_parms.session_id, track_parms.track_id,
                                 video_track_param,
                                 (qmmf_video_track_output) track_parms.output);
@@ -1496,10 +1547,13 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
 
-      stat = StartVAMVideoLogLocked(track_parms);
-      if (stat) {
-        ALOGE("%s: Unable to start vam video log track: %d", __func__, stat);
+      if (qmmf_prop_vam_logging_ == VAM_LOG_VIDEO) {
+        stat = StartVAMVideoLogLocked(track_parms);
+        if (stat) {
+          ALOGE("%s: Unable to start vam video log track: %d", __func__, stat);
+        }
       }
+
       break;
     case TRACK_OUTPUT_MP4:
     case TRACK_OUTPUT_3GP:
@@ -1523,6 +1577,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       dsi_counter_++;
+      break;
     case TRACK_OUTPUT_EVENT_LOGGER: // Do Nothing
       break;
     default:
@@ -1533,7 +1588,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   }
   session_map_.add(track_parms.track_id, track_parms.session_id);
   video_tracks_.add(track_parms.track_id, status);
-
+  ALOGD("%s: Exit \n", __func__);
   return ret;
 
 exit:
@@ -1579,22 +1634,17 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
 #endif
         break;
       case TRACK_OUTPUT_VAM:
-        if (vam_video_log_params_.session_id) {
-          lock_.unlock();
-          StopSession(vam_video_log_params_.session_id, true);
-          DeleteVideoTrack(vam_video_log_params_.session_id,
-                           vam_video_log_params_.track_id);
-          DeleteSession(vam_video_log_params_.session_id);
-          lock_.lock();
-          memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
-
-          vam_interface_->DeinitVAMVLog();
-        }
-
-        ret = vam_interface_->CloseVAM();
-        if (NO_ERROR != ret) {
-          ALOGE("%s: Unable to close VAM: %d", __func__,
-                     ret);
+        if (qmmf_prop_vam_logging_ == VAM_LOG_VIDEO) {
+          if (vam_video_log_params_.session_id) {
+            lock_.unlock();
+            StopSession(vam_video_log_params_.session_id, true);
+            DeleteVideoTrack(vam_video_log_params_.session_id,
+                             vam_video_log_params_.track_id);
+            DeleteSession(vam_video_log_params_.session_id);
+            lock_.lock();
+            memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
+            vam_interface_->DeinitVAMVLog();
+          }
         }
 
         ret = RemoveRTSPVideoLocked(session_id);
@@ -1602,6 +1652,12 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
           ALOGE("%s: Failed to remove video track from RTSP Session:%d\n",
                 __func__, ret);
         }
+        ret = vam_interface_->CloseVAM();
+        if (NO_ERROR != ret) {
+          ALOGE("%s: Unable to close VAM: %d", __func__,
+                     ret);
+        }
+
         break;
       case TRACK_OUTPUT_MP4:
       case TRACK_OUTPUT_3GP:
@@ -1981,7 +2037,7 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
     }
 #else
     auto ret = InitRTSPServerLocked(session_id);
-    if (NO_ERROR != ret) {
+    if ((NO_ERROR != ret) && (NO_INIT != ret)) {
       ALOGE("%s: Unable to initialize RTSP server: %d!\n", __func__, ret);
       return ret;
     }
@@ -2046,15 +2102,7 @@ qmmf_image_result HTTPInterface::CaptureImage(qmmf_image_param image_args) {
   ImageCaptureCb cb = [&] (uint32_t camera_id, uint32_t image_sequence_count,
       BufferDescriptor buffer, MetaData meta_data) {
       SnapshotCb(camera_id, image_sequence_count, buffer, meta_data); };
-  ALOGD("%s : %s : Waiting For AEC ",LOG_TAG,__func__);
-  pthread_mutex_lock(&aec_converge_lock_);
-  while(!aec_converged_) {
-    pthread_cond_wait(&aec_converge_cond_, &aec_converge_lock_);
-  }
-  pthread_mutex_unlock(&aec_converge_lock_);
-  ALOGD("%s : %s : Waiting For AEC Done ",LOG_TAG,__func__);
   pthread_mutex_lock(&snapshot_lock_);
-
 
   int32_t repeat = kRepeat;
   do {
@@ -3276,7 +3324,14 @@ int32_t HTTPInterface::CreateMultiCamera(const uint32_t *camera_ids,
   }
 
   auto ret = recorder_.CreateMultiCamera(camera_id_vec, virtual_camera_id);
-  ALOGD("%s: virtual camera id=%d",__func__, *virtual_camera_id);
+  ALOGD("%s: virtual camera id=%d", __func__, *virtual_camera_id);
+
+  qmmf_multi_camera_param_t params = {*virtual_camera_id,
+                                      0 /* MultiCameraConfigType::k360Stitch*/,
+                                      nullptr,
+                                      0};
+  ConfigureMultiCamera(&params);
+  ALOGD("%s: MultiCamera Configured!", __func__);
   return ret;
 }
 
@@ -3772,28 +3827,10 @@ exit:
 
   pthread_mutex_lock(&snapshot_lock_);
   snapshot_completed_ = true;
-  aec_converged_ = false;
   pthread_cond_signal(&snapshot_cond_);
   pthread_mutex_unlock(&snapshot_lock_);
 
   recorder_.ReturnImageCaptureBuffer(camera_id, buffer);
-}
-
-void HTTPInterface::CameraCb(uint32_t camera_id,
-              const CameraMetadata &result) {
-  if (aec_converged_ == false) {
-    camera_metadata_ro_entry aec_stat;
-    aec_stat = result.find(ANDROID_CONTROL_AE_STATE);
-    if ((aec_stat.count > 0) && ((aec_stat.data.u8[0]
-        == ANDROID_CONTROL_AE_STATE_CONVERGED) || (aec_stat.data.u8[0]
-        == ANDROID_CONTROL_AE_STATE_LOCKED))) {
-      ALOGD("%s:%s: AEC Value Converged for Camera id(%d)", LOG_TAG, __func__,camera_id);
-      aec_converged_ = true;
-      pthread_cond_signal(&aec_converge_cond_);
-    } else {
-      ALOGD("%s:%s: AEC Value still not converged for Camera id(%d)", LOG_TAG, __func__,camera_id);
-    }
-  }
 }
 
 #ifdef QMMF_LE_BUILD
