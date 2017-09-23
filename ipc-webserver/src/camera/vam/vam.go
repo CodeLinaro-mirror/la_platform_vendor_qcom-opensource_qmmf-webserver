@@ -79,7 +79,7 @@ func __create_vam_video_track(chinfo Channel) bool {
     // input vam
     v.Add("track_output", "1")
     v.Add("bitrate", "0")
-    v.Add("low_power_mode", "0")
+    v.Add("low_power_mode", "1")
 
     log.Printf("Vam createvideotrack form:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
@@ -134,7 +134,6 @@ func __switch_vam_on(w http.ResponseWriter, vamconf string, sess string,
         Resp_ret_reason(w, "Internal error")
         return
     }
-
     chinfo.VCounter += 2
     //chinfo.Status = Vam
     CMap.ChMap_Set(ChList[ch], chinfo)
@@ -145,24 +144,12 @@ func __switch_vam_on(w http.ResponseWriter, vamconf string, sess string,
 }
 
 func Switch_vam_off(chinfo Channel, sess string, ch int) {
-    if chinfo.VCounter != 1 {
-        chinfo.VCounter--
-        CMap.ChMap_Set(ChList[ch], chinfo)
-
-        for index := FR; index < MAX; index++ {
-            __update_session_vam_st(index, sess, false)
-        }
-
-        return
-    }
 
     if !__vam_off(chinfo) {
         return
     }
-
-    chinfo.VCounter--
+    chinfo.VCounter = 0
     CMap.ChMap_Set(ChList[ch], chinfo)
-
     for index := FR; index < MAX; index++ {
         Close_rtsp_proxy(index, sess)
         __update_session_vam_st(index, sess, false)
@@ -176,12 +163,11 @@ func __switch_vam_off(w http.ResponseWriter, vamconf string, sess string,
 
         chinfo.VCounter--
         CMap.ChMap_Set(ChList[ch], chinfo)
-
         Resp_ret(w, true)
         return
     }
-
     if !__vam_off(chinfo) {
+
         Resp_ret_reason(w, "Internal error")
         return
     }
@@ -551,4 +537,21 @@ func Vam_tmp_one_streaming(sessinfo Session) (Channel, int) {
     }
 
     return chinfo, ch
+}
+
+func Vam_open_streaming() (Channel, int, bool) {
+    var chinfo Channel
+    var ch int
+    var streaming bool = false
+
+    for index := 0; index < MaxChannelNum; index++ {
+        chinfo, _ = CMap.ChMap_Get(ChList[index])
+        if chinfo.VCounter != 0 {
+            ch = index
+            streaming = true
+            break
+        }
+    }
+
+    return chinfo, ch, streaming
 }
