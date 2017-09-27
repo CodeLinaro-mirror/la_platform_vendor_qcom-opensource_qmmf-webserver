@@ -110,7 +110,7 @@ const (
     TMP_IMAGE_ID_FILE = Webserver_dir + "/image_id"
 
     // tmp cameraip file
-    TMP_CAMERA_IP_FILE string = "/var/run/cameraip"
+    TMP_CAMERA_IP_FILE string = Webserver_dir + "/cameraip"
 
     // Audio config file
     AUDIO_CONFIG_FILE string = Webserver_dir + "/audio_config"
