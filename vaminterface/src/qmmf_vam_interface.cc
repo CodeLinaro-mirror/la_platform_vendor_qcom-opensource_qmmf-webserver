@@ -694,33 +694,31 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
     }
 
     Mutex::Autolock l(vam_video_queue_lock_);
-    if (vam_video_log_size_ <= 0) {
-      ALOGE("%s: video log file size <= 0", __func__);
-      return VAM_FAIL;
-    }
-
-    ssize_t q_size = AVQueueSize(vam_video_que_);
-    if (q_size <= 0) {
-      ALOGE("%s: video log buffer count <= 0", __func__);
-      return VAM_FAIL;
-    }
-
-    uint8_t *video_data = new uint8_t[vam_video_log_size_];
-    if (!video_data) {
-      ALOGE("%s: Could not allocate buffer of size %d", __func__, vam_video_log_size_);
-      return VAM_FAIL;
-    }
-
+    uint8_t *video_data = nullptr;
     uint32_t video_size = 0;
-    std::vector<AVPacket *> packets;
-    for (ssize_t i = 0; i < q_size; i++) {
-      AVPacket *p = (AVPacket *)AVQueuePopTail(vam_video_que_);
-      memcpy(&video_data[video_size], p->data, p->size);
-      video_size += p->size;
-      packets.push_back(p);
-    }
-    for (ssize_t i = 0; i < q_size; i++) {
-      AVQueuePushHead(vam_video_que_, packets[i]);
+    if (vam_video_log_size_ > 0) {
+      ssize_t q_size = AVQueueSize(vam_video_que_);
+      if (q_size <= 0) {
+        ALOGE("%s: video log buffer count <= 0", __func__);
+        return VAM_FAIL;
+      }
+
+      video_data = new uint8_t[vam_video_log_size_];
+      if (!video_data) {
+        ALOGE("%s: Could not allocate buffer of size %d", __func__, vam_video_log_size_);
+        return VAM_FAIL;
+      }
+
+      std::vector<AVPacket *> packets;
+      for (ssize_t i = 0; i < q_size; i++) {
+        AVPacket *p = (AVPacket *)AVQueuePopTail(vam_video_que_);
+        memcpy(&video_data[video_size], p->data, p->size);
+        video_size += p->size;
+        packets.push_back(p);
+      }
+      for (ssize_t i = 0; i < q_size; i++) {
+        AVQueuePushHead(vam_video_que_, packets[i]);
+      }
     }
 
     JpegFrameInfo jpeg_frame;
@@ -755,7 +753,7 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
 
     delete [] thumb_data;
     delete [] image_data;
-    delete [] video_data;
+    if (video_data) delete [] video_data;
   return VAM_OK;
 }
 
