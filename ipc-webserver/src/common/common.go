@@ -172,7 +172,7 @@ var MaxChannelNum int = 1
 var MaxRtspNum int = 1
 var MaxRtspSessNum int = 1
 var MaxRecNum int = 1
-var CameraRes int = 8294400
+var CameraRes int = 8601600
 
 type resolution_info struct {
     Width  int
