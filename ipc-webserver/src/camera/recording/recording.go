@@ -38,6 +38,7 @@ import (
     . "system/smap"
     . "camera/preview"
     . "camera/overlay"
+    "time"
 )
 
 var __recording_num int = 0
@@ -145,6 +146,42 @@ func __switch_recording_on(w http.ResponseWriter, chinfo Channel, sess string, c
     if chinfo.PCounter > 1 {
         log.Printf("Error other session preview \n")
         Resp_ret_reason(w, "The other session is preview")
+        return
+    }
+
+    // if video = 4K
+    if chinfo.VideoConf.Resolution == 0 {
+        // wait web stop websocket
+        time.Sleep(50 * time.Millisecond)
+
+        // off current preview
+        if !Preview_video_off(chinfo, sess, ch) {
+            return
+        }
+
+        chinfo, _ = CMap.ChMap_Get(ChList[ch])
+        // set video 480
+        chinfo.VideoConf.Resolution = 3
+        CMap.ChMap_Set(ChList[ch], chinfo)
+
+        // on 480 preview
+        if !Preview_video_on(sess, ch, chinfo.Stream) {
+            return
+        }
+
+        if chinfo.OverlayStatus {
+            if !Pre_overlay_on(ch) {
+                return
+            }
+        }
+
+        is4KRecording = true
+    }
+
+    // check camera res
+    if !__check_camera_res(chinfo) {
+        log.Printf("Error need camrea res \n")
+        Resp_ret_reason(w, "Resource limits")
         return
     }
 
