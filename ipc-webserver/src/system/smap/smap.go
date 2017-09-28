@@ -76,7 +76,8 @@ type Track_Id struct {
     RtspId      int
     RecordingId int
     VamId       int
-    AudioId     int
+    PreAudioId  int
+    RecAudioId  int
 }
 
 type Sess_id struct {
