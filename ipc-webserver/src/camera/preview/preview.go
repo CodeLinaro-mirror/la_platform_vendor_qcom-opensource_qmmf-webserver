@@ -352,26 +352,13 @@ func PreviewHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func Preview_video_off(chinfo Channel, sess string, ch int) bool {
-    chState := chinfo.Status
-
     log.Printf("Preview previewoff PCounter:%v \n", chinfo.PCounter)
-    // preview off
-    if chState == Preview && chinfo.PCounter != 1 {
-        // not real off
-        __update_session_preview_st(sess, false)
-        // counter --
-        chinfo.PCounter--
-        CMap.ChMap_Set(ChList[ch], chinfo)
-
-        Close_rtsp_proxy(RTSP, sess)
-
-        return true
-    }
 
     // real preview off
     if !__preview_off(chinfo) {
         return false
     }
+
     // preview counter -1
     chinfo.PCounter--
 
@@ -387,7 +374,9 @@ func Preview_video_off(chinfo Channel, sess string, ch int) bool {
     return true
 }
 
-func Preview_video_on(chinfo Channel, sess string, ch int, stream int) bool {
+func Preview_video_on(sess string, ch int, stream int) bool {
+    chinfo, _ := CMap.ChMap_Get(ChList[ch])
+
     chState := chinfo.Status
 
     log.Printf("__switch_preview_on chinfo chstate: %v \n", chState)
@@ -439,5 +428,6 @@ func Preview_video_on(chinfo Channel, sess string, ch int, stream int) bool {
     __preview_num++
     // update session status
     __update_session_preview_st(sess, true)
+
     return true
 }

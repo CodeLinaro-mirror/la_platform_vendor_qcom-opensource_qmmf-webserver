@@ -456,7 +456,7 @@ func __delete_overlay(trackid int, ovid string) bool {
 
 func __overlay_on(chinfo Channel, ch int) bool {
     // open preview overlay
-    if !Pre_overlay_on(chinfo, ch) {
+    if !Pre_overlay_on(ch) {
         return false
     }
 
@@ -640,7 +640,9 @@ func Rec_overlay_off(chinfo Channel) bool {
     return true
 }
 
-func Pre_overlay_on(chinfo Channel, ch int) bool {
+func Pre_overlay_on(ch int) bool {
+    chinfo, _ := CMap.ChMap_Get(ChList[ch])
+
     ovid, ret := __create_overlay(chinfo, chinfo.TrackIds.RtspId)
 
     if !ret {
