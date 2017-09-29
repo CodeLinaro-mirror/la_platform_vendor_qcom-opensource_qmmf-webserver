@@ -1714,7 +1714,7 @@ int32_t EnrolledFacesDB::WriteImage(const vaapi_enrollment_info *enroll_info) {
   }
 
   std::stringstream path;
-  path << images_dir_ << "/" << enroll_info->img_id;
+  path << images_dir_ << "/" << enroll_info->img_id << ".jpg";
 
   std::ofstream fs(path.str().c_str(), std::ofstream::binary | std::ofstream::app);
   for (int i = 0; i < 3; i++) {
