@@ -211,6 +211,7 @@ int32_t VAMConfigParser::ParseConfig(const char *json_config,
     size_t name_size = sizeof(result.rules[0].name);
     for (size_t i = 0; i < result.rule_size; i++) {
       result.rules[i].minimum_size = config->atomic_rules[i].min_size;
+      result.rules[i].scene_type = config->atomic_rules[i].scene_type;
       result.rules[i].sensitivity = config->atomic_rules[i].sensitivity;
       memset(result.rules[i].id, '\0', id_size);
       strncpy(result.rules[i].id, config->atomic_rules[i].id, id_size - 1);
