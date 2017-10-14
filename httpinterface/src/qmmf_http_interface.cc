@@ -243,14 +243,13 @@ class HTTPInterface : public VAMCb {
   static int32_t RaveTrackQualityChangeCbOp(void *handle, uint32_t framerate,
                                             uint32_t bitrate);
 #endif
-#if 1
+
   static int32_t AudioPlayerConnectOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerPrepareOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerStartOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerStopOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerDeleteOp(struct qmmf_module_t *module);//#####audioTrackId should be delete
   static int32_t AudioPlayerDisconnectOp(struct qmmf_module_t *module);
-#endif
 
   static int32_t CreateMultiCameraOp(struct qmmf_module_t *module,
                                      const uint32_t *camera_ids,
@@ -370,7 +369,8 @@ class HTTPInterface : public VAMCb {
   int32_t RaveExit();
 #endif
 
-  void Audiotrackcb_event(__attribute__((unused))qmmf::player::EventType event_type,
+  void Audiotrackcb_event(__attribute__((unused))uint32_t track_id,
+          __attribute__((unused))qmmf::player::EventType event_type,
           __attribute__((unused))void *event_data,
           __attribute__((unused))size_t event_data_size);
   void PlayerCb_event(__attribute__((unused))qmmf::player::EventType event_type,
@@ -1877,6 +1877,9 @@ param_type HTTPInterface::ValidateParamType(CodecParamType param) {
     case CodecParamType::kAudioVolumeParamType:
       type = kAudioVolumeParamType;
       break;
+    case CodecParamType::kAudioFluencePro:
+      type = kAudioFluencePro;
+      break;
     case CodecParamType::kDecodeOperatingRate:
       type = kDecodeOperatingRate;
       break;
@@ -1919,6 +1922,9 @@ CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
       break;
     case kAudioVolumeParamType:
       param = CodecParamType::kAudioVolumeParamType;
+      break;
+    case kAudioFluencePro:
+      param = CodecParamType::kAudioFluencePro;
       break;
     case kDecodeOperatingRate:
       param = CodecParamType::kDecodeOperatingRate;
@@ -4172,15 +4178,14 @@ int32_t HTTPInterface::AudioPlayerAcc(char * buf, int buf_size)
   return 0;
 }
 
-#if 1
-void HTTPInterface::Audiotrackcb_event(__attribute__((unused))qmmf::player::EventType event_type,
+void HTTPInterface::Audiotrackcb_event(__attribute__((unused))uint32_t track_id,
+        __attribute__((unused))qmmf::player::EventType event_type,
         __attribute__((unused))void *event_data,
         __attribute__((unused)) size_t event_data_size) {
 
   ALOGV("%s: Enter\n", __func__);
   ALOGV("%s: Exit\n",  __func__);
 }
-#endif
 
 
 void HTTPInterface::PlayerCb_event(__attribute__((unused))qmmf::player::EventType event_type,
@@ -4214,13 +4219,13 @@ int32_t HTTPInterface::AudioPlayerPrepare()
   ALOGD("%s: Enter\n", __func__);
   int ret = 0;
 
-  audio_track_cb_.event_cb = [&] (qmmf::player::EventType event_type, void *event_data, size_t event_data_size) {
-            Audiotrackcb_event(event_type, event_data,
+  audio_track_cb_.event_cb = [&] (uint32_t track_id, qmmf::player::EventType event_type, void *event_data, size_t event_data_size) {
+            Audiotrackcb_event(track_id, event_type, event_data,
             event_data_size);
             };
 
   memset(&audio_track_param_, 0x0, sizeof audio_track_param_);
-  audio_track_param_.codec       = (qmmf::player::AudioCodecType)AudioFormat::kAAC;//kAAC
+  audio_track_param_.codec       = AudioFormat::kAAC;//kAAC
   audio_track_param_.sample_rate = 48000;
   audio_track_param_.channels    = 2;
   audio_track_param_.bit_depth   = 16;
@@ -4265,7 +4270,7 @@ int32_t HTTPInterface::AudioPlayerStart()
 int32_t HTTPInterface::AudioPlayerStop()
 {
   ALOGD("%s: Enter\n", __func__);
-  auto ret = player_.Stop(false);
+  auto ret = player_.Stop();
   if (ret != NO_ERROR) {
       ALOGE("%s Failed to Stop\n", __func__);
   }
