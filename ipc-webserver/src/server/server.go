@@ -178,6 +178,7 @@ func __get_resp_vcid(resp *http.Response) int {
 
 func __parse_device_config() {
     var file_name string
+    var resType string
     if (Is360Cam()) {
         file_name = Webserver_dir + cam360_conf
     } else {
@@ -207,14 +208,24 @@ func __parse_device_config() {
             w, _ := strconv.Atoi(stringSlice[0])
             h, _ := strconv.Atoi(stringSlice[1])
 
-            AddResolutionConf(w*h)
-            AddResolutionOption(w,h)
-            AddResolutionList(v)
+            if w == 3840 {
+                resType = "4K"
+            } else if w == 1920 {
+                resType = "1080P"
+            } else if h == 720 {
+                resType = "720P"
+            } else if h == 480 {
+                resType = "480P"
+            }
+
+            AddResolutionConf(w * h)
+            AddResolutionOption(w, h)
+            AddResolutionList(resType)
         }
             stringSlice := strings.Split(DeviceConfig.VAMResolutionVal, "x")
-            w, _ := strconv.Atoi(stringSlice[0])
-            h, _ := strconv.Atoi(stringSlice[1])
-            SetVAMResolution(w,h)
+            width, _ := strconv.Atoi(stringSlice[0])
+            height, _ := strconv.Atoi(stringSlice[1])
+            SetVAMResolution(width,height)
     }
 }
 
