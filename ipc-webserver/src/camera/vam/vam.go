@@ -307,6 +307,14 @@ func __vam_config_post(w http.ResponseWriter, r *http.Request,
     vamtype := __query_vam_config_type(rawQuery)
 
     log.Printf("Vam config post type:%v \n", vamtype)
+    var isMD = false
+    if vamtype == CT {
+            isMD = Is_md_enabled(chinfo)
+            if isMD == false {
+                Resp_ret_reason(w, "Please Enable Motion Detection First")
+                return
+            }
+    }
 
     if vamtype != OC {
         if chinfo.VamConfig[vamtype].Status {
@@ -554,4 +562,19 @@ func Vam_open_streaming() (Channel, int, bool) {
     }
 
     return chinfo, ch, streaming
+}
+
+func Is_md_enabled(chinfo Channel) bool {
+    var ret bool = false
+
+    for index := 0; index < MaxChannelNum; index++ {
+        chinfo, _ = CMap.ChMap_Get(ChList[index])
+        if chinfo.VamConfig[MD].Counter > 0 {
+
+            ret = true
+            break
+        }
+    }
+    log.Printf("Is MD disable:%v \n", ret)
+    return ret
 }
