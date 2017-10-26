@@ -46,6 +46,7 @@
 
 #define DEFAULT_VAM_VIDEO_LOG_DURATION 5000
 #define VAM_VIDEO_LOG_DURATION_PROP "vam.video_log.duration"
+#define VAM_EVENT_LOG_PROP "persist.qmmf.vam.eventlog"
 
 namespace qmmf {
 
@@ -249,6 +250,7 @@ private:
   AVQueue *vam_video_que_;
   Mutex vam_video_queue_lock_;
   uint32_t vam_video_log_duration_;
+  uint32_t vam_event_log_;
   int32_t vam_video_log_size_;
   EnrolledFacesDB vam_enroll_db_;
 };
@@ -358,7 +360,6 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
   }
-
   if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
     JpegEncoderConfiguration jcfg;
     for (uint32_t i = 0; i < 3; i++) {
@@ -519,6 +520,7 @@ int32_t VAMInstance::VAMRemoveConfig(const char *json_config) {
 
 int32_t VAMInstance::InitVAM(const uint32_t session_id,
                              const uint32_t track_id) {
+  char property[PROPERTY_VALUE_MAX];
   int32_t ret = NO_ERROR;
   Mutex::Autolock l(vam_config_context_lock_);
   if (!vaapi_lib_handle) {
@@ -535,6 +537,11 @@ int32_t VAMInstance::InitVAM(const uint32_t session_id,
     ALOGE("%s: VAM enabled track with id: %d already present!\n",
           __func__, vam_context_.track_id);
     ret = INVALID_OPERATION;
+  }
+  if (property_get(VAM_EVENT_LOG_PROP, property, NULL) > 0) {
+    vam_event_log_ = atoi(property);
+  } else {
+    vam_event_log_ = 0;
   }
 
   return ret;
@@ -651,6 +658,7 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
     ret = VAM_FAIL;
     goto exit;
   }
+
 
   {
     Mutex::Autolock l(vam_config_context_lock_);
@@ -822,7 +830,10 @@ int32_t VAMInstance::VAMMetadata(struct vaapi_metadata_frame *frame) {
     return VAM_NULLPTR;
   }
 
-  vam_event_db_.InsertMeta(frame);
+  if (vam_event_log_ != 0) {
+     vam_event_db_.InsertMeta(frame);
+  }
+
   std::string metaString = getStrFromMetadataFrame(frame);
 
   int32_t ret;
@@ -860,6 +871,9 @@ int32_t VAMInstance::VAMMetadataCb(struct vaapi_metadata_frame *frame,
 int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
     if (NULL == snapshot_info || NULL == jpeg_encoder_) {
       return VAM_NULLPTR;
+    }
+    if (vam_event_log_ == 0) {
+      return VAM_OK;
     }
 
     Mutex::Autolock l(vam_video_queue_lock_);
