@@ -1663,7 +1663,7 @@ int32_t EnrolledFacesDB::OpenDB() {
   if (!db_.checkIfExisting("EnrollInfo", NULL)) {
     std::stringstream sql;
     sql << "CREATE TABLE EnrollInfo( ";
-    sql << "Id TEXT PRIMARY KEY NOT NULL, ";
+    sql << "Id TEXT NOT NULL, ";
     sql << "DisplayName TEXT, ";
     sql << "ImageId TEXT NOT NULL, ";
     sql << "Type INT, ";
