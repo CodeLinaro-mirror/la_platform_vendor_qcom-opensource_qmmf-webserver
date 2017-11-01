@@ -55,7 +55,6 @@ enum JpegEncoderFormat {
 };
 
 struct JpegEncoderConfiguration {
-  enum JpegEncoderFormat format;
   uint32_t  num_planes;
   uint32_t stride[JPEG_MAX_BUFFER_PLANES];
   uint32_t scanline[JPEG_MAX_BUFFER_PLANES];
@@ -66,6 +65,7 @@ struct JpegEncoderConfiguration {
 
 struct JpegFrameInfo {
     uint8_t *plane_addr[JPEG_MAX_BUFFER_PLANES];
+    JpegEncoderFormat format;
 };
 
 class JpegEncoder {

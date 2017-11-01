@@ -238,6 +238,7 @@ private:
 
   uint32_t vam_width_;
   uint32_t vam_height_;
+  JpegEncoderFormat vam_format_;
 
   VAMContext vam_context_;
   KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
@@ -335,6 +336,17 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
       break;
     case vaapi_format_nv12:
     case vaapi_format_nv21:
+      eInfo.img_width[0] = enroll_info.image_width;
+      eInfo.img_height[0] = enroll_info.image_height;
+      eInfo.img_pitch[0] = enroll_info.image_width;
+      eInfo.img_data[0] = enroll_info.data;
+
+      eInfo.img_width[1] = enroll_info.image_width;
+      eInfo.img_height[1] = enroll_info.image_height / 2;
+      eInfo.img_pitch[1] = enroll_info.image_width;
+      eInfo.img_data[1] = enroll_info.data + enroll_info.image_width *
+                                             enroll_info.image_height;
+      break;
     case vaapi_format_yv12:
       //TODO: Add support for additional pixelformats
     default:
@@ -349,20 +361,40 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
 
   if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
     JpegEncoderConfiguration jcfg;
-    jcfg.width[0] = enroll_info.image_width;
-    jcfg.height[0] = enroll_info.image_height;
-    jcfg.stride[0] = enroll_info.image_width;
-    jcfg.scanline[0] = (enroll_info.image_height + 7) & (~7);
+    for (uint32_t i = 0; i < 3; i++) {
+      jcfg.width[i] = eInfo.img_width[i];
+      jcfg.height[i] = eInfo.img_height[i];
+      jcfg.stride[i] = eInfo.img_pitch[i];
+      jcfg.scanline[i] = eInfo.img_height[i];
+    }
     jcfg.num_planes = 2;
     jcfg.quality = 95;
-    jcfg.format = JpegEncoderFormat::NV12;
+
     JpegEncoder encoder(&jcfg);
 
-    struct JpegFrameInfo encInfo = { 0 };
-    size_t chromaSize = jcfg.stride[0] * jcfg.scanline[0] / 2;
-    encInfo.plane_addr[0] = enroll_info.data;
-    encInfo.plane_addr[1] = new uint8_t[chromaSize];
-    memset(encInfo.plane_addr[1], 0x7F, chromaSize);
+    struct JpegFrameInfo encInfo;
+    encInfo.plane_addr[0] = eInfo.img_data[0];
+
+    switch(eInfo.img_format) {
+      case vaapi_format_nv12:
+        encInfo.format = JpegEncoderFormat::NV12;
+        break;
+      case vaapi_format_nv21:
+        encInfo.format = JpegEncoderFormat::NV21;
+        break;
+      default:
+        ALOGE("%s: Image format not supported by JPEG encoder %d",
+              __func__, eInfo.img_format);
+        return BAD_VALUE;
+    }
+
+    if (eInfo.img_data[1]) {
+      encInfo.plane_addr[1] = eInfo.img_data[1];
+    } else {
+      size_t chromaSize = jcfg.stride[0] * jcfg.scanline[0] / 2;
+      encInfo.plane_addr[1] = new uint8_t[chromaSize];
+      memset(encInfo.plane_addr[1], 0x7F, chromaSize);
+    }
 
     size_t eJpegSize;
     vaapi_enrollment_info e = eInfo;
@@ -370,7 +402,9 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
     e.img_width[0] = e.img_pitch[0] = eJpegSize;
     e.img_height[0] = 1;
 
-    delete [] encInfo.plane_addr[1];
+    if (!eInfo.img_data[1]) {
+      delete [] encInfo.plane_addr[1];
+    }
 
     if (vam_enroll_db_.Insert(&e) != SQLITE_OK) {
       ALOGE("%s: could not save enroll info in global database", __func__);
@@ -603,19 +637,6 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
   }
   jpeg_cfg.num_planes = meta_data.num_planes;
   jpeg_cfg.quality = 95;
-  switch (meta_data.format) {
-  case BufferFormat::kNV12:
-    jpeg_cfg.format = JpegEncoderFormat::NV12;
-    break;
-  case BufferFormat::kNV21:
-    jpeg_cfg.format = JpegEncoderFormat::NV21;
-    break;
-  default:
-    jpeg_cfg.format = JpegEncoderFormat::UNKNOWN;
-    ALOGE("%s: unknown buffer format (%d) passed to JPEG encoder.",
-            __func__, (int)meta_data.format);
-    break;
-  }
 
   jpeg_encoder_ = new JpegEncoder(&jpeg_cfg);
   if (!jpeg_encoder_) {
@@ -676,11 +697,18 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
 
       switch (camera_meta.format) {
         case BufferFormat::kNV12:
+          buffer_info.frame_l_data[0] = (uint8_t *) iter.data;
+          buffer_info.frame_l_data[1] = ((uint8_t *) iter.data) +
+              (camera_meta.plane_info[0].stride *
+                  camera_meta.plane_info[0].scanline);
+          vam_format_ = JpegEncoderFormat::NV12;
+          break;
         case BufferFormat::kNV21:
           buffer_info.frame_l_data[0] = (uint8_t *) iter.data;
           buffer_info.frame_l_data[1] = ((uint8_t *) iter.data) +
               (camera_meta.plane_info[0].stride *
                   camera_meta.plane_info[0].scanline);
+          vam_format_ = JpegEncoderFormat::NV21;
           break;
         case BufferFormat::kBLOB:// These don't seem supported
         case BufferFormat::kRAW10:// by VAM currently!
@@ -863,6 +891,7 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
     }
 
     JpegFrameInfo jpeg_frame;
+    jpeg_frame.format = vam_format_;
     for (uint32_t i = 0; i < JPEG_MAX_BUFFER_PLANES; i++) {
       jpeg_frame.plane_addr[i] = snapshot_info->img_data[i];
     }
