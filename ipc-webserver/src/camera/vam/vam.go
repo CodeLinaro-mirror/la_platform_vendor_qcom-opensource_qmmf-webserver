@@ -31,7 +31,6 @@ package vam
 
 import (
     . "common"
-    "encoding/json"
     "io/ioutil"
     "log"
     "net/http"
@@ -46,6 +45,7 @@ const (
     __vam_config_URL        string = "http://127.0.0.1:4000/vamconfig"
     __vam_remove_config_URL string = "http://127.0.0.1:4000/vamremoveconfig"
     __vam_enroll_URL        string = "http://127.0.0.1:4000/vamenroll"
+    __vam_disenroll_URL     string = "http://127.0.0.1:4000/vamdisenroll"
 )
 
 type RespVamURL struct {
@@ -457,16 +457,6 @@ func VamRemoveConfigHandler(w http.ResponseWriter, r *http.Request) {
     }
 }
 
-func __save_enroll_id() {
-    m := &EnrollIdParams{
-        VamEnrollId: EnrollId,
-    }
-
-    j, _ := json.Marshal(m)
-
-    Save_file(ENROLL_ID_FILE, j)
-}
-
 func __vam_enroll_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
     // check state
     log.Printf("Vam get channel vcounter:%v \n", chinfo.VCounter)
@@ -482,23 +472,41 @@ func __vam_enroll_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
         panic("error")
     }
 
-    // id + 1
-    EnrollId++
-
-    enroll_params := string(body) + "&" + "vam_enroll_image_id=" + strconv.Itoa(EnrollId)
-
-    data := ioutil.NopCloser(strings.NewReader(enroll_params))
+    data := ioutil.NopCloser(strings.NewReader(string(body)))
 
     resp := Http_post(__vam_enroll_URL, data)
 
     if !Get_resp_ret(resp) {
-        // If fail -1
-        EnrollId--
-        Resp_ret_reason(w, "Internal error")
+        Resp_ret_reason(w, "Enroll request failed")
         return
     }
-    // save file
-    __save_enroll_id()
+
+    Resp_ret(w, true)
+}
+
+func __vam_disenroll_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
+    // check state
+    log.Printf("Vam get channel vcounter:%v \n", chinfo.VCounter)
+
+    if chinfo.VCounter == 0 {
+        Resp_ret_reason(w, "Please open FR first")
+        return
+    }
+
+    body, err := ioutil.ReadAll(r.Body)
+
+    if err != nil {
+        panic("error")
+    }
+
+    data := ioutil.NopCloser(strings.NewReader(string(body)))
+
+    resp := Http_post(__vam_disenroll_URL, data)
+
+    if !Get_resp_ret(resp) {
+        Resp_ret_reason(w, "Disenroll request failed")
+        return
+    }
 
     Resp_ret(w, true)
 }
@@ -520,6 +528,26 @@ func VamEnrollHandler(w http.ResponseWriter, r *http.Request) {
             return
         }
         __vam_enroll_post(w, r, chinfo)
+    }
+}
+
+func VamDisEnrollHandler(w http.ResponseWriter, r *http.Request) {
+    sess, ok := CheckSession(r)
+    if !ok {
+        Resp_ret(w, false)
+        return
+    }
+
+    sessinfo, ok := SMap.Get(sess)
+
+    chinfo, _ := Vam_tmp_one_streaming(sessinfo)
+
+    if r.Method == "POST" {
+        if !sessinfo.ProxyConf[FR].Status {
+            Resp_ret(w, false)
+            return
+        }
+        __vam_disenroll_post(w, r, chinfo)
     }
 }
 
