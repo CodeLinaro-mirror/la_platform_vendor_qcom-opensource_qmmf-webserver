@@ -1400,7 +1400,7 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
     if (NAME_NOT_FOUND == idx) {
       cameras_.add(camera_id, start_parms);
     } else {
-      cameras_.replaceValueAt(idx, start_parms);
+      cameras_.replaceValueFor(camera_id, start_parms);
     }
   }
 
@@ -2527,7 +2527,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
     Mutex::Autolock lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
-      rtsp_ctx = rtsp_servers_.valueAt(idx);
+      rtsp_ctx = rtsp_servers_.editValueFor(session_id);
     } else {
       ALOGE("%s: RTSP server context missing!\n", __func__);
       return NO_INIT;
@@ -2605,7 +2605,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
 
   {
     Mutex::Autolock lock(rtsp_mutex_);
-    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+    rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
   }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
   return NO_ERROR;
@@ -2626,7 +2626,7 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id) {
     }
     ALOGD("%s: session_id:%d rtps server idx:%d ", __func__,
       session_id, idx);
-    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    rtsp_ctx = rtsp_servers_.editValueFor(session_id);
   }
 
   if (nullptr != rtsp_ctx.rtsp_server) {
@@ -2644,7 +2644,7 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id) {
 
   {
     Mutex::Autolock lock(rtsp_mutex_);
-    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+    rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     ALOGD("%s: session_id:%d rtsp_servers_.size=%d", __func__,
         session_id, rtsp_servers_.size());
   }
@@ -2928,7 +2928,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
     Mutex::Autolock lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
-      rtsp_ctx = rtsp_servers_.valueAt(idx);
+      rtsp_ctx = rtsp_servers_.editValueFor(session_id);
       if (nullptr != rtsp_ctx.rtsp_video_queue) {
         ALOGE("%s: Video stream already present in the RTSP session!\n",
               __func__);
@@ -2975,7 +2975,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
   {
     Mutex::Autolock lock(rtsp_mutex_);
     if (NAME_NOT_FOUND != idx) {
-      rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+      rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     } else {
       rtsp_servers_.add(session_id, rtsp_ctx);
     }
@@ -2998,7 +2998,7 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
       return BAD_VALUE;
     }
     ALOGD("%s: session_id:%d rtps server idx:%d", __func__, session_id, idx);
-    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    rtsp_ctx = rtsp_servers_.editValueFor(session_id);
   }
 
   if ((nullptr == rtsp_ctx.rtsp_video_queue) &&
@@ -3031,7 +3031,7 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
   }
   {
     Mutex::Autolock lock(rtsp_mutex_);
-    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+    rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     ALOGD("%s: session_id:%d rtsp_servers_.size:%d", __func__,
         session_id, rtsp_servers_.size());
   }
@@ -3051,7 +3051,7 @@ int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
       ALOGE("%s: No RTSP session found!\n", __func__);
       return BAD_VALUE;
     }
-    rtsp_ctx = rtsp_servers_.valueAt(idx);
+    rtsp_ctx = rtsp_servers_.editValueFor(session_id);
   }
 
   if (nullptr == rtsp_ctx.rtsp_audio_queue) {
@@ -3069,7 +3069,7 @@ int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
 
   {
     Mutex::Autolock lock(rtsp_mutex_);
-    rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+    rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
   }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
   return NO_ERROR;
@@ -3101,7 +3101,7 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
     Mutex::Autolock lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
-      rtsp_ctx = rtsp_servers_.valueAt(idx);
+      rtsp_ctx = rtsp_servers_.editValueFor(session_id);
       if (nullptr != rtsp_ctx.rtsp_audio_queue) {
         ALOGE("%s: Audio stream already present in the RTSP session!\n",
               __func__);
@@ -3142,7 +3142,7 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
   {
     Mutex::Autolock lock(rtsp_mutex_);
     if (NAME_NOT_FOUND != idx) {
-      rtsp_servers_.replaceValueAt(idx, rtsp_ctx);
+      rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     } else {
       rtsp_servers_.add(session_id, rtsp_ctx);
     }
