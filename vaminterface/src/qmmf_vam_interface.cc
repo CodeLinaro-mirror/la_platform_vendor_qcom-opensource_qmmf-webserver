@@ -1437,22 +1437,36 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
         break;
       case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE: {
-        ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
-        if (!ret) {
-          int32_t ret1 = vam_enroll_db_.Remove(params->id);
-          int32_t ret2 = vaapi_disenroll_obj(vaapi_event_face_recognized, params->id);
-          if (ret1 || ret2) {
+        std::vector<std::string> image_ids;
+
+        if (vam_enroll_db_.IsFeatureId(params->id)) {
+          vam_enroll_db_.GetImageIdsFromFeatureId(params->id, &image_ids);
+        } else {
+            image_ids.push_back(params->id);
+        }
+
+        for (size_t i = 0; i < image_ids.size(); i++) {
+          ret = vam_enroll_db_.GetEnrollInfo(image_ids[i].c_str(),
+                                             &eInfo,
+                                             true);
+          if (!ret) {
+            int32_t ret1 = vam_enroll_db_.Remove(image_ids[i].c_str());
+            int32_t ret2 = vaapi_disenroll_obj(vaapi_event_face_recognized,
+                                               image_ids[i].c_str());
+
             if (ret1) {
               ret = vaapi_enroll_obj(vaapi_event_face_recognized, &eInfo);
               ALOGE("%s: putting back enroll info to local FR DB due to error: %d",
                     __func__, ret1);
-            } else {
+            }
+            if (ret2) {
               ret = vam_enroll_db_.Insert(&eInfo);
               ALOGE("%s: putting back enroll info to global DB due to error: %d",
                     __func__, ret2);
             }
+
+            delete [] eInfo.img_data[0];
           }
-          delete [] eInfo.img_data[0];
         }
         break;
       }
