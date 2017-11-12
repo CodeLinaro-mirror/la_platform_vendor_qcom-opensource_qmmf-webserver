@@ -29,8 +29,10 @@
 
 #define LOG_TAG "HTTPInterface"
 
+#ifndef DISABLE_DISPLAY
 #include <qmmf-sdk/qmmf_display.h>
 #include <qmmf-sdk/qmmf_display_params.h>
+#endif
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf-sdk/qmmf_recorder_extra_param.h>
 #include <qmmf-sdk/qmmf_recorder_extra_param_tags.h>
@@ -84,6 +86,7 @@ using namespace muxinterface;
 using namespace vaminterface;
 using namespace std;
 
+#ifndef DISABLE_DISPLAY
 using ::qmmf::display::DisplayEventType;
 using ::qmmf::display::DisplayType;
 using ::qmmf::display::Display;
@@ -93,6 +96,7 @@ using ::qmmf::display::SurfaceParam;
 using ::qmmf::display::SurfaceConfig;
 using ::qmmf::display::SurfaceBlending;
 using ::qmmf::display::SurfaceFormat;
+#endif
 
 typedef struct RTSPContext_t {
     RtspServerInterface *rtsp_server;
@@ -321,6 +325,7 @@ class HTTPInterface : public VAMCb {
                           qmmf_muxer_init &init_params);
   int32_t AddAudMuxParmsLocked(const qmmf_audio_track_param &audio);
   int32_t RemoveAudMuxParmsLocked(uint32_t session_id);
+#ifndef DISABLE_DISPLAY
   int32_t AddVidDisplayLocked(DisplayType display_type, qmmf_video_track_param track_parms);
   int32_t RemoveVidDisplayLocked(DisplayType display_type);
   void DisplayCallbackHandler(DisplayEventType event_type,
@@ -328,6 +333,7 @@ class HTTPInterface : public VAMCb {
   void DisplayVSyncHandler(int64_t time_stamp);
   void PushFrameToDisplay(BufferDescriptor& buffer,
     CameraBufferMetaData& meta_data);
+#endif
   int32_t getAVCProfileLevel(const VideoTrackCreateParam &video,
                              uint8_t &level, uint8_t &profile);
   int32_t getHEVCProfileLevel(const VideoTrackCreateParam &video,
@@ -424,12 +430,14 @@ class HTTPInterface : public VAMCb {
   VAMInterface *vam_interface_;
   qmmf_video_track_param vam_video_log_params_;
 
+#ifndef DISABLE_DISPLAY
   Display* display_;
   uint32_t surface_id_;
   SurfaceParam surface_param_;
   SurfaceBuffer surface_buffer_;
   bool display_started_;
   uint32_t dsi_counter_ = 0;
+#endif
   static const char kMuxedFileName[];
   static const AVCProfileMap kAVCMuxerProfiles[];
   static const AVCLevelMap kAVCMuxerLevels[];
@@ -1755,6 +1763,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
         goto exit;
       }
       break;
+#ifndef DISABLE_DISPLAY
     case TRACK_OUT_DSI:
       if (dsi_counter_ > 0) {
         ALOGE("%s: Only one DSI track is allowed!\n", __func__);
@@ -1770,6 +1779,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       }
       dsi_counter_++;
       break;
+#endif
     case TRACK_OUTPUT_EVENT_LOGGER: // Do Nothing
       break;
     default:
@@ -1881,6 +1891,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         ALOGE("%s: Failed to remote video track from muxer!\n", __func__);
       }
       break;
+#ifndef DISABLE_DISPLAY
     case TRACK_OUT_DSI:
       if (display_started_ == 1) {
         ret = RemoveVidDisplayLocked(DisplayType::kPrimary);
@@ -1890,6 +1901,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
         dsi_counter_--;
       }
       break;
+#endif
     case TRACK_OUTPUT_EVENT_LOGGER: // Do Nothing
       break;
     default:
@@ -2637,7 +2649,7 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id) {
           session_id);
       return idx;
     }
-    ALOGD("%s: session_id:%d rtps server idx:%d ", __func__,
+    ALOGD("%s: session_id:%d rtps server idx:%zd ", __func__,
       session_id, idx);
     rtsp_ctx = rtsp_servers_.editValueFor(session_id);
   }
@@ -2814,6 +2826,7 @@ int32_t HTTPInterface::getHEVCProfileLevel(const VideoTrackCreateParam &video,
   return NO_ERROR;
 }
 
+#ifndef DISABLE_DISPLAY
 int32_t HTTPInterface::AddVidDisplayLocked(DisplayType display_type,
                                            qmmf_video_track_param track_parms) {
   ALOGD("%s: Enter", __func__);
@@ -2927,6 +2940,7 @@ void HTTPInterface::PushFrameToDisplay(BufferDescriptor& buffer,
     ALOGE("%s DequeueSurfaceBuffer Failed!!", __func__);
   }
 }
+#endif
 
 int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
                                           uint32_t track_id,
@@ -3010,7 +3024,7 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
       ALOGE("%s: No RTSP session found!\n", __func__);
       return BAD_VALUE;
     }
-    ALOGD("%s: session_id:%d rtps server idx:%d", __func__, session_id, idx);
+    ALOGD("%s: session_id:%d rtps server idx:%zd", __func__, session_id, idx);
     rtsp_ctx = rtsp_servers_.editValueFor(session_id);
   }
 
@@ -4113,6 +4127,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
       }
     }
       break;
+#ifndef DISABLE_DISPLAY
     case TRACK_OUT_DSI:
       if (!display_started_)
         break;
@@ -4126,6 +4141,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
          }
        }
        break;
+#endif
     case TRACK_OUTPUT_EVENT_LOGGER:
     {
       vam_interface_->ProcessVLogBuffers(buffers);
@@ -4367,7 +4383,11 @@ int32_t HTTPInterface::InitUdpServer()
   server_addr.sin_family = AF_INET;
   server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
   server_addr.sin_port = htons(PORT_NUM);
-  ret = bind(sockfd, (struct sockaddr *)(&server_addr), sizeof(server_addr));
+#ifdef ANDROID_O_OR_ABOVE
+   ret = ::bind(sockfd, (struct sockaddr *)(&server_addr), sizeof(server_addr));
+#else
+   ret = bind(sockfd, (struct sockaddr *)(&server_addr), sizeof(server_addr));
+#endif
 
   if (ret != 0) {
       ALOGE("server : can't bind socket\n");

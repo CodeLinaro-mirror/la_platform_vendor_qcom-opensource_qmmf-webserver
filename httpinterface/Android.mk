@@ -14,7 +14,6 @@ include $(QMMF_WEBSERVER_TOP_SRCDIR)/common.mk
 
 LOCAL_C_INCLUDES += $(TOP)/hardware/qcom/camera/QCamera2/HAL3
 LOCAL_C_INCLUDES += $(TOP)/system/media/camera/include
-LOCAL_C_INCLUDES += $(QMMF_SDK_TOP_SRCDIR)/common/avqueue
 LOCAL_C_INCLUDES += $(TOP)/external/live555/liveMedia/include
 LOCAL_C_INCLUDES += $(TOP)/external/live555/groupsock/include
 LOCAL_C_INCLUDES += $(TOP)/external/live555/UsageEnvironment/include
@@ -30,7 +29,10 @@ LOCAL_SHARED_LIBRARIES += libqmmf_mux_interface
 LOCAL_SHARED_LIBRARIES += libqmmf_vam_interface
 LOCAL_SHARED_LIBRARIES += libcamera_client
 LOCAL_SHARED_LIBRARIES += libqmmf_recorder_client
+ifneq ($(DISABLE_DISPLAY),1)
 LOCAL_SHARED_LIBRARIES += libqmmf_display_client
+endif
+LOCAL_SHARED_LIBRARIES += libqmmf_player_client
 
 LOCAL_MODULE = libhttp_interface
 
@@ -47,6 +49,10 @@ LOCAL_SRC_FILES := gtest/qmmf_http_interface_gtest.cc
 LOCAL_SHARED_LIBRARIES += libhttp_interface
 
 LOCAL_MODULE = qmmf_http_interface_gtest
+
+ifeq ($(LOCAL_VENDOR_MODULE),true)
+LOCAL_VENDOR_MODULE := false
+endif
 
 include $(BUILD_NATIVE_TEST)
 
