@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016,2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -27,7 +27,9 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+#ifndef ANDROID_O_OR_ABOVE
 #include <QCamera3VendorTags.h>
+#endif
 #include "qmmf_camera_configuration.h"
 
 namespace qmmf {
@@ -35,7 +37,9 @@ namespace qmmf {
 namespace httpinterface {
 
 using namespace android;
+#ifndef ANDROID_O_OR_ABOVE
 using namespace qcamera;
+#endif
 
 const char CameraConfiguration::kModeOff[] = "off";
 const char CameraConfiguration::kModeOn[] = "on";
@@ -147,6 +151,7 @@ int32_t CameraConfiguration::SetNRMode(const char *mode, CameraMetadata &meta) {
 }
 
 void CameraConfiguration::InitSupportedHDRModes() {
+#ifndef ANDROID_O_OR_ABOVE
   camera_metadata_entry_t entry;
 
   String8 hdr_modes_supported;
@@ -177,6 +182,7 @@ void CameraConfiguration::InitSupportedHDRModes() {
       }
     }
   }
+#endif
 }
 
 int32_t CameraConfiguration::SetHDRMode(const char *mode, CameraMetadata &meta) {
@@ -191,6 +197,9 @@ int32_t CameraConfiguration::SetHDRMode(const char *mode, CameraMetadata &meta) 
     return BAD_VALUE;
   }
 
+#ifdef ANDROID_O_OR_ABOVE
+  (void)(meta);
+#else
   ssize_t idx = hdr_parms_to_mode_.indexOfKey(String8(mode));
   if (NAME_NOT_FOUND != idx) {
     int32_t mode = hdr_parms_to_mode_.valueAt(idx);
@@ -199,13 +208,13 @@ int32_t CameraConfiguration::SetHDRMode(const char *mode, CameraMetadata &meta) 
     ALOGE("%s: HDR mode: %s not found in supported modes!\n", __func__, mode);
     return NAME_NOT_FOUND;
   }
-
+#endif
   return NO_ERROR;
 }
 
 void CameraConfiguration::InitSupportedIRModes() {
+#ifndef ANDROID_O_OR_ABOVE
   camera_metadata_entry_t entry;
-
   String8 ir_modes_supported;
   ir_parms_to_mode_.clear();
   if (static_info_.exists(QCAMERA3_IR_AVAILABLE_MODES)) {
@@ -234,6 +243,7 @@ void CameraConfiguration::InitSupportedIRModes() {
       }
     }
   }
+#endif
 }
 
 int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
@@ -248,6 +258,9 @@ int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
     return BAD_VALUE;
   }
 
+#ifdef ANDROID_O_OR_ABOVE
+  (void)(meta);
+#else
   ssize_t idx = ir_parms_to_mode_.indexOfKey(String8(mode));
   if (NAME_NOT_FOUND != idx) {
     int32_t mode = ir_parms_to_mode_.valueAt(idx);
@@ -256,7 +269,7 @@ int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
     ALOGE("%s: IR mode: %s not found in supported modes!\n", __func__, mode);
     return NAME_NOT_FOUND;
   }
-
+#endif
   return NO_ERROR;
 }
 

@@ -60,6 +60,7 @@ typedef int32_t (*vaapi_set_config_t)(struct vaapi_configuration *);
 typedef int32_t (*vaapi_del_config_t)(struct vaapi_configuration *);
 typedef int32_t (*vaapi_enroll_obj_t)(vaapi_event_type,
                                       vaapi_enrollment_info *);
+typedef int32_t (*vaapi_disenroll_obj_t)(vaapi_event_type, const char*);
 typedef int32_t (*vaapi_run_t)();
 typedef int32_t (*vaapi_stop_t)();
 typedef int32_t (*vaapi_process_t)(struct vaapi_frame_info *);
@@ -84,12 +85,17 @@ typedef int32_t (*vaapi_convert_event_to_json_t)(
                                     const struct vaapi_event *,
                                     char *,
                                     uint32_t);
+typedef std::string (*getStrFromEvent_t)(const vaapi_event *);
+typedef std::string (*getStrFromMetadataFrame_t)(const vaapi_metadata_frame *);
+typedef std::string (*getStrFromRule_t)(const vaapi_rule *);
+typedef std::string (*getStrFromEnrollInfo_t)(const vaapi_enrollment_info *);
 
 vaapi_init_t                        vaapi_init = nullptr;
 vaapi_deinit_t                      vaapi_deinit = nullptr;
 vaapi_set_config_t                  vaapi_set_config = nullptr;
 vaapi_del_config_t                  vaapi_del_config = nullptr;
 vaapi_enroll_obj_t                  vaapi_enroll_obj = nullptr;
+vaapi_disenroll_obj_t               vaapi_disenroll_obj = nullptr;
 vaapi_run_t                         vaapi_run = nullptr;
 vaapi_stop_t                        vaapi_stop = nullptr;
 vaapi_process_t                     vaapi_process = nullptr;
@@ -100,6 +106,10 @@ vaapi_register_frame_processed_cb_t vaapi_register_frame_processed_cb = nullptr;
 vaapi_is_event_type_supported_t     vaapi_is_event_type_supported = nullptr;
 vaapi_convert_metadata_to_json_t    vaapi_convert_metadata_to_json = nullptr;
 vaapi_convert_event_to_json_t       vaapi_convert_event_to_json = nullptr;
+getStrFromEvent_t                   getStrFromEvent = nullptr;
+getStrFromMetadataFrame_t           getStrFromMetadataFrame = nullptr;
+getStrFromRule_t                    getStrFromRule = nullptr;
+getStrFromEnrollInfo_t              getStrFromEnrollInfo = nullptr;
 void *vaapi_lib_handle = nullptr;
 
 void initVaapiLib() {
@@ -122,6 +132,7 @@ void initVaapiLib() {
   vaapi_set_config = (vaapi_set_config_t)dlsym(lptr, "vaapi_set_config");
   vaapi_del_config = (vaapi_del_config_t)dlsym(lptr, "vaapi_del_config");
   vaapi_enroll_obj = (vaapi_enroll_obj_t)dlsym(lptr, "vaapi_enroll_obj");
+  vaapi_disenroll_obj = (vaapi_disenroll_obj_t)dlsym(lptr, "vaapi_disenroll_obj");
   vaapi_run = (vaapi_run_t)dlsym(lptr, "vaapi_run");
   vaapi_stop = (vaapi_stop_t)dlsym(lptr, "vaapi_stop");
   vaapi_process = (vaapi_process_t)dlsym(lptr, "vaapi_process");
@@ -141,11 +152,17 @@ void initVaapiLib() {
   vaapi_convert_event_to_json = (vaapi_convert_event_to_json_t)dlsym(lptr,
                                           "vaapi_convert_event_to_json");
 
+  getStrFromEvent = (getStrFromEvent_t)dlsym(lptr, "getStrFromEvent");
+  getStrFromMetadataFrame = (getStrFromMetadataFrame_t)dlsym(lptr, "getStrFromMetadataFrame");
+  getStrFromRule = (getStrFromRule_t)dlsym(lptr, "getStrFromRule");
+  getStrFromEnrollInfo = (getStrFromEnrollInfo_t)dlsym(lptr, "getStrFromEnrollInfo");
+
   if (vaapi_init                        &&
       vaapi_deinit                      &&
       vaapi_set_config                  &&
       vaapi_del_config                  &&
       vaapi_enroll_obj                  &&
+      vaapi_disenroll_obj               &&
       vaapi_run                         &&
       vaapi_stop                        &&
       vaapi_process                     &&
@@ -155,7 +172,11 @@ void initVaapiLib() {
       vaapi_register_frame_processed_cb &&
       vaapi_is_event_type_supported     &&
       vaapi_convert_event_to_json       &&
-      vaapi_convert_metadata_to_json) {
+      vaapi_convert_metadata_to_json    &&
+      getStrFromEvent                   &&
+      getStrFromMetadataFrame           &&
+      getStrFromRule                    &&
+      getStrFromEnrollInfo) {
     vaapi_lib_handle = lptr;
   } else {
     dlclose(lptr);
@@ -1518,7 +1539,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       }
   }
 
-  for (uint32_t i; i < event_res.size(); i++) {
+  for (uint32_t i = 0; i < event_res.size(); i++) {
       if (event_res[i] == SQLITE_OK) {
           ret = SQLITE_OK;
           break;

@@ -12,7 +12,6 @@ include $(CLEAR_VARS)
 
 include $(QMMF_WEBSERVER_TOP_SRCDIR)/common.mk
 
-LOCAL_C_INCLUDES += $(QMMF_SDK_TOP_SRCDIR)/common/avqueue
 LOCAL_C_INCLUDES += $(TOP)/external/live555/liveMedia/include
 LOCAL_C_INCLUDES += $(TOP)/external/live555/groupsock/include
 LOCAL_C_INCLUDES += $(TOP)/external/live555/UsageEnvironment/include
