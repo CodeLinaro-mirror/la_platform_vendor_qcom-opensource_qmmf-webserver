@@ -1755,12 +1755,14 @@ exit:
 
 int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
                                         uint32_t track_id) {
-  Mutex::Autolock l(lock_);
+
   auto ret = recorder_.DeleteVideoTrack(session_id, track_id);
   if (NO_ERROR != ret) {
     ALOGE("%s: Unable to delete video track: %d\n", __func__, ret);
     return ret;
   }
+
+  Mutex::Autolock l(lock_);
   session_map_.removeItem(track_id);
   ssize_t idx = video_tracks_.indexOfKey(track_id);
   if (0 <= idx) {
