@@ -190,6 +190,7 @@ func __parse_device_config() {
         file_name = Webserver_dir + camIP_conf
     }
 
+    ClearResolutionData()
     if Exist(file_name) {
         body, err := ioutil.ReadFile(file_name)
 
