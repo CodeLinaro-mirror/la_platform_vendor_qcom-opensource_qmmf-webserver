@@ -642,6 +642,12 @@ func SetVAMResolution(width int, height int) {
     VAMResolution = resolution_info{width,height}
 }
 
+func ClearResolutionData() {
+    ResolutionOption = []resolution_info{}
+    ResolutionConf = []int{}
+    ResolutionList = []string{}
+}
+
 func Save_file(path string, body []byte) {
     f, err := os.Create(path)
 
