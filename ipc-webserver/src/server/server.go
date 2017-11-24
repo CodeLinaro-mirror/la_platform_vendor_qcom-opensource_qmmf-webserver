@@ -42,14 +42,14 @@ volatile uint32_t camera_mode_;
 
 uint32_t camera_mode() {
   char prop[PROPERTY_VALUE_MAX];
-  property_get("persist.qmmf.ipcweb.camtype", prop, 0);
+  property_get("persist.qmmf.ipcweb.camtype", prop, "0");
   camera_mode_ = atoi (prop);
   return camera_mode_;
 }
 
 int32_t get_wifi_mode(void) {
     char prop[2];
-    property_get("persist.qmmf.ws.wifi.ap.mode", prop, 0);
+    property_get("persist.qmmf.ws.wifi.ap.mode", prop, "0");
     return atoi(prop);
 }
 */
