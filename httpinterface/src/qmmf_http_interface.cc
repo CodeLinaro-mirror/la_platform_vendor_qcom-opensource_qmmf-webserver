@@ -2023,7 +2023,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       break;
     case CODEC_AAC:
       audio_track_params.format = AudioFormat::kAAC;
-      audio_track_params.codec_params.aac.format = AACFormat::kADTS;
+      audio_track_params.codec_params.aac.format = AACFormat::kMP4FF;
       audio_track_params.codec_params.aac.mode = AACMode::kAALC;
       audio_track_params.codec_params.aac.bit_rate = track_parms.bitrate;
       break;
