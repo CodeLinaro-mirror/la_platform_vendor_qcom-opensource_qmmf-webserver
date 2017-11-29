@@ -511,27 +511,6 @@ func __sync_media_conf() {
     }
 }
 
-func __sync_enroll_id() {
-    if Exist(ENROLL_ID_FILE) {
-        body, err := ioutil.ReadFile(ENROLL_ID_FILE)
-
-        if err != nil {
-            panic(err)
-        }
-
-        if len(body) == 0 {
-            log.Printf("Error enroll id file is null\n")
-            return
-        }
-
-        js, err := simplejson.NewJson(body)
-
-        EnrollId, _ = js.Get("enroll_id").Int()
-
-        log.Printf("EnrollId is %v\n", EnrollId)
-    }
-}
-
 func __sync_image_id() {
     if Exist(IMAGE_ID_FILE) {
         body, err := ioutil.ReadFile(IMAGE_ID_FILE)
@@ -671,8 +650,6 @@ func InitCamera() {
     __sync_wifi_config()
     // sync media conf
     __sync_media_conf()
-    // sync vam enroll id
-    __sync_enroll_id()
     // sync image id
     __sync_image_id()
     // sync video id
