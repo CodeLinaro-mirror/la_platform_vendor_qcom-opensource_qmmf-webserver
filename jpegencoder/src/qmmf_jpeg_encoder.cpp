@@ -37,6 +37,7 @@ namespace jpegencoder {
 JpegEncoder::JpegEncoder(struct JpegEncoderConfiguration *params) :
     tmpRowBuf_(nullptr) {
   cfg_ = *params;
+  cfg_.width[0] &= ~1;
   tmpRowBuf_ = new uint8_t[cfg_.width[0] * 3];
 }
 
@@ -82,6 +83,13 @@ void *JpegEncoder::Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size, float
 
   uint32_t i, j;
   uint32_t offsetY, offsetCrCb;
+  uint32_t crIdx, cbIdx;
+
+  if (pFrame->format == JpegEncoderFormat::NV12) {
+      crIdx = 0; cbIdx = 1;
+  } else {
+      crIdx = 1; cbIdx = 0;
+  }
 
   jpeg_start_compress(&cinfo, TRUE);
   while (cinfo.next_scanline < cinfo.image_height) {
@@ -89,12 +97,12 @@ void *JpegEncoder::Encode(struct JpegFrameInfo *pFrame, size_t *jpeg_size, float
       offsetCrCb = (step * cinfo.next_scanline / 2) * cfg_.stride[0];
       for (i = 0, j = 0; i < cfg_.width[0]; i += 2 * step, j += 6) {
           tmpRowBuf_[j + 0] = pFrame->plane_addr[0][offsetY + i];
-          tmpRowBuf_[j + 1] = pFrame->plane_addr[1][offsetCrCb + i];
-          tmpRowBuf_[j + 2] = pFrame->plane_addr[1][offsetCrCb + i + 1];
+          tmpRowBuf_[j + 1] = pFrame->plane_addr[1][offsetCrCb + i + crIdx];
+          tmpRowBuf_[j + 2] = pFrame->plane_addr[1][offsetCrCb + i + cbIdx];
 
           tmpRowBuf_[j + 3] = pFrame->plane_addr[0][offsetY + i + 1];
-          tmpRowBuf_[j + 4] = pFrame->plane_addr[1][offsetCrCb + i];
-          tmpRowBuf_[j + 5] = pFrame->plane_addr[1][offsetCrCb + i + 1];
+          tmpRowBuf_[j + 4] = pFrame->plane_addr[1][offsetCrCb + i + crIdx];
+          tmpRowBuf_[j + 5] = pFrame->plane_addr[1][offsetCrCb + i + cbIdx];
       }
       jpeg_write_scanlines(&cinfo, row, 1);
   }

@@ -91,9 +91,6 @@ const (
     // media dir
     MEDIA_DIR string = "/data/misc/qmmf/"
 
-    // vam enroll id
-    ENROLL_ID_FILE = Webserver_dir + "/vam/enroll_id"
-
     // image id
     IMAGE_ID_FILE = Webserver_dir + "/image/image_id"
 
@@ -236,9 +233,6 @@ var client = &http.Client{}
 
 // Camera ip
 var CameraIp string = "192.168.1.111"
-
-// Enroll id
-var EnrollId int = 0
 
 // Camera ID
 var CameraID int =0

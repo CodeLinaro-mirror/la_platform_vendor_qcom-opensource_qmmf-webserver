@@ -1663,7 +1663,7 @@ int32_t EnrolledFacesDB::OpenDB() {
   if (!db_.checkIfExisting("EnrollInfo", NULL)) {
     std::stringstream sql;
     sql << "CREATE TABLE EnrollInfo( ";
-    sql << "Id TEXT PRIMARY KEY NOT NULL, ";
+    sql << "Id TEXT NOT NULL, ";
     sql << "DisplayName TEXT, ";
     sql << "ImageId TEXT NOT NULL, ";
     sql << "Type INT, ";
@@ -1714,7 +1714,7 @@ int32_t EnrolledFacesDB::WriteImage(const vaapi_enrollment_info *enroll_info) {
   }
 
   std::stringstream path;
-  path << images_dir_ << "/" << enroll_info->img_id;
+  path << images_dir_ << "/" << enroll_info->img_id << ".jpg";
 
   std::ofstream fs(path.str().c_str(), std::ofstream::binary | std::ofstream::app);
   for (int i = 0; i < 3; i++) {
@@ -2022,7 +2022,7 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
 
     if (!dbRes[0].addr) {
       VAM_DB_LOGE("%s: no enroll info entry for %s.", __func__, img_id);
-      return res;
+      return SQLITE_ERROR;
     }
 
     int iArg = 0;
@@ -2049,6 +2049,42 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
   }
 
   return res;
+}
+
+int32_t EnrolledFacesDB::GetImageIdsFromFeatureId(const char *id,
+                                               std::vector<std::string> *ids) {
+  if (!IsVAAPIIdValid(id) || !ids) {
+    VAM_DB_LOGE("%s: invalid input parameter", __func__);
+    return SQLITE_ERROR;
+  }
+
+  std::stringstream sql;
+  sql << "WHERE Id='" << id << "';";
+
+  return GetMultipleIDs(sql.str().c_str(), "ImageId", ids);
+}
+
+bool EnrolledFacesDB::IsFeatureId(const char *id) {
+  std::stringstream sql;
+  sql << "SELECT COUNT(*) FROM EnrollInfo WHERE Id='" << id << "';";
+
+  vector<SQLiteDataEntry> dbRes;
+  SQLiteDataEntry e;
+  e.type = SQLiteDataType::INTEGER;
+  e.addr = NULL;
+  dbRes.push_back(e);
+
+  SQLiteQuery *q = db_.PrepareQuery(sql.str().c_str());
+  SQLiteQueryCleanup qc(q, &db_);
+  int32_t res = db_.GetNextResult(q, &dbRes);
+  if (res != SQLITE_DONE && res != SQLITE_ROW && res != SQLITE_OK) {
+    return false;
+  }
+
+  uint32_t count = *((uint32_t *)dbRes[0].addr);
+  delete [] (uint8_t *)dbRes[0].addr;
+
+  return (count > 0);
 }
 
 } //namespace database ends here
