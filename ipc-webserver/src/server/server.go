@@ -395,6 +395,7 @@ func __sync_network_config() {
 
         if NetConf.Mode == 1 {
             NetConf.Ip, _ = js.Get("ip").String()
+            CameraIp = NetConf.Ip
             NetConf.Mask, _ = js.Get("mask").String()
             NetConf.RangeStart, _ = js.Get("range_start").String()
             NetConf.RangeEnd, _ = js.Get("range_end").String()
