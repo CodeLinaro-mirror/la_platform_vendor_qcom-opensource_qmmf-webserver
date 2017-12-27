@@ -1734,7 +1734,7 @@ int32_t EnrolledFacesDB::ReadImage(vaapi_enrollment_info *enroll_info) {
   }
 
   std::stringstream path;
-  path << images_dir_ << "/" << enroll_info->img_id;
+  path << images_dir_ << "/" << enroll_info->img_id << ".jpg";
 
   std::ifstream fs(path.str().c_str(), std::ifstream::binary);
   if (!fs.is_open() || fs.eof()) {
@@ -1767,7 +1767,7 @@ int32_t EnrolledFacesDB::DeleteImage(const char *img_id) {
 
   std::lock_guard<std::mutex> lg(delete_lock_);
   std::stringstream path;
-  path << images_dir_ << "/" << img_id;
+  path << images_dir_ << "/" << img_id << ".jpg";
   remove(path.str().c_str());
   return SQLITE_OK;
 }
