@@ -52,6 +52,12 @@ int32_t get_wifi_mode(void) {
     property_get("persist.qmmf.ws.wifi.ap.mode", prop, "0");
     return atoi(prop);
 }
+
+int32_t get_audio_player_mode(void) {
+    char prop[PROPERTY_VALUE_MAX];
+    property_get("persist.qmmf.ipcweb.audioplayer", prop, "0");
+    return atoi(prop);
+}
 */
 import "C"
 import (
@@ -395,6 +401,7 @@ func __sync_network_config() {
 
         if NetConf.Mode == 1 {
             NetConf.Ip, _ = js.Get("ip").String()
+            CameraIp = NetConf.Ip
             NetConf.Mask, _ = js.Get("mask").String()
             NetConf.RangeStart, _ = js.Get("range_start").String()
             NetConf.RangeEnd, _ = js.Get("range_end").String()
@@ -596,6 +603,15 @@ func __initWifiAPMode() {
     IsWifiAPMode = (C.get_wifi_mode() == 1)
 }
 
+func IsAudioPlayerEnabled() bool {
+    var audio_player_mode = C.get_audio_player_mode()
+    log.Printf("Audio Player Enabled:%v", audio_player_mode)
+    if audio_player_mode == 1 {
+        return true
+    } else {
+        return false
+    }
+}
 func __audio_connect() bool {
     respCnn := Http_post(__audio_player_connect_URL, nil)
 
@@ -659,8 +675,10 @@ func InitCamera() {
     // sync audio config
     __sync_audio_config()
     // start audio player
-    ret := __start_audio_player()
-    log.Printf("Audio player start:%v\n", ret)
+    if IsAudioPlayerEnabled() {
+        ret := __start_audio_player()
+        log.Printf("Audio player start:%v\n", ret)
+    }
 }
 
 func InitConnection() {
