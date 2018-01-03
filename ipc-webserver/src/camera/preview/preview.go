@@ -370,12 +370,10 @@ func PreviewHandler(w http.ResponseWriter, r *http.Request) {
     // get channel info
     chinfo, _ := CMap.ChMap_Get(ChList[ch])
 
-    if IsVRCamera {
-        ip := GetCameraIp()
-        if ip != "" {
-            CameraIp = ip
-            log.Printf("CameraIp = %v", CameraIp)
-        }
+    ip := GetCameraIp()
+    if ip != "" {
+        CameraIp = ip
+        log.Printf("CameraIp = %v", CameraIp)
     }
 
     if r.Method == "POST" {

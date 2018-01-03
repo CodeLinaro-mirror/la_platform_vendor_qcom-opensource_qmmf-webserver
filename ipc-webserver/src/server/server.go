@@ -327,36 +327,42 @@ func __sync_network_config() {
 
         log.Printf("NetWork mode: %v", NetConf.Mode)
         log.Printf("Recoverymode is %v", IsRecovery)
-
-        if NetConf.Mode == 0 {
+        if NetConf.Mode == STAMode {
             NetConf.Ip = ""
             NetConf.Mask = ""
             // exec dhcp cmd
-            if !IsRecovery && !IsVRCamera {
+            if !IsRecovery && !QConnectAndroid && !QConnectLinux {
                 Deal_dhcp_cmd()
             }
-            return
-        }
-
-        if NetConf.Mode == 1 {
+            if !EnableWifi(STAMode) {
+                log.Printf("Failed to enable Wifi Client mode")
+            }
+        } else if NetConf.Mode == APMode {
             NetConf.Ip, _ = js.Get("ip").String()
             CameraIp = NetConf.Ip
             NetConf.Mask, _ = js.Get("mask").String()
             NetConf.RangeStart, _ = js.Get("range_start").String()
             NetConf.RangeEnd, _ = js.Get("range_end").String()
             // exec ip config cmd
-            if !IsRecovery && !IsVRCamera {
+            if !IsRecovery && !QConnectAndroid && !QConnectLinux {
                 Deal_static_cmd(body)
             }
-            return
+            if !EnableWifi(APMode) {
+                log.Printf("Failed to enable Wifi AP mode")
+            }
+        } else if NetConf.Mode == APSTAMode {
+            if !EnableWifi(APSTAMode) {
+                log.Printf("Failed to enable Wifi AP+STA mode")
+            }
         }
     } else {
         // default dhcp
         log.Printf("Recoverymode is %v", IsRecovery)
-        if !IsRecovery && !IsVRCamera {
+        if !IsRecovery && !QConnectAndroid && !QConnectLinux {
             Deal_dhcp_cmd()
         }
     }
+    return
 }
 
 func __exec_get_wifi_cmd(getcmd string) string {

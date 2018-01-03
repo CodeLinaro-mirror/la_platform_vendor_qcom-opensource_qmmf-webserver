@@ -39,6 +39,7 @@ import "sync"
 import "os"
 import "fmt"
 import "common"
+import "network"
 import "io/ioutil"
 import "strings"
 
@@ -72,10 +73,12 @@ func main() {
         }
     })
 
-    dat, stat := ioutil.ReadFile("/sys/firmware/devicetree/base/model")
+    dat, stat := ioutil.ReadFile("/firmware/verinfo/ver_info.txt")
     if stat == nil {
-        if strings.Contains(string(dat), "VRcamera") {
-            common.IsVRCamera = true
+        if strings.Contains(string(dat), "QCS605.LA") {
+            common.QConnectAndroid = true
+        } else if strings.Contains(string(dat), "QCS605.LE") {
+            common.QConnectLinux = true
         }
     }
 
@@ -98,4 +101,7 @@ func main() {
     })
 
     servers.Wait()
+
+    network.DisableWifi(network.NetConf.Mode)
+    network.DeInitNetwork()
 }
