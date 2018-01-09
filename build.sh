@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Copyright (c) 2016, The Linux Foundation. All rights reserved.
+# Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are
@@ -30,16 +30,31 @@
 . install_go_packages.sh
 
 if [ ! $? -eq 0 ]; then
-	echo Failed
-	return 0
+  echo Failed
+  return 0
 fi
 
-. env_setup.sh
+. env_setup.sh "$1"
 
-go build -o $ANDROID_PRODUCT_OUT/system/bin/qmmf-webserver-zygote qmmf-webserver.go
+INSTALL_PATH="$ANDROID_PRODUCT_OUT/system/bin"
+if [ "$1" == "true" ]; then
+  INSTALL_PATH="$ANDROID_PRODUCT_OUT/vendor/bin"
+fi
+
+go build -o $INSTALL_PATH/qmmf-webserver-zygote qmmf-webserver.go
 if [ ! $? -eq 0 ]; then
-	echo Failed
-	return 0
+  echo Failed
+  return 0
+fi
+
+pushd ipc-webserver
+export LOCAL_GOPATH=`pwd`
+export GOPATH="$LOCAL_GOPATH:$GOPATH"
+go build -o $INSTALL_PATH/ipc-webserver-zygote ipc-webserver.go
+popd
+if [ ! $? -eq 0 ]; then
+  echo Failed
+  return 0
 fi
 
 echo Completed

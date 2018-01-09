@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Copyright (c) 2016, The Linux Foundation. All rights reserved.
+# Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are
@@ -29,19 +29,19 @@
 
 export TARGET_FOLDER=$ANDROID_BUILD_TOP/prebuilts/go/linux-x86
 if [ ! -d "$TARGET_FOLDER" ]; then
-	echo "Cannot find go prebuilt !!!"
-	return -1
+  echo "Cannot find go prebuilt !!!"
+  return -1
 fi
 
 STATUS_COMPLETED="Completed"
 
 if test -f "$TARGET_FOLDER/log.txt"; then
-	while IFS='' read -r LINE || [[ -n "$LINE" ]]; do
-		STATUS=`echo $LINE | rev | cut -f 1 -d ' ' | rev`
-	done < "$TARGET_FOLDER/log.txt"
-	if [ "$STATUS" == "$STATUS_COMPLETED" ]; then
-		return 0
-	fi
+  while IFS='' read -r LINE || [[ -n "$LINE" ]]; do
+    STATUS=`echo $LINE | rev | cut -f 1 -d ' ' | rev`
+  done < "$TARGET_FOLDER/log.txt"
+  if [ "$STATUS" == "$STATUS_COMPLETED" ]; then
+    return 0
+  fi
 fi
 
 echo "Install Start" > $TARGET_FOLDER/log.txt
@@ -55,19 +55,27 @@ unset GOARCH GOOS CGO_ENABLED
 
 go get github.com/gorilla/mux
 if [ ! $? -eq 0 ]; then
-	echo "Error: Cannot get gorilla mux" >> $TARGET_FOLDER/log.txt
-	popd > /dev/null
-	return -3
+  echo "Error: Cannot get gorilla mux" >> $TARGET_FOLDER/log.txt
+  popd > /dev/null
+  return -3
 fi
 echo "go gorilla mux received" >> $TARGET_FOLDER/log.txt
 
-go get github.com/gorilla/securecookie
+go get github.com/gorilla/websocket
 if [ ! $? -eq 0 ]; then
-	echo "Error: Cannot get gorilla securecookie" >> $TARGET_FOLDER/log.txt
-	popd > /dev/null
-	return -3
+  echo "Error: Cannot get gorilla websocket" >> $TARGET_FOLDER/log.txt
+  popd > /dev/null
+  return -3
 fi
-echo "go gorilla securecookie received" >> $TARGET_FOLDER/log.txt
+echo "go gorilla websocket received" >> $TARGET_FOLDER/log.txt
+
+go get github.com/bitly/go-simplejson
+if [ ! $? -eq 0 ]; then
+  echo "Error: Cannot get bitly go-simplejson" >> $TARGET_FOLDER/log.txt
+  popd > /dev/null
+  return -3
+fi
+echo "go bitly go-simplejson received" >> $TARGET_FOLDER/log.txt
 
 echo "Install $STATUS_COMPLETED" >> $TARGET_FOLDER/log.txt
 popd > /dev/null

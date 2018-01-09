@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Copyright (c) 2016, The Linux Foundation. All rights reserved.
+# Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are
@@ -38,9 +38,15 @@ export GOARCH=arm
 export GOOS=android
 export CGO_ENABLED=1
 export CC=$ANDROID_BUILD_TOP/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/bin/arm-linux-androideabi-gcc
+
 export CGO_CFLAGS="\
-  -I$ANDROID_BUILD_TOP/prebuilts/ndk/current/platforms/android-21/arch-arm/usr/include \
+  -I$ANDROID_BUILD_TOP/prebuilts/ndk/r11/platforms/android-24/arch-arm/usr/include \
 "
 export CGO_LDFLAGS=" \
-  --sysroot=$ANDROID_BUILD_TOP/prebuilts/ndk/current/platforms/android-21/arch-arm \
+  --sysroot=$ANDROID_BUILD_TOP/prebuilts/ndk/r11/platforms/android-24/arch-arm \
 "
+
+if [ "$1" == "false" ]; then
+  export CGO_LDFLAGS="$CGO_LDFLAGS -lcutils"
+  export CGO_CFLAGS="$CGO_CFLAGS -DLOG_LEVEL_KPI"
+fi

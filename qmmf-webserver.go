@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -29,8 +29,9 @@
 package main
 
 /*
+
 #cgo CFLAGS: -Ihttpinterface/inc
-#cgo LDFLAGS: -ldl -lcutils
+#cgo LDFLAGS: -ldl
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,7 +46,6 @@ package main
 #define LIB_PATH "libhttp_interface.so"
 #define MODULE_NAME "QMMF_MODULE"
 
-#define LOG_LEVEL_KPI
 #ifdef LOG_LEVEL_KPI
 #include <cutils/properties.h>
 #include <cutils/trace.h>
@@ -88,11 +88,11 @@ if (kpi_debug_level >= DETAIL_KPI_FLAG) { \
 })
 
 #else
-#define WEB_KPI_GET_MASK     ()     do {} while (0)
-#define WEB_KPI_BEGIN_BASE   (name) do {} while (0)
-#define WEB_KPI_END_BASE     ()     do {} while (0)
-#define WEB_KPI_BEGIN_DETAIL (name) do {} while (0)
-#define WEB_KPI_END_DETAIL   ()     do {} while (0)
+#define WEB_KPI_GET_MASK()     do {} while (0)
+#define WEB_KPI_BEGIN_BASE(name) do {} while (0)
+#define WEB_KPI_END_BASE()     do {} while (0)
+#define WEB_KPI_BEGIN_DETAIL(name) do {} while (0)
+#define WEB_KPI_END_DETAIL()     do {} while (0)
 #endif
 
 void kpi_get_mask() {
@@ -718,7 +718,7 @@ var input_params = InputParameters {
     "db_index_range",
 }
 
-var qmmf_handle = unsafe.Pointer(C.qmmf_open())
+var qmmf_handle = C.qmmf_open()
 
 func base_kpi_begin(name string) *C.char {
     var funcName = C.CString(name)

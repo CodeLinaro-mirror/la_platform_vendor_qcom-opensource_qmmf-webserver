@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -103,8 +103,8 @@ func InotifyLoop(dirs []string, notify func([]string, []string, []string)) {
             nleft -= C.sizeof_struct_inotify_event +
                             (C.ssize_t)(_ev.len)
             files = append(files, C.GoString(C.ev_name(_ev)))
-            dirs = append(dirs, wd_to_dir[_ev.wd])
-            events = append(events, mask_to_event[_ev.mask])
+            dirs = append(dirs, wd_to_dir[C.int(_ev.wd)])
+            events = append(events, mask_to_event[C.uint32_t(_ev.mask)])
             _ev = C.ev_next(_ev)
         }
         notify(files, dirs, events)
