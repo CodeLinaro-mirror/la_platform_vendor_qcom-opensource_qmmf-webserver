@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -30,34 +30,47 @@
 package server
 
 /*
-#cgo LDFLAGS: -lcutils
 
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <cutils/properties.h>
 #include <unistd.h>
-
+#ifndef DISABLE_CUTILS
+#include <cutils/properties.h>
+#endif
 volatile uint32_t camera_mode_;
 
 uint32_t camera_mode() {
-  char prop[PROPERTY_VALUE_MAX];
-  property_get("persist.qmmf.ipcweb.camtype", prop, "0");
-  camera_mode_ = atoi (prop);
-  return camera_mode_;
+#ifndef DISABLE_CUTILS
+    char prop[PROPERTY_VALUE_MAX];
+    property_get("persist.qmmf.ipcweb.camtype", prop, "0");
+    camera_mode_ = atoi (prop);
+    return camera_mode_;
+#else
+    return 0;
+#endif
 }
 
 int32_t get_wifi_mode(void) {
+#ifndef DISABLE_CUTILS
     char prop[2];
     property_get("persist.qmmf.ws.wifi.ap.mode", prop, "0");
     return atoi(prop);
+#else
+    return 0;
+#endif
 }
 
 int32_t get_audio_player_mode(void) {
+#ifndef DISABLE_CUTILS
     char prop[PROPERTY_VALUE_MAX];
     property_get("persist.qmmf.ipcweb.audioplayer", prop, "0");
     return atoi(prop);
+#else
+    return 0;
+#endif
 }
+
 */
 import "C"
 import (

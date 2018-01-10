@@ -47,6 +47,8 @@ export CGO_LDFLAGS=" \
 "
 
 if [ "$1" == "false" ]; then
-  export CGO_LDFLAGS="$CGO_LDFLAGS -lcutils"
-  export CGO_CFLAGS="$CGO_CFLAGS -DLOG_LEVEL_KPI"
+ export CGO_LDFLAGS="$CGO_LDFLAGS -lcutils"
+ export CGO_CFLAGS="$CGO_CFLAGS -DLOG_LEVEL_KPI"
+else
+ export CGO_CFLAGS="$CGO_CFLAGS -DDISABLE_CUTILS"
 fi
