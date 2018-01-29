@@ -2109,12 +2109,12 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
     Mutex::Autolock l(lock_);
     audio_tracks_.add(track_parms.track_id, track_parms);
   }
-  ALOGD("%s: Enter session_id:%d & track_id:%d", __func__,
+  ALOGD("%s: Exit session_id:%d & track_id:%d", __func__,
       track_parms.session_id, track_parms.track_id);
   return ret;
 
 exit:
-  ALOGE("%s: Enter session_id:%d & track_id:%d", __func__,
+  ALOGE("%s: Exit session_id:%d & track_id:%d", __func__,
       track_parms.session_id, track_parms.track_id);
   recorder_.DeleteAudioTrack(track_parms.session_id, track_parms.track_id);
   return ret;
