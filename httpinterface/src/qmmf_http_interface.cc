@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -2290,10 +2290,17 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
     ALOGD("%s: session_id:%d RTSP Initialized!!", __func__, session_id);
   }
 #else
-  auto ret = InitRTSPServerLocked(session_id);
-  if ((NO_ERROR != ret) && (NO_INIT != ret)) {
-    ALOGE("%s: Unable to initialize RTSP server: %d!\n", __func__, ret);
-    return ret;
+  ssize_t rtsp_idx = NAME_NOT_FOUND;
+  {
+    Mutex::Autolock lock(rtsp_mutex_);
+    rtsp_idx = rtsp_servers_.indexOfKey(session_id);
+  }
+  if (NAME_NOT_FOUND != rtsp_idx) {
+    auto ret = InitRTSPServerLocked(session_id);
+    if (NO_ERROR != ret) {
+      ALOGE("%s: Unable to initialize RTSP server: %d!\n", __func__, ret);
+      return ret;
+    }
   }
 #endif
   auto status = recorder_.StartSession(session_id);
@@ -2342,9 +2349,15 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
     ALOGD("%s: session_id:%d RTSP De-initialized!!", __func__, session_id);
   }
 #else
-  status = CloseRTSPServerLocked(session_id);
-  if (NO_ERROR != status) {
-    ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, status);
+  {
+    Mutex::Autolock lock(rtsp_mutex_);
+    idx = rtsp_servers_.indexOfKey(session_id);
+  }
+  if (NAME_NOT_FOUND != idx) {
+    status = CloseRTSPServerLocked(session_id);
+    if (NO_ERROR != status) {
+      ALOGE("%s: Failed to close RTSP Server: %d\n", __func__, status);
+    }
   }
 #endif
   auto ret = recorder_.StopSession(session_id, flush);
