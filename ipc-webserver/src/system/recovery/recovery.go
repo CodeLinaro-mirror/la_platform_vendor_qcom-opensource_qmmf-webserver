@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018 The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -31,32 +31,14 @@ package recovery
 
 import (
     "log"
-    "strings"
-    . "os/exec"
-    "bytes"
     "time"
     . "common"
+    . "common/platform"
     "os"
 )
 
-
-func __exec_get_pid_cmd(getcmd string) string {
-    cmd := Command("/bin/sh", "-c", getcmd)
-
-    var out bytes.Buffer
-    cmd.Stdout = &out
-
-    err := cmd.Run()
-
-    if err != nil {
-        log.Printf("Error exec getpid cmd: %v", err)
-    }
-
-    return strings.Replace(out.String(), "\n", "", -1)
-}
-
 func Monitor_qmmf_webserver() {
-    pid := __exec_get_pid_cmd("ps -ef | grep qmmf-webserver | grep -v grep | awk '{print $1}'")
+    pid := Exec_get_pid_cmd("ps -ef | grep qmmf-webserver | grep -v grep | awk '{print $1}'")
 
     log.Printf("qmmf-webserver pid:%v\n", pid)
 
@@ -64,7 +46,7 @@ func Monitor_qmmf_webserver() {
 
         time.Sleep(1000 * time.Millisecond)
 
-        newpid := __exec_get_pid_cmd("ps -ef | grep qmmf-webserver | grep -v grep | awk '{print $1}'")
+        newpid := Exec_get_pid_cmd("ps -ef | grep qmmf-webserver | grep -v grep | awk '{print $1}'")
 
         if pid != newpid {
             log.Printf("qmmf-webserver newpid:%v\n", newpid)

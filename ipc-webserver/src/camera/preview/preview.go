@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018 The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -33,6 +33,7 @@ import "net/http"
 import "log"
 import . "system/smap"
 import . "common"
+import . "common/platform"
 
 var __preview_num int = 0
 
@@ -311,7 +312,7 @@ func __preview_get(w http.ResponseWriter, chinfo Channel, sess string, sessinfo 
     }
 
     rtspURL := rtsp_url
-    if IsWifiAPMode {
+    if IsWifiAPMode == 1 {
         rtspURL = Make_resp_rtspURL(CameraIp, rtsp_url)
     }
     log.Printf("Preview resp rtsp url:%v \n", rtspURL)
