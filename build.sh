@@ -50,7 +50,7 @@ fi
 pushd ipc-webserver
 export LOCAL_GOPATH=`pwd`
 export GOPATH="$LOCAL_GOPATH:$GOPATH"
-go build -o $INSTALL_PATH/ipc-webserver-zygote ipc-webserver.go
+go build --tags android -o $INSTALL_PATH/ipc-webserver-zygote ipc-webserver.go
 popd
 if [ ! $? -eq 0 ]; then
   echo Failed

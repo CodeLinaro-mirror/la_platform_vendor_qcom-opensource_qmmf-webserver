@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018 The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -38,7 +38,6 @@ import (
     "net/http"
     "net/url"
     "os"
-    . "os/exec"
     "strconv"
     "strings"
     . "system/bitmap"
@@ -160,9 +159,6 @@ var SMap = New()
 // bitmap
 var Bmap = NewBitmapSize(32)
 
-// proxy base port
-var __basePort uint64 = 8080
-
 // server res config
 var MaxSessNum int = 1
 var MaxChannelNum int = 1
@@ -255,8 +251,14 @@ var CameraPort string = ":1080"
 // Camera recovery
 var IsRecovery bool = false
 
+// Is camera type 360
+var IsCamType360 string = "IPCam"
+
 // Is wifi AP mode
-var IsWifiAPMode bool = false
+var IsWifiAPMode int = 0
+
+// Is Audio player enabled
+var IsAudioPlayerEnabled int = 0
 
 // audio config
 type Audio struct {
@@ -494,29 +496,6 @@ func Resp_url(w http.ResponseWriter, v interface{}) {
     w.Write(j)
 }
 
-func Set_rtsp_proxy(state int, sess string, sessinfo Session) string {
-    offset := Bmap.Find_first_zero_bit()
-    log.Printf("offset is:%v\n", offset)
-
-    Bmap.SetBit(offset, 1)
-
-    port := strconv.FormatUint(__basePort+offset, 10)
-
-    sessinfo.ProxyConf[state].Offset = offset
-    sessinfo.ProxyConf[state].ProxyCmd = Command("rtsp_proxy", port)
-    sessinfo.ProxyConf[state].Port = port
-
-    err := sessinfo.ProxyConf[state].ProxyCmd.Start()
-
-    if err != nil {
-        log.Fatal(err)
-    }
-
-    SMap.Set(sess, sessinfo)
-
-    return port
-}
-
 func CheckSession(r *http.Request) (sess string, ok bool) {
     var ret = false
     cookie, _ := r.Cookie("session")
@@ -596,24 +575,6 @@ func Sync_channel_overlay_conf(chindex int, ch string) {
 
     // set Cmap
     CMap.ChMap_Set(ch, chinfo)
-}
-
-func Close_rtsp_proxy(state int, sess string) {
-    // Close proxy
-    sessinfo, _ := SMap.Get(sess)
-
-    if sessinfo.ProxyConf[state].ProxyCmd != nil {
-        sessinfo.ProxyConf[state].ProxyCmd.Process.Kill()
-
-        Bmap.SetBit(sessinfo.ProxyConf[state].Offset, 0)
-
-        w_err := sessinfo.ProxyConf[state].ProxyCmd.Wait()
-        log.Printf("Command finished with error: %v", w_err)
-
-        sessinfo.ProxyConf[state].ProxyCmd = nil
-        sessinfo.ProxyConf[state].Port = ""
-        SMap.Set(sess, sessinfo)
-    }
 }
 
 func AddResolutionConf(resVal int) {
