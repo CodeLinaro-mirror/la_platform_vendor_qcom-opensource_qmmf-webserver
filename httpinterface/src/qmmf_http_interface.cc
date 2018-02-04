@@ -1943,6 +1943,9 @@ param_type HTTPInterface::ValidateParamType(CodecParamType param) {
     case CodecParamType::kVQZipInfo:
       type = kVQZipInfoType;
       break;
+    case CodecParamType::kJPEGQuality:
+      type = kJPEGQuality;
+      break;
   }
   return type;
 }
@@ -1985,6 +1988,9 @@ CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
       break;
     case kVQZipInfoType:
       param = CodecParamType::kVQZipInfo;
+      break;
+    case kJPEGQuality:
+      param = CodecParamType::kJPEGQuality;
       break;
   }
   return param;
