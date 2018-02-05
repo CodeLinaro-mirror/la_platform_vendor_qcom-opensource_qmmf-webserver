@@ -24,8 +24,11 @@ ifeq ($(IS_ANDROID_O_OR_ABOVE),true)
 LOCAL_VENDOR_MODULE := true
 endif #LOCAL_VENDOR_MODULE
 
-# Disable display service
 ifeq ($(TARGET_BOARD_PLATFORM),qcs605)
+# Disable display service
 DISABLE_DISPLAY := 1
 LOCAL_CFLAGS += -DDISABLE_DISPLAY
-endif #DISABLE_DISPLAY
+
+# Enable extra param
+LOCAL_CFLAGS += -DEXTRA_PARAM_SUPPORT
+endif
