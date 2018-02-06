@@ -42,8 +42,8 @@
 #include <qmmf_mux_interface.h>
 #include <qmmf_vam_interface.h>
 #include <cutils/properties.h>
+#include <utils/Timers.h>
 #include <utils/Log.h>
-#include <utils/Mutex.h>
 #include <utils/KeyedVector.h>
 #include <utils/Errors.h>
 #include <unistd.h>
@@ -407,17 +407,17 @@ class HTTPInterface : public VAMCb {
   KeyedVector<uint32_t, qmmf_camera_start_param> cameras_;
   KeyedVector<uint32_t, CameraConfiguration*> camera_configs_;
   // to protect of sessions, video and audio tracks, and list of cameras.
-  Mutex lock_;
+  std::mutex lock_;
 
   Recorder recorder_;
   KeyedVector<uint32_t, RTSPContext> rtsp_servers_;
   // to protect list of rtsp servers.
-  Mutex  rtsp_mutex_;
+  std::mutex  rtsp_mutex_;
 
   KeyedVector<uint32_t, MuxInterface *> muxers_;
   KeyedVector<uint32_t, qmmf_muxer_init> muxer_params_;
   // to protect list of muxers and params.
-  Mutex muxer_mutex_;
+  std::mutex muxer_mutex_;
 
   pthread_mutex_t snapshot_lock_;
   pthread_mutex_t aec_converge_lock_;
@@ -1417,7 +1417,7 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
 
   auto ret = recorder_.StartCamera(camera_id, params);
   if (NO_ERROR == ret) {
-    Mutex::Autolock lock(lock_);
+    std::lock_guard<std::mutex> lock(lock_);
     ssize_t idx = cameras_.indexOfKey(camera_id);
     if (NAME_NOT_FOUND == idx) {
       cameras_.add(camera_id, start_parms);
@@ -1433,7 +1433,7 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
           __func__);
     return ret;
   } else {
-    Mutex::Autolock lock(lock_);
+    std::lock_guard<std::mutex> lock(lock_);
     ssize_t idx = camera_configs_.indexOfKey(camera_id);
     if (NAME_NOT_FOUND == idx) {
       CameraConfiguration *config = new CameraConfiguration(static_info);
@@ -1462,7 +1462,7 @@ int32_t HTTPInterface::StopCamera(uint32_t camera_id) {
   ALOGD("%s: Enter", __func__);
   auto ret = recorder_.StopCamera(camera_id);
   if (NO_ERROR == ret) {
-    Mutex::Autolock lock(lock_);
+    std::lock_guard<std::mutex> lock(lock_);
     ssize_t idx = cameras_.indexOfKey(camera_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: Camera with id: %d not found in status!\n",
@@ -1502,7 +1502,7 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   auto ret = recorder_.DeleteSession(session_id);
   ssize_t idx = NAME_NOT_FOUND;
   {
-    Mutex::Autolock lock(muxer_mutex_);
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
     idx = muxers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       MuxInterface *muxer = muxers_.valueAt(idx);
@@ -1513,7 +1513,7 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   }
 
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       rtsp_servers_.removeItem(session_id);
@@ -1844,7 +1844,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       goto exit;
   }
   {
-    Mutex::Autolock lock(lock_);
+    std::lock_guard<std::mutex> lock(lock_);
     session_map_.add(track_parms.track_id, track_parms.session_id);
     video_tracks_.add(track_parms.track_id, status);
   }
@@ -1889,7 +1889,7 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
   ssize_t idx = NAME_NOT_FOUND;
   qmmf_video_track_status status;
   {
-    Mutex::Autolock l(lock_);
+    std::lock_guard<std::mutex> l(lock_);
     session_map_.removeItem(track_id);
     idx = video_tracks_.indexOfKey(track_id);
     if (idx == NAME_NOT_FOUND) {
@@ -2163,7 +2163,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   }
 
   {
-    Mutex::Autolock l(lock_);
+    std::lock_guard<std::mutex> l(lock_);
     session_map_.add(track_parms.track_id, track_parms.session_id);
   }
 
@@ -2200,7 +2200,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
   }
 
   {
-    Mutex::Autolock l(lock_);
+    std::lock_guard<std::mutex> l(lock_);
     audio_tracks_.add(track_parms.track_id, track_parms);
   }
   ALOGD("%s: Exit session_id:%d & track_id:%d", __func__,
@@ -2229,7 +2229,7 @@ int32_t HTTPInterface::DeleteAudioTrack(uint32_t session_id,
   ssize_t idx = NAME_NOT_FOUND;
   qmmf_audio_track_param status;
   {
-    Mutex::Autolock l(lock_);
+    std::lock_guard<std::mutex> l(lock_);
     session_map_.removeItem(track_id);
     idx = audio_tracks_.indexOfKey(track_id);
     if (idx != NAME_NOT_FOUND) {
@@ -2330,7 +2330,7 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
   qmmf_muxer_init init_params;
   bool muxer_exist = false;
   {
-    Mutex::Autolock lock(muxer_mutex_);
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
     ssize_t muxer_idx = muxer_params_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != muxer_idx) {
       init_params = muxer_params_.valueAt(muxer_idx);
@@ -2348,7 +2348,7 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
 #ifdef QMMF_LE_BUILD
   ssize_t rtsp_idx = NAME_NOT_FOUND;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     rtsp_idx = rtsp_servers_.indexOfKey(session_id);
   }
   if (NAME_NOT_FOUND != rtsp_idx) {
@@ -2380,7 +2380,7 @@ int32_t HTTPInterface::StartSession(uint32_t session_id) {
 #else
   ssize_t rtsp_idx = NAME_NOT_FOUND;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     rtsp_idx = rtsp_servers_.indexOfKey(session_id);
   }
   if (NAME_NOT_FOUND != rtsp_idx) {
@@ -2404,7 +2404,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 
   MuxInterface *muxer = nullptr;
   {
-    Mutex::Autolock lock(muxer_mutex_);
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
     idx = muxers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       muxer = muxers_.valueAt(idx);
@@ -2419,7 +2419,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 
 #ifdef QMMF_LE_BUILD
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
   }
   if (NAME_NOT_FOUND != idx) {
@@ -2438,7 +2438,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   }
 #else
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
   }
   if (NAME_NOT_FOUND != idx) {
@@ -2513,7 +2513,7 @@ exit:
 qmmf_status * HTTPInterface::GetStatus() {
 
   ALOGD("%s: Enter", __func__);
-  Mutex::Autolock lock(lock_);
+  std::lock_guard<std::mutex> lock(lock_);
   qmmf_status *ret = nullptr;
   qmmf_camera_status camera_status;
   size_t camera_count;
@@ -2605,7 +2605,7 @@ EXIT:
 int32_t HTTPInterface::UpdateTrackRTSPURLLocked(uint32_t track_id,
                                                 const char *url) {
   ALOGD("%s: Enter track_id:%d", __func__, track_id);
-  Mutex::Autolock lock(lock_);
+  std::lock_guard<std::mutex> lock(lock_);
   ssize_t idx = video_tracks_.indexOfKey(track_id);
   if (0 <= idx) {
     qmmf_video_track_status status = video_tracks_.valueAt(idx);
@@ -2625,7 +2625,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
   RTSPContext rtsp_ctx;
   ssize_t idx = NAME_NOT_FOUND;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       rtsp_ctx = rtsp_servers_.editValueFor(session_id);
@@ -2705,7 +2705,7 @@ int32_t HTTPInterface::InitRTSPServerLocked(uint32_t session_id) {
   }
 
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
   }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
@@ -2718,7 +2718,7 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id) {
   ssize_t idx = NAME_NOT_FOUND;
   RTSPContext rtsp_ctx;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: No RTSP server present for session id: %d", __func__,
@@ -2744,7 +2744,7 @@ int32_t HTTPInterface::CloseRTSPServerLocked(uint32_t session_id) {
   }
 
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     ALOGD("%s: session_id:%d rtsp_servers_.size=%d", __func__,
         session_id, rtsp_servers_.size());
@@ -2771,7 +2771,7 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param
       return BAD_VALUE;
   }
 
-  Mutex::Autolock lock(muxer_mutex_);
+  std::lock_guard<std::mutex> lock(muxer_mutex_);
   ssize_t param_idx = muxer_params_.indexOfKey(audio.session_id);
   if (NAME_NOT_FOUND != param_idx) {
     params = muxer_params_.valueAt(param_idx);
@@ -2806,7 +2806,7 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param
 int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
 
   ALOGD("%s: Enter session_id:%d ", __func__, session_id);
-  Mutex::Autolock lock(muxer_mutex_);
+  std::lock_guard<std::mutex> lock(muxer_mutex_);
   qmmf_muxer_init params;
   ssize_t param_idx = muxer_params_.indexOfKey(session_id);
   if (NAME_NOT_FOUND != param_idx) {
@@ -3028,7 +3028,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
   ssize_t idx = NAME_NOT_FOUND;
   RTSPContext rtsp_ctx;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       rtsp_ctx = rtsp_servers_.editValueFor(session_id);
@@ -3076,7 +3076,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
   rtsp_ctx.frame_rate = video.frame_rate;
 
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     if (NAME_NOT_FOUND != idx) {
       rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     } else {
@@ -3094,7 +3094,7 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
   ssize_t idx = NAME_NOT_FOUND;
   RTSPContext rtsp_ctx;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: No RTSP session found!\n", __func__);
@@ -3133,7 +3133,7 @@ int32_t HTTPInterface::RemoveRTSPVideoLocked(uint32_t session_id) {
     rtsp_ctx.rtsp_url = nullptr;
   }
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     ALOGD("%s: session_id:%d rtsp_servers_.size:%d", __func__,
         session_id, rtsp_servers_.size());
@@ -3148,7 +3148,7 @@ int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
   ssize_t idx = NAME_NOT_FOUND;
   RTSPContext rtsp_ctx;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: No RTSP session found!\n", __func__);
@@ -3171,7 +3171,7 @@ int32_t HTTPInterface::RemoveRTSPAudioLocked(uint32_t session_id) {
   rtsp_ctx.audio_profile = PROFILE_MAX;
 
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
   }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
@@ -3201,7 +3201,7 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
   ssize_t idx = NAME_NOT_FOUND;
   RTSPContext rtsp_ctx;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     idx = rtsp_servers_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != idx) {
       rtsp_ctx = rtsp_servers_.editValueFor(session_id);
@@ -3243,7 +3243,7 @@ int32_t HTTPInterface::AddRTSPAudioLocked(uint32_t session_id,
       true : false;
 
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     if (NAME_NOT_FOUND != idx) {
       rtsp_servers_.replaceValueFor(session_id, rtsp_ctx);
     } else {
@@ -3308,7 +3308,7 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
   }
 
   {
-    Mutex::Autolock lock(muxer_mutex_);
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
     ssize_t param_idx = muxer_params_.indexOfKey(session_id);
     if (NAME_NOT_FOUND != param_idx) {
       params = muxer_params_.valueAt(param_idx);
@@ -3351,7 +3351,7 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
 int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
 
   ALOGD("%s: Enter session_id:%d", __func__, session_id);
-  Mutex::Autolock lock(muxer_mutex_);
+  std::lock_guard<std::mutex> lock(muxer_mutex_);
 
   qmmf_muxer_init params;
   ssize_t param_idx = muxer_params_.indexOfKey(session_id);
@@ -3418,7 +3418,7 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
 
   auto ret = mux->Init(init_params);
   if (NO_ERROR == ret) {
-    Mutex::Autolock lock(muxer_mutex_);
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
     muxers_.add(session_id, mux);
     video_id++;
   } else {
@@ -3446,7 +3446,7 @@ int32_t HTTPInterface::QueueMuxBuffersLocked(uint32_t track_id,
   MuxInterface *muxer = nullptr;
   int32 ret = NO_ERROR;
   {
-    Mutex::Autolock lock(muxer_mutex_);
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
     if (muxers_.isEmpty()) {
       ALOGE("%s: No active muxers!\n", __func__);
       return NO_INIT;
@@ -3481,7 +3481,7 @@ int32_t HTTPInterface::QueueRTSPBuffersLocked(uint32_t session_id,
                                               &buffers, RTSPInput input) {
   RTSPContext rtsp_ctx;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     if (rtsp_servers_.isEmpty()) {
       ALOGE("%s: No active RTSP streams!", __func__);
       return NO_INIT;
@@ -3621,7 +3621,7 @@ int32_t HTTPInterface::SetCameraParams(qmmf_camera_parameters params) {
   ALOGD("%s: Enter", __func__);
   CameraConfiguration *config = nullptr;
   {
-    Mutex::Autolock lock(lock_);
+    std::lock_guard<std::mutex> lock(lock_);
     ssize_t idx = camera_configs_.indexOfKey(params.camera_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: No camera configuration present for camera: %d\n", __func__,
@@ -4094,7 +4094,7 @@ void HTTPInterface::AudioTrackCb(uint32_t track_id,
   bool return_buffer = true;
   qmmf_audio_track_param status;
   {
-    Mutex::Autolock lock(lock_);
+    std::lock_guard<std::mutex> lock(lock_);
     ssize_t idx = session_map_.indexOfKey(track_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: Track id: %d not found in session map!\n", __func__, track_id);
@@ -4154,7 +4154,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
   bool return_buffer = true;
   qmmf_video_track_status status;
   {
-    Mutex::Autolock l(lock_);
+    std::lock_guard<std::mutex> l(lock_);
     ssize_t idx = session_map_.indexOfKey(track_id);
     if (NAME_NOT_FOUND == idx) {
       ALOGE("%s: Track id: %d not found in session map!\n", __func__, track_id);
@@ -4321,7 +4321,7 @@ int32_t HTTPInterface::RaveTrackResolutionChangeCb(uint32_t width,
   int32_t status = NO_ERROR;
   qmmf_video_track_param track_parms = rave_track_param_store_;
   {
-    Mutex::Autolock lock(rtsp_mutex_);
+    std::lock_guard<std::mutex> lock(rtsp_mutex_);
     ssize_t rtsp_idx = rtsp_servers_.indexOfKey(track_parms.session_id);
     if ((NAME_NOT_FOUND == rtsp_idx) || (!ra_get_fpv_started())) {
         RaveExit();
