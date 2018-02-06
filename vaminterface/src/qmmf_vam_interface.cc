@@ -1194,6 +1194,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
 
   int32_t ret = OK;
   std::vector<std::string> results;
+  std::vector<int32_t> event_res;
   uint8_t *blob_ptr = NULL;
   size_t blob_size = 0;
   vaapi_enrollment_info eInfo;
@@ -1308,6 +1309,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
             results.push_back(getStrFromMetadataFrame(&meta));
             delete [] meta.objects;
           }
+          event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
           ret = db_ptr->GetMetadataForFrame(params->id, &meta);
@@ -1315,6 +1317,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
             results.push_back(getStrFromMetadataFrame(&meta));
             delete [] meta.objects;
           }
+          event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
           std::string frameId;
@@ -1326,21 +1329,27 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         }
         case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
           ret = db_ptr->GetFrameForEvent(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
           ret = db_ptr->GetVideoForEvent(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_SNAPSHOT:
           ret = db_ptr->GetImage(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_VIDEO:
           ret = db_ptr->GetVideo(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_THUMBNAIL:
           ret = db_ptr->GetThumbnail(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
         break;
         case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
           ret = db_ptr->GetThumbnailForEvent(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
         break;
         case VAMDatabaseCommand::GET_RULE: {
           vaapi_rule rule;
@@ -1356,6 +1365,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
           if (ret == SQLITE_OK) {
             results.push_back(getStrFromEvent(&ev));
           }
+          event_res.push_back(ret);
           break;
         }
         case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
@@ -1508,6 +1518,13 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       }
   }
 
+  for (uint32_t i; i < event_res.size(); i++) {
+      if (event_res[i] == SQLITE_OK) {
+          ret = SQLITE_OK;
+          break;
+      }
+  }
+  event_res.clear();
   memset(result, 0, sizeof(*result));
   result->status = ret;
   result->command = params->command;
