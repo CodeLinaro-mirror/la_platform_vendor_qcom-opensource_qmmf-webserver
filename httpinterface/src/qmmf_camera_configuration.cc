@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016,2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -87,27 +87,27 @@ void CameraConfiguration::InitSupportedNRModes() {
       switch(entry.data.u8[i]) {
         case ANDROID_NOISE_REDUCTION_MODE_OFF:
           nr_modes_supported.appendFormat(" %s", kModeOff);
-          nr_parms_to_mode_.add(String8(kModeOff),
+          nr_parms_to_mode_.emplace(String8(kModeOff),
                                 ANDROID_NOISE_REDUCTION_MODE_OFF);
           break;
         case ANDROID_NOISE_REDUCTION_MODE_FAST:
           nr_modes_supported.appendFormat(" %s", kNRModeFast);
-          nr_parms_to_mode_.add(String8(kNRModeFast),
+          nr_parms_to_mode_.emplace(String8(kNRModeFast),
                                 ANDROID_NOISE_REDUCTION_MODE_FAST);
           break;
         case ANDROID_NOISE_REDUCTION_MODE_HIGH_QUALITY:
           nr_modes_supported.appendFormat(" %s", kNRModeHighQuality);
-          nr_parms_to_mode_.add(String8(kNRModeHighQuality),
+          nr_parms_to_mode_.emplace(String8(kNRModeHighQuality),
                                 ANDROID_NOISE_REDUCTION_MODE_HIGH_QUALITY);
           break;
         case ANDROID_NOISE_REDUCTION_MODE_MINIMAL:
           nr_modes_supported.appendFormat(" %s", kNRModeMinimal);
-          nr_parms_to_mode_.add(String8(kNRModeMinimal),
+          nr_parms_to_mode_.emplace(String8(kNRModeMinimal),
                                 ANDROID_NOISE_REDUCTION_MODE_MINIMAL);
           break;
         case ANDROID_NOISE_REDUCTION_MODE_ZERO_SHUTTER_LAG:
           nr_modes_supported.appendFormat(" %s", kNRModeZSL);
-          nr_parms_to_mode_.add(String8(kNRModeZSL),
+          nr_parms_to_mode_.emplace(String8(kNRModeZSL),
                                 ANDROID_NOISE_REDUCTION_MODE_ZERO_SHUTTER_LAG);
           break;
         default:
@@ -138,10 +138,9 @@ int32_t CameraConfiguration::SetNRMode(const char *mode, CameraMetadata &meta) {
     return BAD_VALUE;
   }
 
-  ssize_t idx = nr_parms_to_mode_.indexOfKey(String8(mode));
-  if (NAME_NOT_FOUND != idx) {
-    uint8_t mode = nr_parms_to_mode_.valueAt(idx);
-    meta.update(ANDROID_NOISE_REDUCTION_MODE, &mode, 1);
+  if (0 != nr_parms_to_mode_.count(String8(mode))) {
+    uint8_t mod = nr_parms_to_mode_.at(String8(mode));
+    meta.update(ANDROID_NOISE_REDUCTION_MODE, &mod, 1);
   } else {
     ALOGE("%s: NR mode: %s not found in supported modes!\n", __func__, mode);
     return NAME_NOT_FOUND;
@@ -161,11 +160,11 @@ void CameraConfiguration::InitSupportedHDRModes() {
     for (uint32_t i = 0 ; i < entry.count; i++) {
       switch(entry.data.i32[i]) {
         case QCAMERA3_VIDEO_HDR_MODE_OFF:
-          hdr_parms_to_mode_.add(String8(kModeOff), entry.data.i32[i]);
+          hdr_parms_to_mode_.emplace(String8(kModeOff), entry.data.i32[i]);
           hdr_modes_supported.appendFormat(" %s", kModeOff);
           break;
         case QCAMERA3_VIDEO_HDR_MODE_ON:
-          hdr_parms_to_mode_.add(String8(kModeOn), entry.data.i32[i]);
+          hdr_parms_to_mode_.emplace(String8(kModeOn), entry.data.i32[i]);
           hdr_modes_supported.appendFormat(" %s", kModeOn);
           break;
         default:
@@ -200,10 +199,9 @@ int32_t CameraConfiguration::SetHDRMode(const char *mode, CameraMetadata &meta) 
 #ifdef ANDROID_O_OR_ABOVE
   (void)(meta);
 #else
-  ssize_t idx = hdr_parms_to_mode_.indexOfKey(String8(mode));
-  if (NAME_NOT_FOUND != idx) {
-    int32_t mode = hdr_parms_to_mode_.valueAt(idx);
-    meta.update(QCAMERA3_VIDEO_HDR_MODE, &mode, 1);
+  if (0 != hdr_parms_to_mode_.count(String8(mode))) {
+    int32_t mod = hdr_parms_to_mode_.at(String8(mode));
+    meta.update(QCAMERA3_VIDEO_HDR_MODE, &mod, 1);
   } else {
     ALOGE("%s: HDR mode: %s not found in supported modes!\n", __func__, mode);
     return NAME_NOT_FOUND;
@@ -222,11 +220,11 @@ void CameraConfiguration::InitSupportedIRModes() {
     for (uint32_t i = 0 ; i < entry.count; i++) {
       switch(entry.data.i32[i]) {
         case QCAMERA3_IR_MODE_OFF:
-          ir_parms_to_mode_.add(String8(kModeOff), entry.data.i32[i]);
+          ir_parms_to_mode_.emplace(String8(kModeOff), entry.data.i32[i]);
           ir_modes_supported.appendFormat(" %s", kModeOff);
           break;
         case QCAMERA3_IR_MODE_ON:
-          ir_parms_to_mode_.add(String8(kModeOn), entry.data.i32[i]);
+          ir_parms_to_mode_.emplace(String8(kModeOn), entry.data.i32[i]);
           ir_modes_supported.appendFormat(" %s", kModeOn);
           break;
         default:
@@ -261,10 +259,9 @@ int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
 #ifdef ANDROID_O_OR_ABOVE
   (void)(meta);
 #else
-  ssize_t idx = ir_parms_to_mode_.indexOfKey(String8(mode));
-  if (NAME_NOT_FOUND != idx) {
-    int32_t mode = ir_parms_to_mode_.valueAt(idx);
-    meta.update(QCAMERA3_IR_MODE, &mode, 1);
+  if (0 != ir_parms_to_mode_.count(String8(mode))) {
+    int32_t mod = ir_parms_to_mode_.at(String8(mode));
+    meta.update(QCAMERA3_IR_MODE, &mod, 1);
   } else {
     ALOGE("%s: IR mode: %s not found in supported modes!\n", __func__, mode);
     return NAME_NOT_FOUND;
