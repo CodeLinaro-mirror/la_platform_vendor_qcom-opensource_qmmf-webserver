@@ -1731,9 +1731,14 @@ int32_t EnrolledFacesDB::WriteImage(const vaapi_enrollment_info *enroll_info) {
   path << images_dir_ << "/" << enroll_info->img_id << ".jpg";
 
   std::ofstream fs(path.str().c_str(), std::ofstream::binary | std::ofstream::app);
-  for (int i = 0; i < 3; i++) {
-    fs.write((const char *)enroll_info->img_data[i],
-            enroll_info->img_pitch[i] * enroll_info->img_height[i]);
+  if (enroll_info->img_format == vaapi_format_JPEG) {
+    fs.write((const char *)enroll_info->img_data[0],
+             enroll_info->img_pitch[0] * enroll_info->img_height[0]);
+  } else {
+    for (int i = 0; i < 3; i++) {
+      fs.write((const char *)enroll_info->img_data[i],
+               enroll_info->img_pitch[i] * enroll_info->img_height[i]);
+    }
   }
   fs.close();
 
