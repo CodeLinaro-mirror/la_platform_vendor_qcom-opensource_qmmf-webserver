@@ -671,7 +671,7 @@ int32_t EventDB::ReadVideo(const char *frame_id,
                            size_t *size) {
   std::lock_guard<std::mutex> lg(delete_lock_);
   std::stringstream path;
-  path << videos_dir_ << "/" << frame_id << ".vid";
+  path << videos_dir_ << "/" << frame_id << ".mp4";
   std::ifstream fs(path.str().c_str(), std::ifstream::binary);
 
   int32_t res = ReadEntireFile(fs, data, size);
@@ -753,7 +753,7 @@ int32_t EventDB::DeleteJpeg(const char *frame_id) {
 int32_t EventDB::DeleteVideo(const char *frame_id) {
   std::lock_guard<std::mutex> lg(delete_lock_);
   std::stringstream path;
-  path << videos_dir_ << "/" << frame_id << ".vid";
+  path << videos_dir_ << "/" << frame_id << ".mp4";
   remove(path.str().c_str());
   return SQLITE_OK;
 }
