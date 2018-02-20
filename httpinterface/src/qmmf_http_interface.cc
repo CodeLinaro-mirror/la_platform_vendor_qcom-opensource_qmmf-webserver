@@ -474,8 +474,8 @@ void HTTPInterface::chkExtraParam() {
 }
 
 const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
-const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
-const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
+const char HTTPInterface::videoIdFileName[] = "/vendor/etc/qmmf/video_id";
+const char HTTPInterface::imageIdFileName[] = "/vendor/etc/qmmf/image_id";
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
     {AVCProfileType::kBaseline, 66},

@@ -55,7 +55,7 @@ const (
 
 const (
     // webserver dir
-    Webserver_dir string = "/data/misc/qmmf/ipc_webserver"
+    Webserver_dir string = "/vendor/etc/qmmf/ipc_webserver"
 
     // server config
     CHANEEL_ONE_VIDEO_CONF   string = Webserver_dir + "/channel1/video_config"
