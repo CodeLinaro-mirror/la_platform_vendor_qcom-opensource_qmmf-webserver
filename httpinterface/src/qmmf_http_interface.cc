@@ -173,6 +173,9 @@ typedef struct OverlayStaticImageEntry_t {
 } OverlayStaticImageEntry;
 
 static const int kSnapshotTimeout = 4; // 4 sec.
+static const int kZZHDRModeMask = 0xf0;
+static const int kLPMMask = 0xf;
+static const int kHDRModeOFF = 0;
 
 class HTTPInterface : public VAMCb {
  public:
@@ -1527,6 +1530,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
+  uint32_t camera_sensormode = track_parms.low_power_mode & kZZHDRModeMask;
+  track_parms.low_power_mode &= kLPMMask;
   video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
       false : true;
   switch (track_parms.codec) {
@@ -1643,6 +1648,11 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
     source_video_track.source_track_id =
         video_track_params_list_[master_idx].track_id;
     extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
+    if (camera_sensormode > kHDRModeOFF) {
+        VideoHDRMode vid_hdr_mode;
+        vid_hdr_mode.enable = true;
+        extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
+    }
 #else
   if (( qmmf_prop_extra_param_ == EXTRA_PARAM) && track_parms.width == 3840) {
     ALOGI("%s: Entered Source Surface Crop!!", __func__);
