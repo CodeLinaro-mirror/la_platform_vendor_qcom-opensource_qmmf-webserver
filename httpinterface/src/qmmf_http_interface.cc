@@ -1958,6 +1958,9 @@ param_type HTTPInterface::ValidateParamType(CodecParamType param) {
     case CodecParamType::kJPEGQuality:
       type = kJPEGQuality;
       break;
+    case CodecParamType::kDisplayParam:
+      type = kDisplayParam;
+      break;
   }
   return type;
 }
@@ -2003,6 +2006,9 @@ CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
       break;
     case kJPEGQuality:
       param = CodecParamType::kJPEGQuality;
+      break;
+    case kDisplayParam:
+      param = CodecParamType::kDisplayParam;
       break;
   }
   return param;
