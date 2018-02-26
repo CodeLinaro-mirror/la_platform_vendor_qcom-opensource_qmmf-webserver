@@ -342,6 +342,9 @@ int32_t MuxInterface::WriteVideoBuffer(uint32_t track_id, uint32_t session_id,
   bool first_frame = false;
 
   if (0 > video_start_time_) {
+    if (buffer.timestamp != 0) {
+      buffer.timestamp = 0;
+    }
     video_start_time_ = buffer.timestamp;
     first_frame = true;
   }

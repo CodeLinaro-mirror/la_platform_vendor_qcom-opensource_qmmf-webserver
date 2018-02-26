@@ -241,6 +241,7 @@ typedef enum param_type_t {
   kDecodeOperatingRate,
   kEnableFrameRepeat,
   kVQZipInfoType,
+  kJPEGQuality,
 } param_type;
 
 typedef struct qmmf_track_param_t {

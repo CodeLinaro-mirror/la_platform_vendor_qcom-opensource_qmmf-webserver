@@ -253,6 +253,7 @@ private:
   uint32_t vam_event_log_;
   int32_t vam_video_log_size_;
   EnrolledFacesDB vam_enroll_db_;
+  std::mutex vam_enroll_db_lock_;
 };
 
 VAMInterface *VAMInterfaceFactory::NewInstance(VAMCb *vam_cb) {
@@ -309,6 +310,7 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   if (NO_ERROR != ret)
     return ret;
 
+  std::lock_guard<std::mutex> lg(vam_enroll_db_lock_);
   vaapi_enrollment_info eInfo;
   memset(&eInfo, 0, sizeof(eInfo));
 
@@ -409,6 +411,8 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
 
     if (vam_enroll_db_.Insert(&e) != SQLITE_OK) {
       ALOGE("%s: could not save enroll info in global database", __func__);
+      ret = vaapi_disenroll_obj((vaapi_event_type)enroll_info.event_type,
+                                eInfo.img_id);
     } else {
       ALOGE("%s: saved enroll info in global database", __func__);
     }
@@ -430,12 +434,55 @@ int32_t VAMInstance::VAMDisenroll(uint32_t event_type, const char *id) {
   if (NO_ERROR != ret)
     return ret;
 
-  ret = vaapi_disenroll_obj((vaapi_event_type)event_type, id);
-  if (VAM_OK != ret) {
-    ALOGE("%s: Failed to disentroll data to VAM: %d\n", __func__, ret);
+  std::lock_guard<std::mutex> lg(vam_enroll_db_lock_);
+
+  vam_enroll_db_.OpenDB();
+  std::vector<std::string> image_ids;
+
+  if (vam_enroll_db_.IsFeatureId(id)) {
+    vam_enroll_db_.GetImageIdsFromFeatureId(id, &image_ids);
+  } else {
+    image_ids.push_back(id);
   }
 
+  vaapi_enrollment_info eInfo;
+  for (size_t i = 0; i < image_ids.size(); i++) {
+    ret = vam_enroll_db_.GetEnrollInfo(image_ids[i].c_str(), &eInfo, true);
+    if (!ret) {
+      int32_t ret1 = vam_enroll_db_.Remove(image_ids[i].c_str());
+      int32_t ret2 = vaapi_disenroll_obj((vaapi_event_type)event_type,
+                                          image_ids[i].c_str());
+      if (ret1 && ret2) {
+        ALOGE("%s: Disenrollment error: %d, %d", __func__, ret1, ret2);
+        goto fail;
+      }
+      if (ret1) {
+        ret = vaapi_enroll_obj((vaapi_event_type)event_type, &eInfo);
+        ALOGE("%s: putting back enroll info to local FR DB due to error: %d",
+              __func__, ret1);
+        goto fail;
+      }
+      if (ret2) {
+        ret = vam_enroll_db_.Insert(&eInfo);
+        ALOGE("%s: putting back enroll info to global DB due to error: %d",
+              __func__, ret2);
+        goto fail;
+      }
+
+      delete [] eInfo.img_data[0];
+    } else {
+      ALOGE("%s: getting enrollment info for %s failed: %d", __func__, id, ret);
+    }
+  }
+
+  vam_enroll_db_.CloseDB();
+
   return ret;
+
+fail:
+  delete [] eInfo.img_data[0];
+  vam_enroll_db_.CloseDB();
+  return UNKNOWN_ERROR;
 }
 
 int32_t VAMInstance::VAMConfig(const char *json_config) {
@@ -1104,7 +1151,6 @@ int32_t VAMInstance::CheckDBParams(const VAMDatabaseCmdParams *params) {
     case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
     case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
     case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
-    case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE:
       if (!params->id || !strlen(params->id)) {
         res = NOT_ENOUGH_DATA;
       }
@@ -1148,11 +1194,11 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
 
   int32_t ret = OK;
   std::vector<std::string> results;
+  std::vector<int32_t> event_res;
   uint8_t *blob_ptr = NULL;
   size_t blob_size = 0;
-  std::vector<std::string> all_sessions;
-  std::vector<std::string> session_list;
-  std::string current_session;
+  vaapi_enrollment_info eInfo;
+
   bool isEnrollCmd = false;
 
   ret = CheckDBParams(params);
@@ -1171,326 +1217,314 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       params->command == VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE ||
       params->command == VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME ||
       params->command == VAMDatabaseCommand::FRDB_GET_ENROLL_INFO ||
-      params->command == VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA ||
-      params->command == VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE) {
+      params->command == VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA) {
       isEnrollCmd = true;
   }
 
-  EventDB::GetAllSessions(&all_sessions);
-  vam_event_db_.GetCurrentSession(&current_session);
+  if (!isEnrollCmd) {
+    std::vector<std::string> all_sessions;
+    std::vector<std::string> session_list;
+    std::string current_session;
 
-  if (!params->session || !strlen(params->session)) {
-    if (params->command != VAMDatabaseCommand::GET_ALL_SESSIONS &&
-        params->command != VAMDatabaseCommand::GET_CURRENT_SESSION) {
-      session_list = all_sessions;
-    } else {
-      session_list.push_back(current_session);
-    }
-  } else {
-    if (params->command != VAMDatabaseCommand::GET_ALL_SESSIONS &&
-        params->command != VAMDatabaseCommand::GET_CURRENT_SESSION) {
-      int session_idx = -1;
-      for (size_t i = 0; i < all_sessions.size(); i++) {
-        if (!strcmp(params->session, all_sessions[i].c_str())) {
-          session_idx = (int)i;
-          break;
-        }
+    EventDB::GetAllSessions(&all_sessions);
+    vam_event_db_.GetCurrentSession(&current_session);
+
+    if (!params->session || !strlen(params->session)) {
+      if (params->command != VAMDatabaseCommand::GET_ALL_SESSIONS &&
+          params->command != VAMDatabaseCommand::GET_CURRENT_SESSION) {
+        session_list = all_sessions;
+      } else {
+        session_list.push_back(current_session);
       }
+    } else {
+      if (params->command != VAMDatabaseCommand::GET_ALL_SESSIONS &&
+          params->command != VAMDatabaseCommand::GET_CURRENT_SESSION) {
+        int session_idx = -1;
+        for (size_t i = 0; i < all_sessions.size(); i++) {
+          if (!strcmp(params->session, all_sessions[i].c_str())) {
+            session_idx = (int)i;
+            break;
+          }
+        }
 
-      if (session_idx >= 0) {
-        if (!strcmp(current_session.c_str(), params->session)) {
-            session_list.push_back(current_session);
-        } else {
+        if (session_idx >= 0) {
           session_list.push_back(params->session);
+        } else {
+          memset(result, 0, sizeof(*result));
+          result->status = SQLITE_ERROR;
+          result->command = params->command;
+          ALOGE("%s: session '%s' does not exist", __func__, params->session);
+          return OK;
         }
       } else {
-        memset(result, 0, sizeof(*result));
-        result->status = SQLITE_ERROR;
-        result->command = params->command;
-        ALOGE("%s: session '%s' does not exist", __func__, params->session);
-        return OK;
+        session_list.push_back(current_session);
       }
-    } else {
-      session_list.push_back(current_session);
     }
-  }
 
-  if (isEnrollCmd) {
-    session_list.clear();
-    session_list.push_back(current_session);
-  }
+    for (size_t i = 0; i < session_list.size(); i++) {
+      vaapi_metadata_frame meta;
+      std::vector<vaapi_event> events;
+      EventDB database, *db_ptr;
 
-  vaapi_enrollment_info eInfo;
-  for (size_t i = 0; i < session_list.size(); i++) {
-    vaapi_metadata_frame meta;
-    std::vector<vaapi_event> events;
-    EventDB database, *db_ptr;
-
-    if (!isEnrollCmd) {
-      if (!session_list[i].compare(current_session)) {
+      if ((!session_list[i].compare(current_session)) && (vam_context_.active)) {
         db_ptr = &vam_event_db_;
       } else {
         database.OpenDB(session_list[i].c_str());
         db_ptr = &database;
       }
-    } else {
-      vam_enroll_db_.OpenDB();
-    }
 
-    switch (params->command) {
-      case VAMDatabaseCommand::GET_ALL_SESSIONS:
-        ret = EventDB::GetAllSessions(&results);
-        break;
-      case VAMDatabaseCommand::GET_CURRENT_SESSION: {
-        std::string session;
-        ret = db_ptr->GetCurrentSession(&session);
-        if (ret == SQLITE_OK) {
-          results.push_back(session);
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_ALL_EVENT_IDS: {
-        std::vector<std::string> tmp_res;
-        ret = db_ptr->GetAllEventIds(&tmp_res);
-        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
-        break;
-      }
-      case VAMDatabaseCommand::GET_ALL_FRAME_IDS: {
-        std::vector<std::string> tmp_res;
-        ret = db_ptr->GetAllFrameIds(&tmp_res);
-        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
-        break;
-      }
-      case VAMDatabaseCommand::GET_ALL_RULES_IDS: {
-        std::vector<std::string> tmp_res;
-        ret = db_ptr->GetAllRulesIds(&tmp_res);
-        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
-        break;
-      }
-      case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
-        ret = db_ptr->GetMetadataForEvent(params->id, &meta);
-        if (ret == SQLITE_OK && meta.object_num) {
-          results.push_back(getStrFromMetadataFrame(&meta));
-          delete [] meta.objects;
-        }
-        break;
-      case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
-        ret = db_ptr->GetMetadataForFrame(params->id, &meta);
-        if (ret == SQLITE_OK && meta.object_num) {
-          results.push_back(getStrFromMetadataFrame(&meta));
-          delete [] meta.objects;
-        }
-        break;
-      case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
-        std::string frameId;
-        ret = db_ptr->GetFrameIdForEvent(params->id, &frameId);
-        if (ret == SQLITE_OK) {
-          results.push_back(frameId);
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
-        ret = db_ptr->GetFrameForEvent(params->id, &blob_ptr, &blob_size);
-        break;
-      case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
-        ret = db_ptr->GetVideoForEvent(params->id, &blob_ptr, &blob_size);
-        break;
-      case VAMDatabaseCommand::GET_SNAPSHOT:
-        ret = db_ptr->GetImage(params->id, &blob_ptr, &blob_size);
-        break;
-      case VAMDatabaseCommand::GET_VIDEO:
-        ret = db_ptr->GetVideo(params->id, &blob_ptr, &blob_size);
-        break;
-      case VAMDatabaseCommand::GET_THUMBNAIL:
-        ret = db_ptr->GetThumbnail(params->id, &blob_ptr, &blob_size);
-      break;
-      case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
-        ret = db_ptr->GetThumbnailForEvent(params->id, &blob_ptr, &blob_size);
-      break;
-      case VAMDatabaseCommand::GET_RULE: {
-        vaapi_rule rule;
-        ret = db_ptr->GetRule(params->id, &rule);
-        if (ret == SQLITE_OK) {
-          results.push_back(getStrFromRule(&rule));
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENT: {
-        vaapi_event ev;
-        ret = db_ptr->GetEvent(params->id, &ev);
-        if (ret == SQLITE_OK) {
-          results.push_back(getStrFromEvent(&ev));
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
-        ret = db_ptr->GetEventsForInterval(params->max_count,
-                                           params->pts, params->pts1,
-                                           &events,
-                                           params->event_type,
-                                           params->num_event_types);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      case VAMDatabaseCommand::GET_LAST_EVENTS:
-        ret = db_ptr->GetLastEvents(params->max_count, &events,
-                                    params->event_type,
-                                    params->num_event_types);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
-        ret = db_ptr->GetEventsForFrame(params->id, params->max_count, &events);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
-        ret = db_ptr->GetEventsForRule(params->id, params->max_count, &events);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
-        ret = db_ptr->GetEventsForRule(params->id, params->max_count,
-                                       params->pts, params->pts1, &events);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS: {
-        std::vector<std::string> tmp_res;
-        ret = db_ptr->GetEventsTimestamps(&tmp_res);
-        results.insert(results.end(), tmp_res.begin(), tmp_res.end());
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENT_COUNT: {
-        std::stringstream ss;
-        uint32_t tmp_res;
-        ret = db_ptr->GetEventCount(&tmp_res);
-        results.push_back(ss.str());
-        break;
-      }
-      case VAMDatabaseCommand::SET_EVENT_PAGE_SIZE: {
-        ret = db_ptr->SetEventPageSize(params->page_index);
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE: {
-        std::stringstream ss;
-        uint32_t tmp_res;
-        ret = db_ptr->GetEventPageSize(&tmp_res);
-        results.push_back(ss.str());
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENT_PAGE: {
-        ret = db_ptr->GetEventPage(params->page_index, &events,
-                               params->event_type, params->num_event_types);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE: {
-        ret = db_ptr->GetEventsByIndexRange(&events,
-                params->event_type, params->num_event_types,
-                params->index_range, params->num_index_ranges);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS: {
-        ret = db_ptr->GetEventsByIndexRangeBeforeTS(&events,
-               params->event_type, params->num_event_types,
-               params->index_range, params->num_index_ranges, params->pts);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      }
-      case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS: {
-        ret = db_ptr->GetEventsByIndexRangeAfterTS(&events,
-               params->event_type, params->num_event_types,
-               params->index_range, params->num_index_ranges, params->pts);
-        for (size_t i = 0; i < events.size(); i++) {
-          results.push_back(getStrFromEvent(&events[i]));
-        }
-        break;
-      }
-      case VAMDatabaseCommand::REMOVE_EVENT:
-        ret = db_ptr->RemoveEvent(params->id);
-        break;
-      case VAMDatabaseCommand::REMOVE_RULE:
-        ret = db_ptr->RemoveRule(params->id);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
-        ret = vam_enroll_db_.GetImageIds(&results);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
-        ret = vam_enroll_db_.GetImageIdsForFeature(params->id, &results);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
-        ret = vam_enroll_db_.GetImageIdsForDisplayName(params->id, &results);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS:
-        ret = vam_enroll_db_.GetFeatureIds(&results);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE:
-        ret = vam_enroll_db_.GetFeatureIdForImage(params->id, &results);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
-        ret = vam_enroll_db_.GetFeatureIdsForDisplayName(params->id, &results);
-        break;
-      case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
-        ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, false);
-        results.push_back(getStrFromEnrollInfo(&eInfo));
-        break;
-      case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
-        ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
-        break;
-      case VAMDatabaseCommand::FRDB_REMOVE_ENROLLED_IMAGE: {
-        std::vector<std::string> image_ids;
-
-        if (vam_enroll_db_.IsFeatureId(params->id)) {
-          vam_enroll_db_.GetImageIdsFromFeatureId(params->id, &image_ids);
-        } else {
-            image_ids.push_back(params->id);
-        }
-
-        for (size_t i = 0; i < image_ids.size(); i++) {
-          ret = vam_enroll_db_.GetEnrollInfo(image_ids[i].c_str(),
-                                             &eInfo,
-                                             true);
-          if (!ret) {
-            int32_t ret1 = vam_enroll_db_.Remove(image_ids[i].c_str());
-            int32_t ret2 = vaapi_disenroll_obj(vaapi_event_face_recognized,
-                                               image_ids[i].c_str());
-
-            if (ret1) {
-              ret = vaapi_enroll_obj(vaapi_event_face_recognized, &eInfo);
-              ALOGE("%s: putting back enroll info to local FR DB due to error: %d",
-                    __func__, ret1);
-            }
-            if (ret2) {
-              ret = vam_enroll_db_.Insert(&eInfo);
-              ALOGE("%s: putting back enroll info to global DB due to error: %d",
-                    __func__, ret2);
-            }
-
-            delete [] eInfo.img_data[0];
+      switch (params->command) {
+        case VAMDatabaseCommand::GET_ALL_SESSIONS:
+          ret = EventDB::GetAllSessions(&results);
+          break;
+        case VAMDatabaseCommand::GET_CURRENT_SESSION: {
+          std::string session;
+          ret = db_ptr->GetCurrentSession(&session);
+          if (ret == SQLITE_OK) {
+            results.push_back(session);
           }
+          break;
         }
+        case VAMDatabaseCommand::GET_ALL_EVENT_IDS: {
+          std::vector<std::string> tmp_res;
+          ret = db_ptr->GetAllEventIds(&tmp_res);
+          results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+          break;
+        }
+        case VAMDatabaseCommand::GET_ALL_FRAME_IDS: {
+          std::vector<std::string> tmp_res;
+          ret = db_ptr->GetAllFrameIds(&tmp_res);
+          results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+          break;
+        }
+        case VAMDatabaseCommand::GET_ALL_RULES_IDS: {
+          std::vector<std::string> tmp_res;
+          ret = db_ptr->GetAllRulesIds(&tmp_res);
+          results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+          break;
+        }
+        case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
+          ret = db_ptr->GetMetadataForEvent(params->id, &meta);
+          if (ret == SQLITE_OK && meta.object_num) {
+            results.push_back(getStrFromMetadataFrame(&meta));
+            delete [] meta.objects;
+          }
+          event_res.push_back(ret);
+          break;
+        case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
+          ret = db_ptr->GetMetadataForFrame(params->id, &meta);
+          if (ret == SQLITE_OK && meta.object_num) {
+            results.push_back(getStrFromMetadataFrame(&meta));
+            delete [] meta.objects;
+          }
+          event_res.push_back(ret);
+          break;
+        case VAMDatabaseCommand::GET_SNAPSHOT_ID_FOR_EVENT: {
+          std::string frameId;
+          ret = db_ptr->GetFrameIdForEvent(params->id, &frameId);
+          if (ret == SQLITE_OK) {
+            results.push_back(frameId);
+          }
+          break;
+        }
+        case VAMDatabaseCommand::GET_SNAPSHOT_FOR_EVENT:
+          ret = db_ptr->GetFrameForEvent(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
+          break;
+        case VAMDatabaseCommand::GET_VIDEO_FOR_EVENT:
+          ret = db_ptr->GetVideoForEvent(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
+          break;
+        case VAMDatabaseCommand::GET_SNAPSHOT:
+          ret = db_ptr->GetImage(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
+          break;
+        case VAMDatabaseCommand::GET_VIDEO:
+          ret = db_ptr->GetVideo(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
+          break;
+        case VAMDatabaseCommand::GET_THUMBNAIL:
+          ret = db_ptr->GetThumbnail(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
         break;
+        case VAMDatabaseCommand::GET_THUMBNAIL_FOR_EVENT:
+          ret = db_ptr->GetThumbnailForEvent(params->id, &blob_ptr, &blob_size);
+          event_res.push_back(ret);
+        break;
+        case VAMDatabaseCommand::GET_RULE: {
+          vaapi_rule rule;
+          ret = db_ptr->GetRule(params->id, &rule);
+          if (ret == SQLITE_OK) {
+            results.push_back(getStrFromRule(&rule));
+          }
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENT: {
+          vaapi_event ev;
+          ret = db_ptr->GetEvent(params->id, &ev);
+          if (ret == SQLITE_OK) {
+            results.push_back(getStrFromEvent(&ev));
+          }
+          event_res.push_back(ret);
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENTS_FOR_TS_LIMIT:
+          ret = db_ptr->GetEventsForInterval(params->max_count,
+                                             params->pts, params->pts1,
+                                             &events,
+                                             params->event_type,
+                                             params->num_event_types);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        case VAMDatabaseCommand::GET_LAST_EVENTS:
+          ret = db_ptr->GetLastEvents(params->max_count, &events,
+                                      params->event_type,
+                                      params->num_event_types);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
+          ret = db_ptr->GetEventsForFrame(params->id, params->max_count, &events);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
+          ret = db_ptr->GetEventsForRule(params->id, params->max_count, &events);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
+          ret = db_ptr->GetEventsForRule(params->id, params->max_count,
+                                         params->pts, params->pts1, &events);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS: {
+          std::vector<std::string> tmp_res;
+          ret = db_ptr->GetEventsTimestamps(&tmp_res);
+          results.insert(results.end(), tmp_res.begin(), tmp_res.end());
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENT_COUNT: {
+          std::stringstream ss;
+          uint32_t tmp_res;
+          ret = db_ptr->GetEventCount(&tmp_res);
+          results.push_back(ss.str());
+          break;
+        }
+        case VAMDatabaseCommand::SET_EVENT_PAGE_SIZE: {
+          ret = db_ptr->SetEventPageSize(params->page_index);
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENT_PAGE_SIZE: {
+          std::stringstream ss;
+          uint32_t tmp_res;
+          ret = db_ptr->GetEventPageSize(&tmp_res);
+          results.push_back(ss.str());
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENT_PAGE: {
+          ret = db_ptr->GetEventPage(params->page_index, &events,
+                                 params->event_type, params->num_event_types);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE: {
+          ret = db_ptr->GetEventsByIndexRange(&events,
+                  params->event_type, params->num_event_types,
+                  params->index_range, params->num_index_ranges);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_BEFORE_TS: {
+          ret = db_ptr->GetEventsByIndexRangeBeforeTS(&events,
+                 params->event_type, params->num_event_types,
+                 params->index_range, params->num_index_ranges, params->pts);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        }
+        case VAMDatabaseCommand::GET_EVENTS_BY_INDEX_RANGE_AFTER_TS: {
+          ret = db_ptr->GetEventsByIndexRangeAfterTS(&events,
+                 params->event_type, params->num_event_types,
+                 params->index_range, params->num_index_ranges, params->pts);
+          for (size_t i = 0; i < events.size(); i++) {
+            results.push_back(getStrFromEvent(&events[i]));
+          }
+          break;
+        }
+        case VAMDatabaseCommand::REMOVE_EVENT:
+          ret = db_ptr->RemoveEvent(params->id);
+          break;
+        case VAMDatabaseCommand::REMOVE_RULE:
+          ret = db_ptr->RemoveRule(params->id);
+          break;
+        default:
+          ALOGE("%s: unsupported database operation: %d", __func__, params->command);
+          ret = SQLITE_ERROR;
+          break;
       }
-      default:
-        ALOGE("%s: unsupported database operation: %d", __func__, params->command);
-        ret = SQLITE_ERROR;
-        break;
     }
+  } else {
+      std::lock_guard<std::mutex> lg(vam_enroll_db_lock_);
+
+      ret = vam_enroll_db_.OpenDB();
+      if (!ret) {
+        switch (params->command) {
+          case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS:
+            ret = vam_enroll_db_.GetImageIds(&results);
+            break;
+          case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_FEATURE:
+            ret = vam_enroll_db_.GetImageIdsForFeature(params->id, &results);
+            break;
+          case VAMDatabaseCommand::FRDB_GET_IMAGE_IDS_FOR_DISPLAY_NAME:
+            ret = vam_enroll_db_.GetImageIdsForDisplayName(params->id, &results);
+            break;
+          case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS:
+            ret = vam_enroll_db_.GetFeatureIds(&results);
+            break;
+          case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_IMAGE:
+            ret = vam_enroll_db_.GetFeatureIdForImage(params->id, &results);
+            break;
+          case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
+            ret = vam_enroll_db_.GetFeatureIdsForDisplayName(params->id, &results);
+            break;
+          case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
+            ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, false);
+            results.push_back(getStrFromEnrollInfo(&eInfo));
+            break;
+          case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
+            ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
+            break;
+          default:
+            ALOGE("%s: unsupported database operation: %d", __func__, params->command);
+            ret = SQLITE_ERROR;
+            break;
+        }
+        vam_enroll_db_.CloseDB();
+      } else {
+        ALOGE("%s: could not open enrollment database: %d", __func__, ret);
+      }
   }
 
+  for (uint32_t i; i < event_res.size(); i++) {
+      if (event_res[i] == SQLITE_OK) {
+          ret = SQLITE_OK;
+          break;
+      }
+  }
+  event_res.clear();
   memset(result, 0, sizeof(*result));
   result->status = ret;
   result->command = params->command;
@@ -1570,10 +1604,6 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       default:
         break;
     }
-  }
-
-  if (isEnrollCmd) {
-    vam_enroll_db_.CloseDB();
   }
 
   return OK;
