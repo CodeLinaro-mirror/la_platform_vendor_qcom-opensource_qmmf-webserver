@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -29,58 +29,22 @@
 
 package server
 
-/*
-#cgo LDFLAGS: -lcutils
-
-#include <string.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <cutils/properties.h>
-#include <unistd.h>
-
-volatile uint32_t camera_mode_;
-
-uint32_t camera_mode() {
-  char prop[PROPERTY_VALUE_MAX];
-  property_get("persist.qmmf.ipcweb.camtype", prop, "0");
-  camera_mode_ = atoi (prop);
-  return camera_mode_;
-}
-
-int32_t get_wifi_mode(void) {
-    char prop[2];
-    property_get("persist.qmmf.ws.wifi.ap.mode", prop, "0");
-    return atoi(prop);
-}
-
-int32_t get_audio_player_mode(void) {
-    char prop[PROPERTY_VALUE_MAX];
-    property_get("persist.qmmf.ipcweb.audioplayer", prop, "0");
-    return atoi(prop);
-}
-*/
-import "C"
 import (
     "bytes"
     . "camera/media"
     . "common"
+    . "common/platform"
     "github.com/bitly/go-simplejson"
     "strconv"
     "encoding/json"
     "io/ioutil"
     "log"
     "net/url"
-    "net/http"
     . "network"
     . "os/exec"
     "strings"
     . "system/smap"
     "os"
-)
-
-const (
-    CAMERA_IP = iota
-    CAMERA_360
 )
 
 const (
@@ -95,7 +59,6 @@ const (
     __disconnect_URL         string = "http://127.0.0.1:4000/disconnect"
     __stop_camera_URL        string = "http://127.0.0.1:4000/stopcamera"
     __delete_session_URL     string = "http://127.0.0.1:4000/deletesession"
-    __create_multicamera_URL string = "http://127.0.0.1:4000/createmulticamera"
     __audio_player_connect_URL string = "http://127.0.0.1:4000/audioplayerconnect"
     __audio_player_prepare_URL string = "http://127.0.0.1:4000/audioplayerprepare"
     __audio_player_start_URL   string = "http://127.0.0.1:4000/audioplayerstart"
@@ -158,39 +121,10 @@ func __delete_session(sessid int) bool {
     return Get_resp_ret(resp)
 }
 
-func __create_multicamera() int {
-    v := url.Values{}
-    v.Set("camera_ids", "[0,1]")
-
-    log.Printf("Server create multicamera HTTP request:%v \n", v.Encode())
-    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
-
-    respSC := Http_post(__create_multicamera_URL, body)
-    vcid := __get_resp_vcid(respSC)
-    return vcid
-}
-
-func __get_resp_vcid(resp *http.Response) int {
-    body, err := ioutil.ReadAll(resp.Body)
-
-    if err != nil {
-        log.Printf("Server read body err:%v \n", err)
-    }
-    log.Printf("Server connect resp body:%v \n", string(body))
-
-    js, err := simplejson.NewJson(body)
-
-    sid, _ := js.Get("VirtualCameraId").Int()
-
-    defer resp.Body.Close()
-
-    return sid
-}
-
 func __parse_device_config() {
     var file_name string
     var resType string
-    if (Is360Cam()) {
+    if IsCamType360 == "360Cam" {
         file_name = Webserver_dir + cam360_conf
     } else {
         file_name = Webserver_dir + camIP_conf
@@ -360,6 +294,9 @@ func __sync_res_config() {
 
         js, err := simplejson.NewJson(body)
 
+        IsCamType360, _ = js.Get("cam_type").String()
+        IsAudioPlayerEnabled, _ = js.Get("audio_player").Int()
+        IsWifiAPMode, _ = js.Get("wifi_mode").Int()
         MaxSessNum, _ = js.Get("max_session").Int()
         MaxChannelNum, _ = js.Get("max_channel").Int()
         MaxRtspNum, _ = js.Get("max_rtsp").Int()
@@ -590,28 +527,6 @@ func __sync_audio_config() {
     }
 }
 
-func Is360Cam() bool {
-    var cam_mode =  C.camera_mode()
-    if cam_mode == CAMERA_IP {
-        return false
-    } else {
-        return true
-    }
-}
-
-func __initWifiAPMode() {
-    IsWifiAPMode = (C.get_wifi_mode() == 1)
-}
-
-func IsAudioPlayerEnabled() bool {
-    var audio_player_mode = C.get_audio_player_mode()
-    log.Printf("Audio Player Enabled:%v", audio_player_mode)
-    if audio_player_mode == 1 {
-        return true
-    } else {
-        return false
-    }
-}
 func __audio_connect() bool {
     respCnn := Http_post(__audio_player_connect_URL, nil)
 
@@ -654,8 +569,6 @@ func __create_trackid() int {
 func InitCamera() {
     log.Printf("Server init\n")
 
-    // Check wifi mode
-    __initWifiAPMode()
     // sync res config
     __sync_res_config()
     // sync camera config
@@ -675,7 +588,7 @@ func InitCamera() {
     // sync audio config
     __sync_audio_config()
     // start audio player
-    if IsAudioPlayerEnabled() {
+    if IsAudioPlayerEnabled == 1 {
         ret := __start_audio_player()
         log.Printf("Audio player start:%v\n", ret)
     }
@@ -690,8 +603,8 @@ func InitConnection() {
 
     __parse_device_config()
 
-    if Is360Cam() {
-        var vid = __create_multicamera()
+    if IsCamType360 == "360Cam" {
+        var vid = Create_multicamera()
         SetCameraID(vid)
         log.Printf("Camera Running in Multi Camera mode\n")
     } else {

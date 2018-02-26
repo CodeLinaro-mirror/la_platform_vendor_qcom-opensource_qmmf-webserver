@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -75,10 +75,10 @@ private:
   int32_t DeinitVAMVLog() override {
       return NO_ERROR;
   }
-  int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override {
+  int32_t ProcessVLogBuffers(UNUSED std::vector<BufferDescriptor> &buffers) override {
       return NO_ERROR;
   }
-  int32_t CheckDBParams(const VAMDatabaseCmdParams *params) {
+  int32_t CheckDBParams(UNUSED const VAMDatabaseCmdParams *params) {
       return NO_ERROR;
   }
   int32_t DatabaseCommand(UNUSED const VAMDatabaseCmdParams *params,

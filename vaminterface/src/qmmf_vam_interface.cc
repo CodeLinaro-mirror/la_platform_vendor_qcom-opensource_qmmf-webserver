@@ -60,6 +60,7 @@ typedef int32_t (*vaapi_set_config_t)(struct vaapi_configuration *);
 typedef int32_t (*vaapi_del_config_t)(struct vaapi_configuration *);
 typedef int32_t (*vaapi_enroll_obj_t)(vaapi_event_type,
                                       vaapi_enrollment_info *);
+typedef int32_t (*vaapi_disenroll_obj_t)(vaapi_event_type, const char*);
 typedef int32_t (*vaapi_run_t)();
 typedef int32_t (*vaapi_stop_t)();
 typedef int32_t (*vaapi_process_t)(struct vaapi_frame_info *);
@@ -84,12 +85,20 @@ typedef int32_t (*vaapi_convert_event_to_json_t)(
                                     const struct vaapi_event *,
                                     char *,
                                     uint32_t);
+typedef int32_t (*vaapi_convert_rule_to_json_t)(const struct vaapi_rule *,
+                                                char *,
+                                                uint32_t);
+typedef int32_t (*vaapi_convert_enroll_info_to_json_t)(
+                                    const struct vaapi_enrollment_info *,
+                                    char *,
+                                    uint32_t);
 
 vaapi_init_t                        vaapi_init = nullptr;
 vaapi_deinit_t                      vaapi_deinit = nullptr;
 vaapi_set_config_t                  vaapi_set_config = nullptr;
 vaapi_del_config_t                  vaapi_del_config = nullptr;
 vaapi_enroll_obj_t                  vaapi_enroll_obj = nullptr;
+vaapi_disenroll_obj_t               vaapi_disenroll_obj = nullptr;
 vaapi_run_t                         vaapi_run = nullptr;
 vaapi_stop_t                        vaapi_stop = nullptr;
 vaapi_process_t                     vaapi_process = nullptr;
@@ -100,6 +109,9 @@ vaapi_register_frame_processed_cb_t vaapi_register_frame_processed_cb = nullptr;
 vaapi_is_event_type_supported_t     vaapi_is_event_type_supported = nullptr;
 vaapi_convert_metadata_to_json_t    vaapi_convert_metadata_to_json = nullptr;
 vaapi_convert_event_to_json_t       vaapi_convert_event_to_json = nullptr;
+vaapi_convert_rule_to_json_t        vaapi_convert_rule_to_json = nullptr;
+vaapi_convert_enroll_info_to_json_t vaapi_convert_enroll_info_to_json = nullptr;
+
 void *vaapi_lib_handle = nullptr;
 
 void initVaapiLib() {
@@ -122,6 +134,7 @@ void initVaapiLib() {
   vaapi_set_config = (vaapi_set_config_t)dlsym(lptr, "vaapi_set_config");
   vaapi_del_config = (vaapi_del_config_t)dlsym(lptr, "vaapi_del_config");
   vaapi_enroll_obj = (vaapi_enroll_obj_t)dlsym(lptr, "vaapi_enroll_obj");
+  vaapi_disenroll_obj = (vaapi_disenroll_obj_t)dlsym(lptr, "vaapi_disenroll_obj");
   vaapi_run = (vaapi_run_t)dlsym(lptr, "vaapi_run");
   vaapi_stop = (vaapi_stop_t)dlsym(lptr, "vaapi_stop");
   vaapi_process = (vaapi_process_t)dlsym(lptr, "vaapi_process");
@@ -140,12 +153,19 @@ void initVaapiLib() {
                                           "vaapi_convert_metadata_to_json");
   vaapi_convert_event_to_json = (vaapi_convert_event_to_json_t)dlsym(lptr,
                                           "vaapi_convert_event_to_json");
+  vaapi_convert_rule_to_json = (vaapi_convert_rule_to_json_t)dlsym(lptr,
+                                          "vaapi_convert_rule_to_json");
+  vaapi_convert_enroll_info_to_json =
+          (vaapi_convert_enroll_info_to_json_t)dlsym(lptr,
+                                          "vaapi_convert_enroll_info_to_json");
+
 
   if (vaapi_init                        &&
       vaapi_deinit                      &&
       vaapi_set_config                  &&
       vaapi_del_config                  &&
       vaapi_enroll_obj                  &&
+      vaapi_disenroll_obj               &&
       vaapi_run                         &&
       vaapi_stop                        &&
       vaapi_process                     &&
@@ -155,7 +175,9 @@ void initVaapiLib() {
       vaapi_register_frame_processed_cb &&
       vaapi_is_event_type_supported     &&
       vaapi_convert_event_to_json       &&
-      vaapi_convert_metadata_to_json) {
+      vaapi_convert_metadata_to_json    &&
+      vaapi_convert_rule_to_json        &&
+      vaapi_convert_enroll_info_to_json) {
     vaapi_lib_handle = lptr;
   } else {
     dlclose(lptr);
@@ -881,8 +903,6 @@ int32_t VAMInstance::VAMMetadata(struct vaapi_metadata_frame *frame) {
      vam_event_db_.InsertMeta(frame);
   }
 
-  std::string metaString = getStrFromMetadataFrame(frame);
-
   int32_t ret;
   uint32_t frameStringSize = 0;
   char *frameString = nullptr;
@@ -1266,7 +1286,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       std::vector<vaapi_event> events;
       EventDB database, *db_ptr;
 
-      if (!session_list[i].compare(current_session)) {
+      if ((!session_list[i].compare(current_session)) && (vam_context_.active)) {
         db_ptr = &vam_event_db_;
       } else {
         database.OpenDB(session_list[i].c_str());
@@ -1306,16 +1326,44 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
         case VAMDatabaseCommand::GET_METADATA_FOR_EVENT:
           ret = db_ptr->GetMetadataForEvent(params->id, &meta);
           if (ret == SQLITE_OK && meta.object_num) {
-            results.push_back(getStrFromMetadataFrame(&meta));
+            int32_t res;
+            uint32_t stringSize = 0;
+            char *metaString = nullptr;
+
+            do {
+              if (metaString) delete [] metaString;
+              stringSize += 100;
+              metaString = new char[stringSize];
+              res = vaapi_convert_metadata_to_json(&meta, metaString,
+                                                   stringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string m(metaString);
+            results.push_back(m);
             delete [] meta.objects;
+            delete [] metaString;
           }
           event_res.push_back(ret);
           break;
         case VAMDatabaseCommand::GET_METADATA_FOR_FRAME:
           ret = db_ptr->GetMetadataForFrame(params->id, &meta);
           if (ret == SQLITE_OK && meta.object_num) {
-            results.push_back(getStrFromMetadataFrame(&meta));
+            int32_t res;
+            uint32_t stringSize = 0;
+            char *metaString = nullptr;
+
+            do {
+              if (metaString) delete [] metaString;
+              stringSize += 100;
+              metaString = new char[stringSize];
+              res = vaapi_convert_metadata_to_json(&meta, metaString,
+                                                   stringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string m(metaString);
+            results.push_back(m);
             delete [] meta.objects;
+            delete [] metaString;
           }
           event_res.push_back(ret);
           break;
@@ -1355,7 +1403,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
           vaapi_rule rule;
           ret = db_ptr->GetRule(params->id, &rule);
           if (ret == SQLITE_OK) {
-            results.push_back(getStrFromRule(&rule));
+            int32_t res;
+            uint32_t stringSize = 0;
+            char *ruleString = nullptr;
+
+            do {
+              if (ruleString) delete [] ruleString;
+              stringSize += 100;
+              ruleString = new char[stringSize];
+              res = vaapi_convert_rule_to_json(&rule, ruleString,
+                                               stringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string rule(ruleString);
+            results.push_back(rule);
+            delete [] ruleString;
           }
           break;
         }
@@ -1363,7 +1425,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
           vaapi_event ev;
           ret = db_ptr->GetEvent(params->id, &ev);
           if (ret == SQLITE_OK) {
-            results.push_back(getStrFromEvent(&ev));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&ev, eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           event_res.push_back(ret);
           break;
@@ -1375,7 +1451,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                                              params->event_type,
                                              params->num_event_types);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         case VAMDatabaseCommand::GET_LAST_EVENTS:
@@ -1383,26 +1473,82 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                                       params->event_type,
                                       params->num_event_types);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         case VAMDatabaseCommand::GET_EVENTS_FOR_FRAME:
           ret = db_ptr->GetEventsForFrame(params->id, params->max_count, &events);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         case VAMDatabaseCommand::GET_EVENTS_FOR_RULE:
           ret = db_ptr->GetEventsForRule(params->id, params->max_count, &events);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         case VAMDatabaseCommand::GET_EVENTS_FOR_RULE_TS_LIMIT:
           ret = db_ptr->GetEventsForRule(params->id, params->max_count,
                                          params->pts, params->pts1, &events);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         case VAMDatabaseCommand::GET_EVENTS_TIMESTAMPS: {
@@ -1433,7 +1579,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
           ret = db_ptr->GetEventPage(params->page_index, &events,
                                  params->event_type, params->num_event_types);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         }
@@ -1442,7 +1602,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                   params->event_type, params->num_event_types,
                   params->index_range, params->num_index_ranges);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         }
@@ -1451,7 +1625,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                  params->event_type, params->num_event_types,
                  params->index_range, params->num_index_ranges, params->pts);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         }
@@ -1460,7 +1648,21 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
                  params->event_type, params->num_event_types,
                  params->index_range, params->num_index_ranges, params->pts);
           for (size_t i = 0; i < events.size(); i++) {
-            results.push_back(getStrFromEvent(&events[i]));
+            int32_t res;
+            uint32_t eventStringSize = 0;
+            char *eventString = nullptr;
+
+            do {
+              if (eventString) delete [] eventString;
+              eventStringSize += 100;
+              eventString = new char[eventStringSize];
+              res = vaapi_convert_event_to_json(&events[i], eventString,
+                                                eventStringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string event(eventString);
+            results.push_back(event);
+            delete [] eventString;
           }
           break;
         }
@@ -1500,13 +1702,29 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
           case VAMDatabaseCommand::FRDB_GET_FEATURE_IDS_FOR_DISPLAY_NAME:
             ret = vam_enroll_db_.GetFeatureIdsForDisplayName(params->id, &results);
             break;
-          case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO:
+          case VAMDatabaseCommand::FRDB_GET_ENROLL_INFO: {
             ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, false);
-            results.push_back(getStrFromEnrollInfo(&eInfo));
+            int32_t res;
+            uint32_t stringSize = 0;
+            char *frameString = nullptr;
+
+            do {
+              if (frameString) delete [] frameString;
+              stringSize += 100;
+              frameString = new char[stringSize];
+              res = vaapi_convert_enroll_info_to_json(&eInfo, frameString,
+                                                      stringSize);
+            } while (res == VAM_STR_OVERSIZE);
+
+            std::string enroll(frameString);
+            results.push_back(enroll);
+            delete [] frameString;
             break;
-          case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA:
+          }
+          case VAMDatabaseCommand::FRDB_GET_ENROLL_IMAGE_DATA: {
             ret = vam_enroll_db_.GetEnrollInfo(params->id, &eInfo, true);
             break;
+          }
           default:
             ALOGE("%s: unsupported database operation: %d", __func__, params->command);
             ret = SQLITE_ERROR;
@@ -1518,7 +1736,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       }
   }
 
-  for (uint32_t i; i < event_res.size(); i++) {
+  for (uint32_t i = 0; i < event_res.size(); i++) {
       if (event_res[i] == SQLITE_OK) {
           ret = SQLITE_OK;
           break;

@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -36,7 +36,7 @@
 #include <chrono>
 #include <sstream>
 #include <fstream>
-#include <inc/qmmf_database.h>
+#include "qmmf_database.h"
 
 namespace qmmf {
 
