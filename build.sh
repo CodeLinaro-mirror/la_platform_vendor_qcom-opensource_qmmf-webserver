@@ -41,7 +41,7 @@ if [ "$1" == "true" ]; then
   INSTALL_PATH="$ANDROID_PRODUCT_OUT/vendor/bin"
 fi
 
-go build -o $INSTALL_PATH/qmmf-webserver-zygote qmmf-webserver.go
+go build -o $INSTALL_PATH/qmmf-webserver-zygote qmmf-webserver_android.go
 if [ ! $? -eq 0 ]; then
   echo Failed
   return 0
