@@ -39,6 +39,11 @@ import (
     "bytes"
 )
 
+const (
+     //Shell command string
+     Shell_string string = "/vendor/bin/sh"
+)
+
 func Create_multicamera() int {
     return 2  //TODO make it more generic
 }
@@ -51,7 +56,7 @@ func Close_rtsp_proxy(state int, sess string) {
 }
 
 func Exec_get_pid_cmd(getcmd string) string {
-    cmd := Command("sh", "-c", getcmd)
+    cmd := Command(Shell_string, "-c", getcmd)
 
     var out bytes.Buffer
     cmd.Stdout = &out
