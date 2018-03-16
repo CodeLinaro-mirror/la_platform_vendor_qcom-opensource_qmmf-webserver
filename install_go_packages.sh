@@ -69,6 +69,14 @@ if [ ! $? -eq 0 ]; then
 fi
 echo "go gorilla websocket received" >> $TARGET_FOLDER/log.txt
 
+go get github.com/gorilla/context
+if [ ! $? -eq 0 ]; then
+  echo "Error: Cannot get gorilla context" >> $TARGET_FOLDER/log.txt
+  popd > /dev/null
+  return -3
+fi
+echo "go gorilla context received" >> $TARGET_FOLDER/log.txt
+
 go get github.com/bitly/go-simplejson
 if [ ! $? -eq 0 ]; then
   echo "Error: Cannot get bitly go-simplejson" >> $TARGET_FOLDER/log.txt
