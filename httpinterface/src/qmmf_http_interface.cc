@@ -1583,7 +1583,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       }
 #else
       video_track_param.codec_param.avc.ratecontrol_type =
-        VideoRateControlType::kVariableSkipFrames;
+          VideoRateControlType::kMaxBitrate;
 #endif
       video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
       video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
