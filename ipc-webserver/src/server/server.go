@@ -154,9 +154,9 @@ func __parse_device_config() {
             w, _ := strconv.Atoi(stringSlice[0])
             h, _ := strconv.Atoi(stringSlice[1])
 
-            if w == 3840 {
+            if ((w == 3840) || (w == 4096)) {
                 resType = "4K"
-            } else if w == 1920 {
+            } else if ((w == 1920) || (w == 2160)) {
                 resType = "1080P"
             } else if h == 720 {
                 resType = "720P"
