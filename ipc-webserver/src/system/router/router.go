@@ -44,6 +44,7 @@ import (
     "crypto/tls"
     "crypto/x509"
     "github.com/gorilla/mux"
+    "github.com/gorilla/context"
     "io/ioutil"
     "log"
     "net/http"
@@ -207,7 +208,7 @@ func ListenHttps() {
     r.PathPrefix("/").HandlerFunc(dispatcher)
 
     srv := &http.Server{
-        Handler: r,
+        Handler: context.ClearHandler(r),
     }
 
     srv.Serve(listener)
@@ -227,7 +228,7 @@ func ListenHttp() {
 
     src := &http.Server{
         Addr:    CameraPort,
-        Handler: r,
+        Handler: context.ClearHandler(r),
     }
     src.ListenAndServe()
 }

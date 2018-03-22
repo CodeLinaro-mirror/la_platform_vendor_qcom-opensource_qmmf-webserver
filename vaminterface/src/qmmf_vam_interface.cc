@@ -1286,7 +1286,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
       std::vector<vaapi_event> events;
       EventDB database, *db_ptr;
 
-      if (!session_list[i].compare(current_session)) {
+      if ((!session_list[i].compare(current_session)) && (vam_context_.active)) {
         db_ptr = &vam_event_db_;
       } else {
         database.OpenDB(session_list[i].c_str());

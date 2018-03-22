@@ -481,12 +481,12 @@ void HTTPInterface::chkExtraParam() {
 }
 
 const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
-const char HTTPInterface::videoIdFileName[] = "/vendor/etc/qmmf/video_id";
-const char HTTPInterface::imageIdFileName[] = "/vendor/etc/qmmf/image_id";
+const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
+const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
 
 #ifdef EXTRA_PARAM_SUPPORT
 // Number of tracks that can be requested from camera
-const uint32_t kCameraTrackCount = 1;
+const uint32_t kCameraTrackCount = 2;
 #endif
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
@@ -1443,11 +1443,13 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
     }
   }
 
+#ifdef EXTRA_PARAM_SUPPORT
   if (!video_track_params_list_.empty()) {
     // If not empty clear all.
     // TODO check other global resource and create a cleanup function for all
     video_track_params_list_.clear();
   }
+#endif
 
   ALOGD("%s: Exit", __func__);
   return ret;
@@ -1639,7 +1641,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   if (list_size > kCameraTrackCount) {
     VideoExtraParam extra_param;
     // Get index of previous track params
-    uint32_t master_idx = list_size - 2;
+    uint32_t master_idx = list_size - kCameraTrackCount;
     assert(track_parms.session_id ==
         video_track_params_list_[master_idx].session_id);
     ALOGI("%s: Entered linked CreateVideoTrack!!", __func__);
@@ -1648,11 +1650,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
     source_video_track.source_track_id =
         video_track_params_list_[master_idx].track_id;
     extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
-    if (camera_sensormode > kHDRModeOFF) {
-        VideoHDRMode vid_hdr_mode;
-        vid_hdr_mode.enable = true;
-        extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
-    }
 #else
   if (( qmmf_prop_extra_param_ == EXTRA_PARAM) && track_parms.width == 3840) {
     ALOGI("%s: Entered Source Surface Crop!!", __func__);
@@ -2020,6 +2017,9 @@ param_type HTTPInterface::ValidateParamType(CodecParamType param) {
     case CodecParamType::kJPEGQuality:
       type = kJPEGQuality;
       break;
+    case CodecParamType::kDisplayParam:
+      type = kDisplayParam;
+      break;
   }
   return type;
 }
@@ -2065,6 +2065,9 @@ CodecParamType HTTPInterface::SetCodecParamType(param_type type) {
       break;
     case kJPEGQuality:
       param = CodecParamType::kJPEGQuality;
+      break;
+    case kDisplayParam:
+      param = CodecParamType::kDisplayParam;
       break;
   }
   return param;
