@@ -173,9 +173,6 @@ typedef struct OverlayStaticImageEntry_t {
 } OverlayStaticImageEntry;
 
 static const int kSnapshotTimeout = 4; // 4 sec.
-static const int kZZHDRModeMask = 0xf0;
-static const int kLPMMask = 0xf;
-static const int kHDRModeOFF = 0;
 
 class HTTPInterface : public VAMCb {
  public:
@@ -1532,8 +1529,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
-  uint32_t camera_sensormode = track_parms.low_power_mode & kZZHDRModeMask;
-  track_parms.low_power_mode &= kLPMMask;
   video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
       false : true;
   switch (track_parms.codec) {
