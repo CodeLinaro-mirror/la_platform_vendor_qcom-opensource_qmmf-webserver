@@ -173,6 +173,11 @@ typedef struct OverlayStaticImageEntry_t {
 } OverlayStaticImageEntry;
 
 static const int kSnapshotTimeout = 4; // 4 sec.
+#ifdef EXTRA_PARAM_SUPPORT
+static const int kZZHDRModeMask = 0xf0;
+static const int kLPMMask = 0xf;
+static const int kHDRModeOFF = 0;
+#endif
 
 class HTTPInterface : public VAMCb {
  public:
@@ -1529,6 +1534,10 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
+#ifdef EXTRA_PARAM_SUPPORT
+  uint32_t camera_sensormode = track_parms.low_power_mode & kZZHDRModeMask;
+  track_parms.low_power_mode &= kLPMMask;
+#endif
   video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
       false : true;
   switch (track_parms.codec) {
@@ -1633,18 +1642,25 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   // If the session id does not match assert.
   video_track_params_list_.push_back(track_parms);
   uint32_t list_size = video_track_params_list_.size();
-  if (list_size > kCameraTrackCount) {
+  if ((list_size > kCameraTrackCount) || (camera_sensormode > kHDRModeOFF)) {
     VideoExtraParam extra_param;
-    // Get index of previous track params
-    uint32_t master_idx = list_size - kCameraTrackCount;
-    assert(track_parms.session_id ==
-        video_track_params_list_[master_idx].session_id);
-    ALOGI("%s: Entered linked CreateVideoTrack!!", __func__);
-    ALOGD("%s: list_size=%u master_idx=%u", __func__, list_size, master_idx);
-    SourceVideoTrack source_video_track;
-    source_video_track.source_track_id =
-        video_track_params_list_[master_idx].track_id;
-    extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
+    if (list_size > kCameraTrackCount) {
+      // Get index of previous track params
+      uint32_t master_idx = list_size - kCameraTrackCount;
+      assert(track_parms.session_id ==
+          video_track_params_list_[master_idx].session_id);
+      ALOGI("%s: Entered linked CreateVideoTrack!!", __func__);
+      ALOGD("%s: list_size=%u master_idx=%u", __func__, list_size, master_idx);
+      SourceVideoTrack source_video_track;
+      source_video_track.source_track_id =
+          video_track_params_list_[master_idx].track_id;
+      extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
+    }
+    if (camera_sensormode > kHDRModeOFF) {
+        VideoHDRMode vid_hdr_mode;
+        vid_hdr_mode.enable = true;
+        extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
+    }
 #else
   if (( qmmf_prop_extra_param_ == EXTRA_PARAM) && track_parms.width == 3840) {
     ALOGI("%s: Entered Source Surface Crop!!", __func__);
