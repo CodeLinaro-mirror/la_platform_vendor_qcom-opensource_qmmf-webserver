@@ -540,9 +540,12 @@ import "encoding/json"
 import "encoding/base64"
 import "github.com/gorilla/mux"
 import "os"
-import "os/exec"
 import "bytes"
 import "encoding/binary"
+import "io/ioutil"
+import "strings"
+import "time"
+import "os/exec"
 
 type HttpHeaderContent struct {
     ContentType string
@@ -749,7 +752,7 @@ const (
     CAMERA_ON              // Start successful
     SESSION_EXIST          // Create Session successful
     TRACK_EXIST            // Create video track successful
-    RECORDING_ON           // Start session successful
+    SESSION_RUNNING        // Start session successful
 )
 
 // Key codes
@@ -760,10 +763,21 @@ const (
     SNAPSHOT_KEY = 767
 )
 
-// Key event nodes
+// Key event and led nodes
 const (
     CAMERA_INPUT_EVENT string = "/dev/input/event2"   // For record and snapshot key
     SYSTEM_INPUT_EVENT string = "/dev/input/event0"   // for power and wifi key
+    LED_DIR            string = "/sys/class/leds/"
+    BATTERY_LED_RED    string = "red/brightness"
+    BATTERY_LED_GREEN  string = "green/brightness"
+    BATTERY_STATUS     string = "/sys/class/power_supply/battery/status"
+    BATTERY_CAPACITY   string = "/sys/class/power_supply/battery/capacity"
+)
+
+// LED states
+const (
+    LED_ON  string = "255"
+    LED_OFF string = "0"
 )
 
 const __camera_id  = 2
@@ -772,11 +786,9 @@ const __camera_id  = 2
 var QMMF_STATE = DEVICE_IDLE
 var QMMF_CLIENT = SELF
 
-var __session_id = C.uint32_t(0)
-
 var __track_params = C.struct_qmmf_video_track_param_t {
-    camera_id: __camera_id, width:3840,
-    height: 1920, framerate: 30,
+    camera_id: __camera_id, width:4096,
+    height: 2048, framerate: 30,
     codec:C.CODEC_AVC,
     bitrate:10000000,
     output:C.TRACK_OUTPUT_MP4,
@@ -784,8 +796,14 @@ var __track_params = C.struct_qmmf_video_track_param_t {
     track_id: 1, session_id: 0}
 
 var __capture_params = C.struct_qmmf_image_param_t{
-    __camera_id, 3840,
-    1920, 90}
+    width: 4096,
+    height: 2048,
+    quality: 90,
+    camera_id: __camera_id}
+
+var __battery_status string
+var __battery_level int
+var __battery_led_color string
 
 // End of KEY and LED related const and var
 
@@ -2819,6 +2837,197 @@ func PostAudioPlayerDisconnect(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func __openFile() (f []*os.File, err error) {
+    var temp *os.File
+    if __battery_led_color == "Yellow" {
+        temp, err = os.OpenFile(LED_DIR+BATTERY_LED_GREEN, os.O_RDWR, 0644)
+        if (err != nil) {
+            log.Printf("error opening file: %v", err)
+            return
+        }
+        f = append(f, temp)
+
+        temp, err = os.OpenFile(LED_DIR+BATTERY_LED_RED, os.O_RDWR, 0644)
+        if (err != nil) {
+            log.Printf("error opening file: %v", err)
+            return
+        }
+        f = append(f, temp)
+    } else if __battery_led_color == "Green" {
+        temp, err = os.OpenFile(LED_DIR+BATTERY_LED_GREEN, os.O_RDWR, 0644)
+        if (err != nil) {
+            log.Printf("error opening file: %v", err)
+            return
+        }
+
+        f = append(f, temp)
+    } else if __battery_led_color == "Red" {
+        temp, err = os.OpenFile(LED_DIR+BATTERY_LED_RED, os.O_RDWR, 0644)
+        if (err != nil) {
+            log.Printf("error opening file: %v", err)
+            return
+        }
+        f = append(f, temp)
+    }
+
+    return f, err
+}
+
+func __updateLED(f []*os.File, val string) (err error) {
+    for i := 0; i < len(f); i++ {
+        _ ,err = f[i].WriteString(val)
+        if err != nil {
+            log.Println(err)
+            break
+        }
+    }
+    return err
+}
+
+func __closeFile(f []*os.File) (err error) {
+    for i :=0; i < len(f); i++ {
+        err = f[i].Close()
+        if (err != nil) {
+            log.Printf("error closing file: %v", err)
+            break
+        }
+    }
+    return err
+}
+
+func ledBlinkOnce(f []*os.File) (err error){
+    err = __updateLED(f, LED_ON)
+    if err != nil {
+        return err
+    }
+
+    time.Sleep(500 * time.Millisecond)
+
+    err = __updateLED(f, LED_OFF)
+    if err != nil {
+        return err
+    }
+
+    time.Sleep(500 * time.Millisecond)
+    if (__battery_status == "Charging") {
+        err = __updateLED(f, LED_ON)
+        if err != nil {
+            return err
+        }
+        time.Sleep(500 * time.Millisecond)
+    }
+    return err
+}
+
+func ledBlink (f []*os.File) (err error){
+    log.Printf("ledBlink|caps:%d length:%d", cap(f), len(f))
+
+    for QMMF_STATE == SESSION_RUNNING {
+        err = ledBlinkOnce(f)
+        if (err != nil ) {
+            log.Println("ledBlinkOnce failed:", err)
+            return err
+        }
+    }
+    return err
+}
+
+func cameraLEDHandler(isSnapshot bool) {
+    if __battery_led_color == "" {
+        return
+    }
+
+    f, err := __openFile()
+    if err != nil {
+        return
+    }
+
+    log.Printf("ledBlink|color:%s caps:%d length:%d",
+               __battery_led_color, cap(f), len(f))
+    if isSnapshot{
+        err = ledBlinkOnce(f)
+        if (err != nil ) {
+            log.Println("ledBlinkOnce failed:", err)
+            return
+        }
+    } else {
+        err = ledBlink(f)
+        if (err != nil ) {
+            log.Println("ledBlink failed:", err)
+            return
+        }
+    }
+    err = __closeFile(f)
+    if err != nil {
+        return
+    }
+}
+
+func checkBatteryLevel() (err error) {
+    dat, err := ioutil.ReadFile(BATTERY_STATUS)
+    if err != nil {
+        log.Printf("error opening file: %v", err)
+        return err
+    }
+    __battery_status := string(dat)
+
+    dat, err = ioutil.ReadFile(BATTERY_CAPACITY)
+    if err != nil {
+        log.Printf("error opening file: %v", err)
+        return err
+    }
+    dat_str := string(dat[:len(dat)-1])
+    __battery_level, err = strconv.Atoi(dat_str)
+    if (err != nil) {
+        return err
+    }
+
+    if __battery_status == "Charging" {
+       if ((__battery_level > 15) && (__battery_level < 90)) {
+           __battery_led_color = "Yellow"
+       }
+    }
+    if __battery_level < 15 {
+        __battery_led_color = "Red"
+    } else {
+        __battery_led_color = "Green"
+    }
+    return err
+}
+
+func batteryLEDHandler() {
+    // This function is responsible for battery status, level, and led color
+    // When the charger/USB is connected it also updates led
+    err := checkBatteryLevel()
+    if (err != nil) {
+        return
+    }
+
+    var f []*os.File
+    f, err = __openFile()
+    if err != nil {
+        return
+    }
+
+    err = ledBlinkOnce(f)
+    if (err != nil ) {
+        log.Println("ledBlinkOnce failed:", err)
+        return
+    }
+    err = __closeFile(f)
+    if err != nil {
+        return
+    }
+
+    for {
+        err = checkBatteryLevel()
+        if (err != nil) {
+            return
+        }
+        time.Sleep(5 * time.Second)
+    }
+}
+
 func cameraInit() C.int32_t {
     var err = C.int32_t(-1)
     if (QMMF_STATE == DEVICE_IDLE) {
@@ -2847,7 +3056,7 @@ func cameraInit() C.int32_t {
 
 func cameraDeInit() C.int32_t {
     var err = C.int32_t(-1)
-    if (QMMF_STATE == DEVICE_IDLE) {
+    if (QMMF_STATE == CAMERA_ON) {
         err = C.qmmf_stop_camera(qmmf_handle, __camera_id)
         if (0 != err) {
             log.Println ("Failed to Stop Camera !!")
@@ -2868,24 +3077,23 @@ func cameraDeInit() C.int32_t {
     return err
 }
 
-func startRecord() C.int32_t {
+func createAndStart(params *C.struct_qmmf_video_track_param_t) C.int32_t {
     var err = C.int32_t(0)
     err = cameraInit()
     if (err == 0) {
         log.Println("CameraInit successful!!")
-        err = C.qmmf_create_session(qmmf_handle, &__session_id)
+        err = C.qmmf_create_session(qmmf_handle, &params.session_id)
         if (0 == err) {
             log.Println("Create session successful!!")
-              QMMF_STATE = SESSION_EXIST
-            __track_params.session_id = __session_id
-            err = C.qmmf_create_video_track(qmmf_handle, __track_params)
+            QMMF_STATE = SESSION_EXIST
+            err = C.qmmf_create_video_track(qmmf_handle, *params)
             if (0 == err) {
                 log.Println("Create video track successful!!")
                 QMMF_STATE = TRACK_EXIST
-                err =  C.qmmf_start_session(qmmf_handle, __session_id)
+                err =  C.qmmf_start_session(qmmf_handle, params.session_id)
                 if (0 == err) {
                     log.Println("Start Session successful!!")
-                    QMMF_STATE = RECORDING_ON
+                    QMMF_STATE = SESSION_RUNNING
                 } else {
                     log.Println("Start Session failed!!")
                 }
@@ -2899,16 +3107,16 @@ func startRecord() C.int32_t {
         log.Println("CameraInit failed!!")
     }
     if (err != 0) {
-        err = stopAndCleanUp()
+        err = stopAndCleanUp(*params)
     }
     return err
 }
 
-func stopAndCleanUp() C.int32_t {
+func stopAndCleanUp(params C.struct_qmmf_video_track_param_t) C.int32_t {
     var err = C.int32_t(-1)
     switch QMMF_STATE {
-        case RECORDING_ON:
-            err =  C.qmmf_stop_session(qmmf_handle, __session_id, 0)
+        case SESSION_RUNNING:
+            err =  C.qmmf_stop_session(qmmf_handle, params.session_id, 0)
             if (0 == err) {
                 log.Println("Stop session successful!!")
             } else {
@@ -2917,8 +3125,8 @@ func stopAndCleanUp() C.int32_t {
             QMMF_STATE = TRACK_EXIST
             fallthrough
         case TRACK_EXIST:
-            err = C.qmmf_delete_video_track(qmmf_handle, __session_id,
-                                            __track_params.track_id)
+            err = C.qmmf_delete_video_track(qmmf_handle, params.session_id,
+                                            params.track_id)
             if (0 == err) {
                 log.Println("Delete video track successful!!")
             } else {
@@ -2927,7 +3135,7 @@ func stopAndCleanUp() C.int32_t {
             QMMF_STATE = SESSION_EXIST
             fallthrough
         case SESSION_EXIST:
-            err = C.qmmf_delete_session(qmmf_handle, __session_id)
+            err = C.qmmf_delete_session(qmmf_handle, params.session_id)
             if (0 == err) {
                 log.Println("Delete session successful!!")
             } else {
@@ -2952,25 +3160,26 @@ func stopAndCleanUp() C.int32_t {
 func recordKeyHandler() {
     var err = C.int32_t(0)
     // Check qmmf status
-    // DEVICE_IDLE: startRecord
-    // RECORDING_ON: stop and cleanup
+    // DEVICE_IDLE: createAndStart
+    // SESSION_RUNNING: stop and cleanup
     if (QMMF_CLIENT != SELF) {
         return
     }
 
     if (QMMF_STATE == DEVICE_IDLE) {
-        err = startRecord()
+        err = createAndStart(&__track_params)
         if (0 == err) {
-            log.Println("startRecord successful!!")
+            log.Println("createAndStart for record successful!!")
+            go cameraLEDHandler(false)
         } else {
-            log.Println("startRecord failed!!")
+            log.Println("createAndStart for record failed!!")
         }
     } else {
-        err = stopAndCleanUp()
+        err = stopAndCleanUp(__track_params)
         if (0 == err) {
-            log.Println("stopAndCleanUp successful!!")
+            log.Println("stopAndCleanUp for record successful!!")
         } else {
-            log.Println("stopAndCleanUp failed!!")
+            log.Println("stopAndCleanUp for record failed!!")
         }
     }
 }
@@ -2982,24 +3191,34 @@ func snapshotKeyHandler() {
     }
 
     if (QMMF_STATE == DEVICE_IDLE) {
-        err = cameraInit()
-        if (err == 0) {
-            log.Println("CameraInit successful!!")
-            var stat = C.qmmf_capture_image(qmmf_handle, __capture_params)
-            if nil != stat.snapshot_buffer {
-                log.Println("Capture image successful!!")
-                C.free(unsafe.Pointer(stat.snapshot_buffer))
-            } else {
-                log.Printf("Capture image failed: %d", stat)
-            }
-            err = cameraDeInit()
-            if (0 == err) {
-                log.Println("CameraDeInit successful!!")
-            } else {
-                log.Println("CameraDeInit failed!!")
-            }
+        track_params := C.struct_qmmf_video_track_param_t {
+        camera_id: __camera_id, width:640,
+        height: 480, framerate: 30,
+        codec:C.CODEC_AVC,
+        bitrate:700000,
+        output:C.TRACK_OUTPUT_RTSP,
+        low_power_mode: 0,
+        track_id: 1, session_id: 0}
+        err = createAndStart(&track_params)
+        if (0 == err) {
+            log.Println("createAndStart for snapshot successful!!")
         } else {
-            log.Println("CameraInit failed!!")
+            log.Println("createAndStart for snapshot failed!!")
+            return
+        }
+        var stat = C.qmmf_capture_image(qmmf_handle, __capture_params)
+        if nil != stat.snapshot_buffer {
+            log.Println("Capture image successful!!")
+            go cameraLEDHandler(true)
+            C.free(unsafe.Pointer(stat.snapshot_buffer))
+        } else {
+            log.Printf("Capture image failed: %d", stat)
+        }
+        err = stopAndCleanUp(track_params)
+        if (0 == err) {
+            log.Println("stopAndCleanUp for snapshot successful!!")
+        } else {
+            log.Println("stopAndCleanUp for snapshot failed!!")
         }
     } else {
         // Recording session is active, just take a pic
@@ -3019,15 +3238,13 @@ func powerKeyHandler() {
     }
 
     if (QMMF_STATE != DEVICE_IDLE) {
-        stopAndCleanUp() // Stop and clean up before shutting down
+        stopAndCleanUp(__track_params) // Stop and clean up before shutting down
     }
 
-    cmd := exec.Command("sh", "-c", "reboot -p")
+    cmd := exec.Command("/vendor/bin/sh", "-c", "setprop sys.powerctl shutdown")
     err := cmd.Run()
     if err != nil {
-        log.Printf("Error exec shutdown cmd: %v", err)
-    } else {
-        log.Printf("Shuting down !!!")
+        log.Printf("Error shutdown failed: %v", err)
     }
 }
 
@@ -3102,15 +3319,17 @@ func systemKeyEventHandler() {
         }
         log.Printf("System event at Time(%d.%d), Code(%d) Value(%d)",
                    ev.Time.Sec, ev.Time.Usec, ev.Code, ev.Value)
-        switch ev.Code {
-        case POWER_KEY:
-            log.Printf("Power key event value (%d)",ev.Value)
-            powerKeyHandler()
-        case WIFI_KEY:
-            log.Printf("Wifi key event value (%d)",ev.Value)
-            wifiKeyHandler()
-        default:
-            break
+        if (ev.Value == 1) {
+            switch ev.Code {
+            case POWER_KEY:
+                log.Printf("Power key event value (%d)",ev.Value)
+                powerKeyHandler()
+            case WIFI_KEY:
+                log.Printf("Wifi key event value (%d)",ev.Value)
+                wifiKeyHandler()
+            default:
+                break
+            }
         }
     }
 }
@@ -3126,8 +3345,20 @@ func main() {
     log.SetOutput(f)
     log.Println("Starting webserver Android!")
 
-    go cameraKeyEventHandler()
-    go systemKeyEventHandler()
+    // Enable key and led handlers for reference harwdare
+    dat, stat := ioutil.ReadFile("/sys/firmware/devicetree/base/model")
+    if stat == nil {
+        if strings.Contains(string(dat), "VRcamera") {
+            log.Println("VR camera")
+            go cameraKeyEventHandler()
+            go systemKeyEventHandler()
+            go batteryLEDHandler()
+        } else {
+            log.Printf("%s", dat)
+        }
+    } else {
+        log.Printf("error opening devicetree file: %v", stat)
+    }
 
     r := mux.NewRouter()
     C.kpi_get_mask()
