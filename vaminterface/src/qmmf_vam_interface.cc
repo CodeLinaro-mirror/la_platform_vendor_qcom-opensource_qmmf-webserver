@@ -423,9 +423,13 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
 
     size_t eJpegSize;
     vaapi_enrollment_info e = eInfo;
+    memset(e.img_width, 0, sizeof(e.img_width));
+    memset(e.img_height, 0, sizeof(e.img_height));
+    memset(e.img_pitch, 0, sizeof(e.img_pitch));
     e.img_data[0] = (uint8_t *)encoder.Encode(&encInfo, &eJpegSize, 0.0f);
     e.img_width[0] = e.img_pitch[0] = eJpegSize;
     e.img_height[0] = 1;
+    e.img_format = vaapi_format_JPEG;
 
     if (!eInfo.img_data[1]) {
       delete [] encInfo.plane_addr[1];

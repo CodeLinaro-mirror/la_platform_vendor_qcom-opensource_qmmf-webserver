@@ -32,6 +32,7 @@ package network
 import (
     "bytes"
     . "common"
+    . "common/platform"
     "encoding/json"
     "github.com/bitly/go-simplejson"
     "io/ioutil"
@@ -126,7 +127,7 @@ func __exec_dhcp_cmd() error {
 }
 
 func __exec_cleanip_cmd() error {
-    exec_cmd := Command("/bin/sh", "-c", __CLEAN_IP_CMD)
+    exec_cmd := Command(Shell_string, "-c", __CLEAN_IP_CMD)
 
     err := exec_cmd.Run()
 
@@ -140,7 +141,7 @@ func __exec_cleanip_cmd() error {
 func __exec_static_cmd(cmd string) error {
     log.Printf("exec static cmd: %v", cmd)
 
-    exec_cmd := Command("/bin/sh", "-c", cmd)
+    exec_cmd := Command(Shell_string, "-c", cmd)
 
     err := exec_cmd.Run()
 
@@ -399,7 +400,7 @@ func NetWorkHandler(w http.ResponseWriter, r *http.Request) {
 func __exec_wifi_change_cmd(cmd string) error {
     log.Printf("exec wifi change cmd: %v", cmd)
 
-    exec_cmd := Command("/bin/sh", "-c", cmd)
+    exec_cmd := Command(Shell_string, "-c", cmd)
 
     err := exec_cmd.Run()
 
@@ -454,7 +455,7 @@ func Exec_hostapd_cmd() {
 }
 
 func __exec_get_pid_cmd(getcmd string) string {
-    cmd := Command("/bin/sh", "-c", getcmd)
+    cmd := Command(Shell_string, "-c", getcmd)
 
     var out bytes.Buffer
     cmd.Stdout = &out
@@ -475,7 +476,7 @@ func __exec_kill_cmd(pid string) *os.Process {
 }
 
 func __exec_rm_cmd(cmd string) error {
-    exec_cmd := Command("/bin/sh", "-c", cmd)
+    exec_cmd := Command(Shell_string, "-c", cmd)
 
     err := exec_cmd.Run()
 

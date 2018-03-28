@@ -358,7 +358,7 @@ func __sync_network_config() {
 }
 
 func __exec_get_wifi_cmd(getcmd string) string {
-    cmd := Command("/bin/sh", "-c", getcmd)
+    cmd := Command(Shell_string, "-c", getcmd)
 
     var out bytes.Buffer
     cmd.Stdout = &out

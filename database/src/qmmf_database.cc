@@ -103,7 +103,7 @@ typedef struct {
 #define DB_ACCESS_INFO(x) sqlite3_db_info *(x) = (sqlite3_db_info *)dbi_
 #define DB_ACCESS_API(x) sqlite3_db_api *(x) = ((sqlite3_db_info *)dbi_)->api_
 
-static int isLoggingLevel = 0;
+static int isLoggingLevel = 1;
 #define VAM_DB_LOGE(...) if (isLoggingLevel > 0) ALOGE("VAMDB: " __VA_ARGS__)
 #define VAM_DB_LOGD(...) if (isLoggingLevel > 1) ALOGD("VAMDB: " __VA_ARGS__)
 #define VAM_DB_LOGI(...) if (isLoggingLevel > 2) ALOGI("VAMDB: " __VA_ARGS__)
@@ -129,8 +129,6 @@ bool loadSQLiteAPI(sqlite3_db_info *dbi) {
     char property[PROPERTY_VALUE_MAX];
     if (property_get(VAM_DATABASE_LOGLEVEL_PROP, property, NULL) > 0) {
         isLoggingLevel = atoi(property);
-    } else {
-        isLoggingLevel = 0;
     }
   }
 
@@ -141,9 +139,17 @@ bool loadSQLiteAPI(sqlite3_db_info *dbi) {
     goto sqlite_init_error;
   }
 
+#ifdef ANDROID_O_OR_ABOVE
+/**
+ * In latest android releases, there is no explicit sqlite3 library.
+ * The existing libsqlite.so library itself supports sqlite3 APIs.
+ */
+  libptr = dlopen("libsqlite.so", RTLD_NOW);
+#else
   libptr = dlopen("libsqlite3.so.0", RTLD_NOW);
+#endif
   if (!libptr) {
-    VAM_DB_LOGE("%s: can't load SQLite3 library", __func__);
+    VAM_DB_LOGE("%s: can't load SQLite3 library - %s", __func__, dlerror());
     goto sqlite_init_error;
   }
 
@@ -428,7 +434,15 @@ int32_t EventDB::OpenDB(const char *session_id) {
     session_id_ = session_id;
   }
 
+#ifndef ANDROID_O_OR_ABOVE
+/**
+ * In android releases, as per SE policy rules, runtime creation of VAM_DIR
+ * is not allowed due to permission issues. VAM_DIR would be created during
+ * device boot-up initialization sequence, with required privileges, so that
+ * the subsequent sub-directories could still be created during runtime.
+ */
   mkdir(VAM_DIR, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+#endif
 
   std::stringstream db_dir;
   db_dir << VAM_DIR << "/vamsession_" << session_id_;
@@ -671,7 +685,7 @@ int32_t EventDB::ReadVideo(const char *frame_id,
                            size_t *size) {
   std::lock_guard<std::mutex> lg(delete_lock_);
   std::stringstream path;
-  path << videos_dir_ << "/" << frame_id << ".vid";
+  path << videos_dir_ << "/" << frame_id << ".mp4";
   std::ifstream fs(path.str().c_str(), std::ifstream::binary);
 
   int32_t res = ReadEntireFile(fs, data, size);
@@ -753,7 +767,7 @@ int32_t EventDB::DeleteJpeg(const char *frame_id) {
 int32_t EventDB::DeleteVideo(const char *frame_id) {
   std::lock_guard<std::mutex> lg(delete_lock_);
   std::stringstream path;
-  path << videos_dir_ << "/" << frame_id << ".vid";
+  path << videos_dir_ << "/" << frame_id << ".mp4";
   remove(path.str().c_str());
   return SQLITE_OK;
 }
@@ -1717,9 +1731,14 @@ int32_t EnrolledFacesDB::WriteImage(const vaapi_enrollment_info *enroll_info) {
   path << images_dir_ << "/" << enroll_info->img_id << ".jpg";
 
   std::ofstream fs(path.str().c_str(), std::ofstream::binary | std::ofstream::app);
-  for (int i = 0; i < 3; i++) {
-    fs.write((const char *)enroll_info->img_data[i],
-            enroll_info->img_pitch[i] * enroll_info->img_height[i]);
+  if (enroll_info->img_format == vaapi_format_JPEG) {
+    fs.write((const char *)enroll_info->img_data[0],
+             enroll_info->img_pitch[0] * enroll_info->img_height[0]);
+  } else {
+    for (int i = 0; i < 3; i++) {
+      fs.write((const char *)enroll_info->img_data[i],
+               enroll_info->img_pitch[i] * enroll_info->img_height[i]);
+    }
   }
   fs.close();
 
