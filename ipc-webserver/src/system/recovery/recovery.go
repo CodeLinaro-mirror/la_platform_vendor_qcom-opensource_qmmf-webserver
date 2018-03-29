@@ -30,15 +30,33 @@
 package recovery
 
 import (
+    "fmt"
     "log"
     "time"
     . "common"
-    . "common/platform"
     "os"
 )
 
+func getQmmfWebserverPid() int {
+    f, err := os.Open(PID_FILENAME)
+    if err != nil {
+        log.Printf("getQmmfWebserverPid :: error opening PID file: %v", err)
+        return 0
+    }
+    defer f.Close()
+
+    var pid int
+    _, err = fmt.Fscanln(f, &pid)
+    if err != nil {
+        log.Printf("getQmmfWebserverPid :: Failed to read PID %v", err)
+        return 0
+    }
+
+    return pid
+}
+
 func Monitor_qmmf_webserver() {
-    pid := Exec_get_pid_cmd("ps -ef | grep qmmf-webserver | grep -v grep | awk '{print $1}'")
+    pid := getQmmfWebserverPid()
 
     log.Printf("qmmf-webserver pid:%v\n", pid)
 
@@ -46,7 +64,7 @@ func Monitor_qmmf_webserver() {
 
         time.Sleep(1000 * time.Millisecond)
 
-        newpid := Exec_get_pid_cmd("ps -ef | grep qmmf-webserver | grep -v grep | awk '{print $1}'")
+        newpid := getQmmfWebserverPid()
 
         if pid != newpid {
             log.Printf("qmmf-webserver newpid:%v\n", newpid)

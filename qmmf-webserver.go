@@ -556,6 +556,11 @@ var StatusUnknown = "Unknown"
 var ErrorTrue = "true"
 var ErrorNone = "none"
 
+// Process ID file
+const (
+    PID_FILENAME string = "/data/misc/qmmf/qmmf_webserver.pid"
+)
+
 type Result struct {
     Status string
     Error string
@@ -2744,8 +2749,35 @@ func PostAudioPlayerDisconnect(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
+func saveCurrentPid() {
+    f, err := os.Create(PID_FILENAME)
+    if err != nil {
+        log.Printf("saveCurrentPid :: error opening PID file: %v", err)
+        return
+    }
+    defer f.Close()
+
+    pid := os.Getpid()
+    _, err = f.WriteString(fmt.Sprintf("%d", pid))
+    if err != nil {
+        log.Printf("saveCurrentPid :: Failed to write PID %v to file %v", pid, err)
+    }
+}
+
 func main() {
-    fmt.Println("Starting webserver!")
+    f, err := os.OpenFile("/data/misc/qmmf/qmmf_webserver.log",
+                          os.O_RDWR | os.O_CREATE | os.O_APPEND, 0666)
+    if err != nil {
+        fmt.Printf("error opening file: %v", err)
+    }
+    defer f.Close()
+
+    log.SetOutput(f)
+    log.Println("Starting webserver!")
+
+    // Save the current PID
+    saveCurrentPid()
+
     r := mux.NewRouter()
     C.kpi_get_mask()
     r.HandleFunc("/", RootHandler)
