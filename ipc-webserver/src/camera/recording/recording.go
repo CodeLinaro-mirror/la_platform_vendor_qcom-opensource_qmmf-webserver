@@ -266,7 +266,10 @@ func Switch_recording_off(chinfo Channel, sess string, ch int) {
 
     // real preview off
     if !__recording_off(chinfo) {
-        return
+        // During session logout or clean-up scenarios,
+        // even for failure cases, continue to clean-up
+        // the corresponding resources before return.
+        log.Printf("Switch_recording_off :: __recording_off failed\n")
     }
 
     __save_channel_state(chinfo, ch, Normal)
@@ -286,7 +289,10 @@ func Switch_recording_off(chinfo Channel, sess string, ch int) {
         CMap.ChMap_Set(ChList[ch], chinfo)
 
         if !Preview_video_off(chinfo, sess, ch) {
-            return
+            // During session logout or clean-up scenarios,
+            // even for failure cases, continue to clean-up
+            // the corresponding resources before return.
+            log.Printf("Switch_recording_off :: Preview_video_off failed\n")
         }
 
         // set video 4K
