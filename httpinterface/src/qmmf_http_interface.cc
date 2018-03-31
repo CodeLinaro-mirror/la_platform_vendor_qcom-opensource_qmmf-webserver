@@ -2157,7 +2157,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
                                         audio_track_params,
                                         audio_track_cb);
   if (NO_ERROR != ret) {
-    ALOGE("%s: Unable to create video track: %d", __func__,
+    ALOGE("%s: Unable to create audio track: %d", __func__,
                ret);
     return ret;
   }
