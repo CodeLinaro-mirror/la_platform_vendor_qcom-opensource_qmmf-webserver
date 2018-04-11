@@ -55,6 +55,7 @@ typedef enum qmmf_audio_track_codec_type_t {
   CODEC_AAC,
   CODEC_AMR,
   CODEC_AMRWB,
+  CODEC_MPEGH,
   CODEC_MAX_AUDIO,
 } qmmf_video_audio_codec_type;
 

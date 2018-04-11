@@ -2114,6 +2114,12 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
       audio_track_params.codec_params.amr.isWAMR = true;
       audio_track_params.codec_params.amr.bit_rate = track_parms.bitrate;
       break;
+    case CODEC_MPEGH:
+      audio_track_params.format = AudioFormat::kMPEGH;
+      ::std::string("record_ambisonic").copy(audio_track_params.profile,
+          strlen("record_ambisonic"));
+      audio_track_params.codec_params.mpegh.bit_rate = track_parms.bitrate;
+      break;
     default:
       ALOGE("%s: Unsupported audio codec type: %d\n",
             __func__, track_parms.codec);
