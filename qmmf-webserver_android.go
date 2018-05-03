@@ -801,6 +801,15 @@ var __capture_params = C.struct_qmmf_image_param_t{
     quality: 90,
     camera_id: __camera_id}
 
+var __audio_params = C.struct_qmmf_audio_track_param_t {
+    sample_rate: 48000,
+    num_channels: 1,
+    bit_depth: 16,
+    bitrate: 128000,
+    codec:C.CODEC_AAC,
+    output:C.AUDIO_TRACK_OUTPUT_MP4,
+    track_id: 0, session_id: 0}
+
 var __battery_status string
 var __battery_level int
 var __battery_led_color string
@@ -3077,7 +3086,8 @@ func cameraDeInit() C.int32_t {
     return err
 }
 
-func createAndStart(params *C.struct_qmmf_video_track_param_t) C.int32_t {
+func createAndStart(params *C.struct_qmmf_video_track_param_t,
+                    audio_params *C.struct_qmmf_audio_track_param_t) C.int32_t {
     var err = C.int32_t(0)
     err = cameraInit()
     if (err == 0) {
@@ -3090,7 +3100,22 @@ func createAndStart(params *C.struct_qmmf_video_track_param_t) C.int32_t {
             if (0 == err) {
                 log.Println("Create video track successful!!")
                 QMMF_STATE = TRACK_EXIST
-                err =  C.qmmf_start_session(qmmf_handle, params.session_id)
+                if (audio_params.track_id != 0) {
+                    audio_params.session_id = params.session_id
+                    err = C.qmmf_create_audio_track(qmmf_handle, *audio_params)
+                    if (0 == err) {
+                        log.Println("Create audio track successful!!")
+                        err =  C.qmmf_start_session(qmmf_handle, params.session_id)
+                    } else {
+                        log.Println("Create audio track failed!!")
+                        // reset track_id to avoid calling delete_audio_track
+                        // in stopAndDestroy
+                        audio_params.track_id = 0;
+                    }
+                } else {
+                    err =  C.qmmf_start_session(qmmf_handle, params.session_id)
+                }
+
                 if (0 == err) {
                     log.Println("Start Session successful!!")
                     QMMF_STATE = SESSION_RUNNING
@@ -3107,12 +3132,13 @@ func createAndStart(params *C.struct_qmmf_video_track_param_t) C.int32_t {
         log.Println("CameraInit failed!!")
     }
     if (err != 0) {
-        err = stopAndCleanUp(*params)
+        err = stopAndCleanUp(*params, *audio_params)
     }
     return err
 }
 
-func stopAndCleanUp(params C.struct_qmmf_video_track_param_t) C.int32_t {
+func stopAndCleanUp(params C.struct_qmmf_video_track_param_t,
+                    audio_params C.struct_qmmf_audio_track_param_t) C.int32_t {
     var err = C.int32_t(-1)
     switch QMMF_STATE {
         case SESSION_RUNNING:
@@ -3129,6 +3155,17 @@ func stopAndCleanUp(params C.struct_qmmf_video_track_param_t) C.int32_t {
                                             params.track_id)
             if (0 == err) {
                 log.Println("Delete video track successful!!")
+                if (audio_params.track_id != 0) {
+                    err = C.qmmf_delete_audio_track(qmmf_handle,
+                                                    audio_params.session_id,
+                                                    audio_params.track_id)
+                    if (0 == err) {
+                        log.Println("Delete audio track successful!!")
+                    } else {
+                        log.Println("Delete audio track failed!!")
+                    }
+                    __audio_params.track_id = 0;
+                }
             } else {
                 log.Println("Delete video track failed!!")
             }
@@ -3167,7 +3204,8 @@ func recordKeyHandler() {
     }
 
     if (QMMF_STATE == DEVICE_IDLE) {
-        err = createAndStart(&__track_params)
+        __audio_params.track_id = 101;
+        err = createAndStart(&__track_params, &__audio_params)
         if (0 == err) {
             log.Println("createAndStart for record successful!!")
             go cameraLEDHandler(false)
@@ -3175,7 +3213,7 @@ func recordKeyHandler() {
             log.Println("createAndStart for record failed!!")
         }
     } else {
-        err = stopAndCleanUp(__track_params)
+        err = stopAndCleanUp(__track_params, __audio_params)
         if (0 == err) {
             log.Println("stopAndCleanUp for record successful!!")
         } else {
@@ -3199,7 +3237,7 @@ func snapshotKeyHandler() {
         output:C.TRACK_OUTPUT_RTSP,
         low_power_mode: 0,
         track_id: 1, session_id: 0}
-        err = createAndStart(&track_params)
+        err = createAndStart(&track_params, &__audio_params)
         if (0 == err) {
             log.Println("createAndStart for snapshot successful!!")
         } else {
@@ -3214,7 +3252,7 @@ func snapshotKeyHandler() {
         } else {
             log.Printf("Capture image failed: %d", stat)
         }
-        err = stopAndCleanUp(track_params)
+        err = stopAndCleanUp(track_params, __audio_params)
         if (0 == err) {
             log.Println("stopAndCleanUp for snapshot successful!!")
         } else {
@@ -3238,7 +3276,7 @@ func powerKeyHandler() {
     }
 
     if (QMMF_STATE != DEVICE_IDLE) {
-        stopAndCleanUp(__track_params) // Stop and clean up before shutting down
+        stopAndCleanUp(__track_params, __audio_params) // Stop and clean up before shutting down
     }
 
     cmd := exec.Command("/vendor/bin/sh", "-c", "setprop sys.powerctl shutdown")
