@@ -467,6 +467,8 @@ class HTTPInterface : public VAMCb {
 #ifdef EXTRA_PARAM_SUPPORT
   std::vector<qmmf_video_track_param> video_track_params_list_;
 #endif
+
+  bool wakelock_acquired_ = false;
 };
 
 void HTTPInterface::chkCamType() {
@@ -484,6 +486,8 @@ void HTTPInterface::chkExtraParam() {
 const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
 const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
 const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
+const char* kWakelockFile = "/sys/power/wake_lock";
+const char* kWakeunlockFile = "/sys/power/wake_unlock";
 
 #ifdef EXTRA_PARAM_SUPPORT
 // Number of tracks that can be requested from camera
@@ -1397,6 +1401,18 @@ int32_t HTTPInterface::Connect() {
                                                     event_data_size); };
 
   auto ret = recorder_.Connect(recorder_status_cb);
+  if (ret == NO_ERROR && !wakelock_acquired_) {
+    std::ofstream wakelock_file;
+    wakelock_file.open(kWakelockFile, std::ios::app | std::ios::out);
+    if (wakelock_file.is_open())  {
+      wakelock_file << "qmmf_webserver";
+      wakelock_file.close();
+      wakelock_acquired_ = true;
+    } else {
+      ALOGE("%s: Error opening %s file", __func__, kWakelockFile);
+    }
+  }
+
   ALOGD("%s: Exit", __func__);
   return ret;
 }
@@ -2275,6 +2291,18 @@ int32_t HTTPInterface::SetAudioTrackParam(uint32_t session_id, uint32_t track_id
 }
 
 int32_t HTTPInterface::Disconnect() {
+  if (wakelock_acquired_) {
+    std::ofstream wakeunlock_file;
+    wakeunlock_file.open(kWakeunlockFile, std::ios::app | std::ios::out);
+    if (wakeunlock_file.is_open())  {
+      wakeunlock_file << "qmmf_webserver";
+      wakeunlock_file.close();
+      wakelock_acquired_ = false;
+    } else {
+      ALOGE("%s: Error opening %s file", __func__, kWakeunlockFile);
+    }
+  }
+
   return recorder_.Disconnect();
 }
 
