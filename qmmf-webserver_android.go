@@ -782,11 +782,6 @@ const (
 
 const __camera_id  = 2
 
-// Process ID file
-const (
-    PID_FILENAME string = "/data/misc/qmmf/qmmf_webserver.pid"
-)
-
 // flags
 var QMMF_STATE = DEVICE_IDLE
 var QMMF_CLIENT = SELF
@@ -3339,21 +3334,6 @@ func systemKeyEventHandler() {
     }
 }
 
-func saveCurrentPid() {
-    f, err := os.Create(PID_FILENAME)
-    if err != nil {
-        log.Printf("saveCurrentPid :: error opening PID file: %v", err)
-        return
-    }
-    defer f.Close()
-
-    pid := os.Getpid()
-    _, err = f.WriteString(fmt.Sprintf("%d", pid))
-    if err != nil {
-        log.Printf("saveCurrentPid :: Failed to write PID %v to file %v", pid, err)
-    }
-}
-
 func main() {
     f, err := os.OpenFile("/data/misc/qmmf/qmmf_webserver.log",
                           os.O_RDWR | os.O_CREATE | os.O_APPEND, 0666)
@@ -3364,9 +3344,6 @@ func main() {
 
     log.SetOutput(f)
     log.Println("Starting webserver Android!")
-
-    // Save the current PID
-    saveCurrentPid()
 
     // Enable key and led handlers for reference harwdare
     dat, stat := ioutil.ReadFile("/sys/firmware/devicetree/base/model")
