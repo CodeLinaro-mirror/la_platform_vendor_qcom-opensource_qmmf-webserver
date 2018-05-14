@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -110,6 +110,7 @@ typedef struct qmmf_camera_status_t {
   char *supported_nr_modes;
   char *supported_hdr_modes;
   char *supported_ir_modes;
+  char *supported_eis_modes;
 } qmmf_camera_status;
 
 typedef struct qmmf_audio_track_param_t {
@@ -165,6 +166,9 @@ typedef struct qmmf_camera_parameters_t {
   uint8_t hdr_mode_set;
   char *ir_mode;
   uint8_t ir_mode_set;
+  char *eis_mode;
+  uint8_t eis_mode_set;
+  float zoom;
 } qmmf_camera_parameters;
 
 typedef enum qmmf_overlay_type_t {

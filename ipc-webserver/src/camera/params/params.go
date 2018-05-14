@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -51,14 +51,16 @@ type Params_conf struct {
 }
 
 var ParamsConf = Params_conf{
-    Cparams{"off", "off"},
+    Cparams{"off", "off", "off", 0.0},
 }
 
 // resp json
 type RespParams struct {
-    Tnr    string `json:"TNR"`
-    Shdr   string `json:"SHDR"`
-    Status bool   `json:"status"`
+    Tnr    string  `json:"TNR"`
+    Shdr   string  `json:"SHDR"`
+    Eis    string  `json:"EIS"`
+    Zoom   float64 `json:"ZOOM"`
+    Status bool    `json:"status"`
 }
 
 func __resp_params(w http.ResponseWriter, v interface{}) {
@@ -75,6 +77,14 @@ func __save_nr_params(nr string) {
 
 func __save_hdr_params(hdr string) {
     ParamsConf.Params.Shdr = hdr
+}
+
+func __save_eis_params(eis string) {
+    ParamsConf.Params.Eis = eis
+}
+
+func __save_zoom_params(zoom float64) {
+    ParamsConf.Params.Zoom = zoom
 }
 
 func __params_post_tnr(tnr string) bool {
@@ -107,6 +117,32 @@ func __params_post_shdr(hdr string) bool {
     return Get_resp_ret(resp)
 }
 
+func __params_post_eis(eis string) bool {
+    v := url.Values{}
+    v.Set("camera_id", strconv.Itoa(CameraID))
+
+    v.Add("eis_mode", eis)
+
+    log.Printf("Params post form:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__set_camera_param_URL, body)
+    return Get_resp_ret(resp)
+}
+
+func __params_post_zoom(zoom float64) bool {
+    v := url.Values{}
+    v.Set("camera_id", strconv.Itoa(CameraID))
+
+    v.Add("zoom", strconv.FormatFloat(zoom, 'f', -1, 64))
+
+    log.Printf("Params post form:%v \n", v.Encode())
+    body := ioutil.NopCloser(strings.NewReader(v.Encode()))
+
+    resp := Http_post(__set_camera_param_URL, body)
+    return Get_resp_ret(resp)
+}
+
 func __params_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
     chState := chinfo.Status
 
@@ -122,7 +158,7 @@ func __params_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
     }
 
     if len(body) == 0 {
-        log.Printf("Error tnr shdr is null\n")
+        log.Printf("Error tnr shdr eis is null\n")
         return
     }
 
@@ -130,6 +166,8 @@ func __params_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
 
     tnr, _ := js.Get("TNR").String()
     hdr, _ := js.Get("SHDR").String()
+    eis, _ := js.Get("EIS").String()
+    zoom := js.Get("ZOOM").MustFloat64()
 
     if strings.Compare(tnr, ParamsConf.Params.Tnr) != 0 {
         if !__params_post_tnr(tnr) {
@@ -147,6 +185,22 @@ func __params_post(w http.ResponseWriter, r *http.Request, chinfo Channel) {
         __save_hdr_params(hdr)
     }
 
+    if strings.Compare(eis, ParamsConf.Params.Eis) != 0 {
+        if !__params_post_eis(eis) {
+            Resp_ret_reason(w, "Internal error")
+            return
+        }
+        __save_eis_params(eis)
+    }
+
+    if zoom != ParamsConf.Params.Zoom {
+        if !__params_post_zoom(zoom) {
+            Resp_ret_reason(w, "Internal error")
+            return
+        }
+        __save_zoom_params(zoom)
+    }
+
     Resp_ret(w, true)
 }
 
@@ -155,6 +209,8 @@ func __params_get(w http.ResponseWriter) {
     m := &RespParams{
         Tnr:    ParamsConf.Params.Tnr,
         Shdr:   ParamsConf.Params.Shdr,
+        Eis:    ParamsConf.Params.Eis,
+        Zoom:   ParamsConf.Params.Zoom,
         Status: true,
     }
 

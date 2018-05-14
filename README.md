@@ -110,6 +110,8 @@
         "hdr_modes":" off on",
         "ir_modes":" off on",
         "nr_modes":" off fast high-quality minimal zsl",
+        "eis_modes":" off on",
+        "zoom":0.0,
         "zsl_height":1080,
         "zsl_mode":0,
         "zsl_q_depth":8,
@@ -258,6 +260,8 @@
    *ir_mode - Infra red mode one of {off, on}. Please query camera status for supported values.
    *hdr_mode - HDR mode one of {off, on}. Please query camera status for supported values.
    *nr_mode - Noise reduction mode one of {off, fast, high-quality, minimal, zsl}. Please query camera status for supported values.
+   *eis_mode - Electronic image stabilization mode one of {off, on}. Please query camera status for supported values.
+   *zoom - zoom, represented as float value.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __createoverlay__ - Create video overlay. It can be called after initialization.
  * Arguments

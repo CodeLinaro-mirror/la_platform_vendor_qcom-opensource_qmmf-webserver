@@ -48,14 +48,18 @@ public:
   int32_t SetNRMode(const char *mode, CameraMetadata &meta);
   int32_t SetHDRMode(const char *mode, CameraMetadata &meta);
   int32_t SetIRMode(const char *mode, CameraMetadata &meta);
+  int32_t SetEISMode(const char *mode, CameraMetadata &meta);
+  int32_t SetZoom(float zoom, CameraMetadata &meta);
   char *GetSupportedNRModes() {return nr_modes_supported_;}
   char *GetSupportedHDRModes() {return hdr_modes_supported_;}
   char *GetSupportedIRModes() {return ir_modes_supported_;}
+  char *GetSupportedEISModes() {return eis_modes_supported_;}
 
 private:
   void InitSupportedNRModes();
   void InitSupportedHDRModes();
   void InitSupportedIRModes();
+  void InitSupportedEISModes();
 
   /**Not allowed */
   CameraConfiguration(const CameraConfiguration &);
@@ -68,6 +72,8 @@ private:
   char * hdr_modes_supported_;
   std::map<std::string, int32_t> ir_parms_to_mode_;
   char * ir_modes_supported_;
+  std::map<std::string, int32_t> eis_parms_to_mode_;
+  char * eis_modes_supported_;
   CameraMetadata &static_info_;
   static const char kModeOff[];
   static const char kModeOn[];

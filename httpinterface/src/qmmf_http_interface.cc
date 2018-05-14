@@ -2550,6 +2550,7 @@ qmmf_status * HTTPInterface::GetStatus() {
         camera_status.supported_nr_modes = config->GetSupportedNRModes();
         camera_status.supported_hdr_modes = config->GetSupportedHDRModes();
         camera_status.supported_ir_modes = config->GetSupportedIRModes();
+        camera_status.supported_eis_modes = config->GetSupportedEISModes();
       }
       ret->cameras[i] = camera_status;
       ++i;
@@ -3634,6 +3635,21 @@ int32_t HTTPInterface::SetCameraParams(qmmf_camera_parameters params) {
       ret = config->SetIRMode(params.ir_mode, meta);
       if (NO_ERROR != ret) {
         ALOGE("%s: Failed to update IR camera parameters!\n", __func__);
+        return ret;
+      }
+    }
+
+    if (params.eis_mode_set) {
+      ret = config->SetEISMode(params.eis_mode, meta);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to update EIS camera parameters!\n", __func__);
+        return ret;
+      }
+    }
+    if (params.zoom) {
+      ret = config->SetZoom(params.zoom, meta);
+      if (NO_ERROR != ret) {
+        ALOGE("%s: Failed to apply zoom!\n", __func__);
         return ret;
       }
     }

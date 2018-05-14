@@ -52,11 +52,13 @@ CameraConfiguration::CameraConfiguration(CameraMetadata &static_info) :
     nr_modes_supported_(NULL),
     hdr_modes_supported_(NULL),
     ir_modes_supported_(NULL),
+    eis_modes_supported_(NULL),
     static_info_(static_info) {
 
   InitSupportedNRModes();
   InitSupportedHDRModes();
   InitSupportedIRModes();
+  InitSupportedEISModes();
 }
 
 CameraConfiguration::~CameraConfiguration() {
@@ -71,6 +73,10 @@ CameraConfiguration::~CameraConfiguration() {
   if (NULL != ir_modes_supported_) {
     free(ir_modes_supported_);
     ir_modes_supported_ = NULL;
+  }
+  if (NULL != eis_modes_supported_) {
+    free(eis_modes_supported_);
+    eis_modes_supported_ = NULL;
   }
 }
 
@@ -271,5 +277,92 @@ int32_t CameraConfiguration::SetIRMode(const char *mode, CameraMetadata &meta) {
   return NO_ERROR;
 }
 
+void CameraConfiguration::InitSupportedEISModes() {
+  camera_metadata_entry_t entry;
+
+  std::string eis_modes_supported;
+
+  eis_parms_to_mode_.clear();
+
+  if (static_info_.exists(ANDROID_CONTROL_VIDEO_STABILIZATION_MODE)) {
+    entry = static_info_.find(ANDROID_CONTROL_VIDEO_STABILIZATION_MODE);
+    for (uint32_t i = 0 ; i < entry.count; i++) {
+      switch(entry.data.i32[i]) {
+        case ANDROID_CONTROL_VIDEO_STABILIZATION_MODE_OFF:
+          eis_parms_to_mode_.emplace(kModeOff, entry.data.i32[i]);
+          eis_modes_supported += kModeOff;
+          break;
+        case ANDROID_CONTROL_VIDEO_STABILIZATION_MODE_ON:
+          eis_parms_to_mode_.emplace(kModeOn, entry.data.i32[i]);
+          eis_modes_supported += kModeOn;
+          break;
+        default:
+          ALOGE("%s Invalid EIS mode: %d\n", __func__, entry.data.i32[i]);
+      }
+    }
+
+    if (!eis_modes_supported.empty()) {
+      eis_modes_supported_ = (char *) malloc(eis_modes_supported.size() + 1);
+      if (NULL != eis_modes_supported_) {
+        memset(eis_modes_supported_, '\0', eis_modes_supported.size() + 1);
+        strncpy(eis_modes_supported_, eis_modes_supported.c_str(),
+            eis_modes_supported.size());
+      }
+    }
+  }
+}
+
+int32_t CameraConfiguration::SetEISMode(const char *mode,
+                                        CameraMetadata &meta) {
+  // If platform does not support EIS, return gracefully.
+  if (NULL == eis_modes_supported_) {
+    ALOGW("%s: EIS modes not available in the platform.\n", __func__);
+    return NO_ERROR;
+  }
+
+  if (NULL == mode) {
+    ALOGE("%s: Invalid EIS parameter!\n", __func__);
+    return BAD_VALUE;
+  }
+
+  if (0 != eis_parms_to_mode_.count(mode)) {
+    uint8_t mod = eis_parms_to_mode_.at(mode);
+    meta.update(ANDROID_CONTROL_VIDEO_STABILIZATION_MODE, &mod, 1);
+  } else {
+    ALOGE("%s: EIS mode: %s not found in supported modes!\n", __func__, mode);
+    return NAME_NOT_FOUND;
+  }
+
+  return NO_ERROR;
+}
+
+int32_t CameraConfiguration::SetZoom(float zoom, CameraMetadata &meta) {
+  int32_t crop[4];
+  int32_t width = 0;
+  int32_t height = 0;
+
+  if (meta.exists(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE)) {
+    width =
+      meta.find(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE).data.i32[2];
+    height =
+      meta.find(ANDROID_SENSOR_INFO_ACTIVE_ARRAY_SIZE).data.i32[3];
+  }
+  if ((0 > width) || (0 > height)) {
+    ALOGE("%s: Invalid width/height parameter!\n", __func__);
+    return BAD_VALUE;
+  }
+  ALOGE("%s Info: zoom:%f width:%d height:%d", __func__, zoom, width, height);
+
+  crop[2] = static_cast<int32_t>(width / zoom);
+  crop[3] = (crop[2] * height / width);
+  crop[0] = (width - crop[2]) / 2;
+  crop[1] = (height - crop[3]) / 2;
+
+  meta.update(ANDROID_SCALER_CROP_REGION, crop, 4);
+
+  return NO_ERROR;
+}
+
 } //namespace httpinterface ends here
-} //namespace qmmf ends here
+}//namespace qmmf ends here
+
