@@ -483,7 +483,7 @@ void HTTPInterface::chkExtraParam() {
   qmmf_prop_extra_param_ = atoi (prop);
 }
 
-const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_%d.%s";
+const char HTTPInterface::kMuxedFileName[] = "/data/misc/qmmf/qmmf_video_";
 const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
 const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
 const char* kWakelockFile = "/sys/power/wake_lock";
@@ -3401,17 +3401,17 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
     case MUX_BRAND_MP4:
       file += kMuxedFileName;
       file += std::to_string(video_id);
-      file += "mp4";
+      file += ".mp4";
       break;
     case MUX_BRAND_3GP:
       file += kMuxedFileName;
       file += std::to_string(video_id);
-      file += "3gp";
+      file += ".3gp";
       break;
     case MUX_BRAND_MP2TS:
       file += kMuxedFileName;
       file += std::to_string(video_id);
-      file += "ts";
+      file += ".ts";
       break;
     default:
       ALOGE("%s: Unsupported brand:%d\n", __func__, brand);
