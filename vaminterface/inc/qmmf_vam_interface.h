@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -32,6 +32,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <vector>
+#include <utils/KeyedVector.h>
 #include <qmmf-sdk/qmmf_recorder_params.h>
 
 namespace qmmf {
