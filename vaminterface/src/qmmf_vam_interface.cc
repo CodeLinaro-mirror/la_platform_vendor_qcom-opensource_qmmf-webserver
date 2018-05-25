@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -33,7 +33,8 @@
 
 #include <utils/Log.h>
 #include <utils/Errors.h>
-#include <utils/Timers.h>
+#include <utils/Mutex.h>
+#include <utils/Condition.h>
 #include <cutils/properties.h>
 #include <dlfcn.h>
 
@@ -252,9 +253,9 @@ private:
   static const char kVAMDataPath[];
   static const nsecs_t kWaitDuration;
 
-  std::mutex vam_pending_buffers_lock_;
-  std::mutex vam_config_context_lock_;
-  std::condition_variable wait_for_vam_to_init_;
+  Mutex vam_pending_buffers_lock_;
+  Mutex vam_config_context_lock_;
+  Condition wait_for_vam_to_init_;
 
   VAMCb *vam_cb_;
 
@@ -269,7 +270,7 @@ private:
   JpegEncoder *jpeg_encoder_;
   EventDB vam_event_db_;
   AVQueue *vam_video_que_;
-  std::mutex vam_video_queue_lock_;
+  Mutex vam_video_queue_lock_;
   uint32_t vam_video_log_duration_;
   uint32_t vam_event_log_;
   int32_t vam_video_log_size_;
@@ -305,12 +306,12 @@ VAMInstance::~VAMInstance() {
 }
 
 int32_t VAMInstance::VAMWaitForInit() {
-  std::unique_lock<std::mutex> l(vam_config_context_lock_);
-  std::chrono::nanoseconds wait_time(kWaitDuration);
+  Mutex::Autolock l(vam_config_context_lock_);
   if (!vam_context_.active) {
     ALOGW("%s: VAM is not yet active, Wait!", __func__);
-    if (wait_for_vam_to_init_.wait_for(l, wait_time)
-        == std::cv_status::timeout) {
+    auto ret = wait_for_vam_to_init_.waitRelative(vam_config_context_lock_,
+                                                  kWaitDuration);
+    if (ret == TIMED_OUT) {
       ALOGE("%s: Timed out! VAM is not initialized!", __func__);
       return NO_INIT;
     }
@@ -524,7 +525,7 @@ int32_t VAMInstance::VAMConfig(const char *json_config) {
   VAMConfigParser parser;
   ret = parser.Init();
   if (NO_ERROR == ret) {
-    std::lock_guard<std::mutex> l(vam_config_context_lock_);
+    Mutex::Autolock l(vam_config_context_lock_);
     memset(&vam_config_, 0, sizeof(vam_config_));
 
     ret = parser.ParseConfig(json_config, vam_config_);
@@ -564,7 +565,7 @@ int32_t VAMInstance::VAMRemoveConfig(const char *json_config) {
   VAMConfigParser parser;
   ret = parser.Init();
   if (NO_ERROR == ret) {
-    std::lock_guard<std::mutex> l(vam_config_context_lock_);
+    Mutex::Autolock l(vam_config_context_lock_);
     memset(&vam_config_, 0, sizeof(vam_config_));
 
     ret = parser.ParseConfig(json_config, vam_config_);
@@ -594,7 +595,7 @@ int32_t VAMInstance::InitVAM(const uint32_t session_id,
                              const uint32_t track_id) {
   char property[PROPERTY_VALUE_MAX];
   int32_t ret = NO_ERROR;
-  std::lock_guard<std::mutex> l(vam_config_context_lock_);
+  Mutex::Autolock l(vam_config_context_lock_);
   if (!vaapi_lib_handle) {
     ALOGE("%s: Failed to load libVAManager", __func__);
     return NAME_NOT_FOUND;
@@ -664,7 +665,7 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
   vam_height_ = info.frame_l_height[0];
 
   {
-    std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
+    Mutex::Autolock l(vam_pending_buffers_lock_);
     vam_pending_buffers_.clear();
   }
   auto ret = vaapi_init(&info, kVAMDynamicPath);
@@ -733,9 +734,9 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
 
 
   {
-    std::lock_guard<std::mutex> l(vam_config_context_lock_);
+    Mutex::Autolock l(vam_config_context_lock_);
     vam_context_.active = true;
-    wait_for_vam_to_init_.notify_one();
+    wait_for_vam_to_init_.signal();
   }
 
   return RcConvert(ret);
@@ -801,7 +802,7 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
       buffer_info.time_stamp = iter.timestamp;
 
       {
-        std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
+        Mutex::Autolock l(vam_pending_buffers_lock_);
         VAMPendingBuffer pending_buffer(track_id, session_id, iter);
         vam_pending_buffers_.add(buffer_info.time_stamp, pending_buffer);
       }
@@ -813,7 +814,7 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
                 ret);
         }
         {
-          std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
+          Mutex::Autolock l(vam_pending_buffers_lock_);
           vam_pending_buffers_.removeItem(buffer_info.time_stamp);
         }
       }
@@ -828,7 +829,7 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
 }
 
 int32_t VAMInstance::VAMFrameProcessed(uint64_t time_stamp) {
-  std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
+  Mutex::Autolock l(vam_pending_buffers_lock_);
   ssize_t idx = vam_pending_buffers_.indexOfKey(time_stamp);
   if (0 <= idx) {
     VAMPendingBuffer pending_buffer = vam_pending_buffers_.valueAt(idx);
@@ -946,7 +947,7 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
       return VAM_OK;
     }
 
-    std::lock_guard<std::mutex> l(vam_video_queue_lock_);
+    Mutex::Autolock l(vam_video_queue_lock_);
     uint8_t *video_data = nullptr;
     uint32_t video_size = 0;
     if (vam_video_log_size_ > 0) {
@@ -1051,7 +1052,7 @@ int32_t VAMInstance::InitVAMVLog(uint32_t framerate) {
 }
 
 int32_t VAMInstance::DeinitVAMVLog() {
-  std::lock_guard<std::mutex> l(vam_video_queue_lock_);
+  Mutex::Autolock l(vam_video_queue_lock_);
   if (vam_video_que_) {
       AVQueueFree(&vam_video_que_, AVFreePacket);
   }
@@ -1060,7 +1061,7 @@ int32_t VAMInstance::DeinitVAMVLog() {
 
 int32_t VAMInstance::ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) {
   int32_t ret = VAM_OK;
-  std::lock_guard<std::mutex> l(vam_video_queue_lock_);
+  Mutex::Autolock l(vam_video_queue_lock_);
   if (vam_video_que_) {
     AVQueue *q = vam_video_que_;
     for (size_t i = 0; i < buffers.size(); i++) {
@@ -1832,7 +1833,7 @@ int32_t VAMInstance::DatabaseCommand(const VAMDatabaseCmdParams *params,
 
 int32_t VAMInstance::CloseVAM() {
   int32_t ret = VAM_OK;
-  std::lock_guard<std::mutex> l(vam_config_context_lock_);
+  Mutex::Autolock l(vam_config_context_lock_);
 
   if (vam_context_.present) {
     if (vam_context_.active) {
