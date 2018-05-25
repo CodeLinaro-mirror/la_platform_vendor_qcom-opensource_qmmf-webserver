@@ -139,3 +139,7 @@ func Exec_get_pid_cmd(getcmd string) string {
 
     return strings.Replace(out.String(), "\n", "", -1)
 }
+
+func GetCameraIp() string {
+    return ""
+}

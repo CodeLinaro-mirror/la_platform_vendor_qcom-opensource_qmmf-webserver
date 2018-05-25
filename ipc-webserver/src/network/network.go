@@ -377,7 +377,7 @@ func __network_get(w http.ResponseWriter) {
 func NetWorkHandler(w http.ResponseWriter, r *http.Request) {
     _, ok := CheckSession(r)
 
-    if !ok {
+    if !ok || IsVRCamera {
         Resp_ret(w, false)
         return
     }
@@ -597,7 +597,7 @@ func __wifi_get(w http.ResponseWriter) {
 func WiFiHandler(w http.ResponseWriter, r *http.Request) {
     _, ok := CheckSession(r)
 
-    if !ok {
+    if !ok || IsVRCamera {
         Resp_ret(w, false)
         return
     }
