@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -36,6 +36,7 @@
 #include <filemux.h>
 #include <filemuxtypes.h>
 #include <qmmf_http_interface.h>
+#include <utils/String8.h>
 
 #define  MAX_STREAMS                     2
 #define  VIDEO_STREAM_INDEX              0
@@ -118,7 +119,7 @@ class MuxInterface {
   ReleaseCb release_cb_;
   MUX_brand_type brand_type_;
   MUX_fmt_type format_type_;
-  std::string file_name_;
+  String8 file_name_;
   MUX_create_params_type create_params_;
   MUX_stream_create_params_type streams_[MAX_STREAMS];
   MUX_handle_type mux_file_handle_;

@@ -29,10 +29,9 @@
 #ifndef QMMF_VAM_CONFIG_PARSER_H_
 #define QMMF_VAM_CONFIG_PARSER_H_
 
+#include <utils/String8.h>
 #include <json_configuration.h>
-#include <string.h>
 #include <VAM/vaapi_config.h>
-#include <utils/Errors.h>
 
 namespace qmmf {
 
