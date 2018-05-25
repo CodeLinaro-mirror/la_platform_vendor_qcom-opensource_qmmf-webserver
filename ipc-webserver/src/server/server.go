@@ -330,7 +330,7 @@ func __sync_network_config() {
             NetConf.Ip = ""
             NetConf.Mask = ""
             // exec dhcp cmd
-            if !IsRecovery {
+            if !IsRecovery && !IsVRCamera {
                 Deal_dhcp_cmd()
             }
             return
@@ -343,7 +343,7 @@ func __sync_network_config() {
             NetConf.RangeStart, _ = js.Get("range_start").String()
             NetConf.RangeEnd, _ = js.Get("range_end").String()
             // exec ip config cmd
-            if !IsRecovery {
+            if !IsRecovery && !IsVRCamera {
                 Deal_static_cmd(body)
             }
             return
@@ -351,7 +351,7 @@ func __sync_network_config() {
     } else {
         // default dhcp
         log.Printf("Recoverymode is %v", IsRecovery)
-        if !IsRecovery {
+        if !IsRecovery && !IsVRCamera {
             Deal_dhcp_cmd()
         }
     }

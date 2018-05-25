@@ -260,6 +260,9 @@ var IsWifiAPMode int = 0
 // Is Audio player enabled
 var IsAudioPlayerEnabled int = 0
 
+// Is VR camera
+var IsVRCamera bool = false
+
 // audio config
 type Audio struct {
     Sample_rate  int

@@ -37,6 +37,7 @@ import (
     . "system/smap"
     . "os/exec"
     "bytes"
+    "net"
 )
 
 const (
@@ -68,4 +69,21 @@ func Exec_get_pid_cmd(getcmd string) string {
     }
 
     return strings.Replace(out.String(), "\n", "", -1)
+}
+
+func GetCameraIp() string {
+    addrs, err := net.InterfaceAddrs()
+    if err != nil {
+      log.Printf("Error getting InterfaceAddrs: %v", err)
+      return ""
+    }
+
+    for _, a := range addrs {
+        if ipnet, ok := a.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
+            if ipnet.IP.To4() != nil {
+                return ipnet.IP.String()
+            }
+        }
+    }
+    return ""
 }

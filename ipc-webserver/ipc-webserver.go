@@ -38,6 +38,9 @@ import "server"
 import "sync"
 import "os"
 import "fmt"
+import "common"
+import "io/ioutil"
+import "strings"
 
 const (
     WATCH_PATH string = "/data/misc/qmmf"
@@ -68,6 +71,13 @@ func main() {
             }
         }
     })
+
+    dat, stat := ioutil.ReadFile("/sys/firmware/devicetree/base/model")
+    if stat == nil {
+        if strings.Contains(string(dat), "VRcamera") {
+            common.IsVRCamera = true
+        }
+    }
 
     Launch(func() {
         slog.InitServerLog()
