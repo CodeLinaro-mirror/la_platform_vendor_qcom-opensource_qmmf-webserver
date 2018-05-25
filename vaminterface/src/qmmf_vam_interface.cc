@@ -263,7 +263,7 @@ private:
   JpegEncoderFormat vam_format_;
 
   VAMContext vam_context_;
-  std::map<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
+  KeyedVector<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
   struct vaapi_configuration vam_config_;
 
   JpegEncoder *jpeg_encoder_;
@@ -803,7 +803,7 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
       {
         std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
         VAMPendingBuffer pending_buffer(track_id, session_id, iter);
-        vam_pending_buffers_.emplace(buffer_info.time_stamp, pending_buffer);
+        vam_pending_buffers_.add(buffer_info.time_stamp, pending_buffer);
       }
 
       ret = vaapi_process(&buffer_info);
@@ -814,7 +814,7 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
         }
         {
           std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
-          vam_pending_buffers_.erase(buffer_info.time_stamp);
+          vam_pending_buffers_.removeItem(buffer_info.time_stamp);
         }
       }
       ret = RcConvert(ret);
@@ -829,10 +829,10 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
 
 int32_t VAMInstance::VAMFrameProcessed(uint64_t time_stamp) {
   std::lock_guard<std::mutex> l(vam_pending_buffers_lock_);
-  ssize_t count = vam_pending_buffers_.count(time_stamp);
-  if (0 != count) {
-    VAMPendingBuffer pending_buffer = vam_pending_buffers_[time_stamp];
-    vam_pending_buffers_.erase(time_stamp);
+  ssize_t idx = vam_pending_buffers_.indexOfKey(time_stamp);
+  if (0 <= idx) {
+    VAMPendingBuffer pending_buffer = vam_pending_buffers_.valueAt(idx);
+    vam_pending_buffers_.removeItem(time_stamp);
     auto ret = vam_cb_->ReturnTrackBuffer(pending_buffer.track_id,
                                           pending_buffer.session_id,
                                           pending_buffer.buffer);
