@@ -556,11 +556,6 @@ var StatusUnknown = "Unknown"
 var ErrorTrue = "true"
 var ErrorNone = "none"
 
-// Process ID file
-const (
-    PID_FILENAME string = "/data/misc/qmmf/qmmf_webserver.pid"
-)
-
 type Result struct {
     Status string
     Error string
@@ -627,6 +622,8 @@ type InputParameters struct {
     NRMode string
     HDRMode string
     IRMode string
+    EISMode string
+    Zoom string
     OverlayId string
     OverlayType string
     OverlayPosition string
@@ -696,6 +693,8 @@ var input_params = InputParameters {
     "nr_mode",
     "hdr_mode",
     "ir_mode",
+    "eis_mode",
+    "zoom",
     "ov_id",
     "ov_type",
     "ov_position",
@@ -1607,7 +1606,10 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
                                                    hdr_mode: nil,
                                                    hdr_mode_set: 0,
                                                    ir_mode: nil,
-                                                   ir_mode_set: 0}
+                                                   ir_mode_set: 0,
+                                                   eis_mode: nil,
+                                                   eis_mode_set: 0,
+                                                   zoom: 0.0}
 
     params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
@@ -1620,6 +1622,9 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     params.nr_mode, params.nr_mode_set = queryStringParameter(r, input_params.NRMode)
     params.hdr_mode, params.hdr_mode_set = queryStringParameter(r, input_params.HDRMode)
     params.ir_mode, params.ir_mode_set = queryStringParameter(r, input_params.IRMode)
+    params.eis_mode, params.eis_mode_set = queryStringParameter(r, input_params.EISMode)
+    params.zoom, err, res = queryFloatParam(r, input_params.Zoom)
+
     var rc = C.qmmf_set_camera_params(qmmf_handle, params);
     if (0 == rc) {
         res = Result{StatusSuccess, ErrorNone}
@@ -1640,6 +1645,9 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     }
     if nil != params.ir_mode {
         C.free(unsafe.Pointer(params.ir_mode))
+    }
+    if nil != params.eis_mode {
+        C.free(unsafe.Pointer(params.eis_mode))
     }
     base_kpi_end(cFunctionName)
 }
@@ -2611,6 +2619,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "nr_modes"      : C.GoString(camera_slice[i].supported_nr_modes),
                 "hdr_modes"     : C.GoString(camera_slice[i].supported_hdr_modes),
                 "ir_modes"      : C.GoString(camera_slice[i].supported_ir_modes),
+                "eis_modes"      : C.GoString(camera_slice[i].supported_eis_modes),
             }
             cameras = append(cameras, c)
         }
@@ -2749,35 +2758,8 @@ func PostAudioPlayerDisconnect(w http.ResponseWriter, r *http.Request) {
     w.Write(j)
 }
 
-func saveCurrentPid() {
-    f, err := os.Create(PID_FILENAME)
-    if err != nil {
-        log.Printf("saveCurrentPid :: error opening PID file: %v", err)
-        return
-    }
-    defer f.Close()
-
-    pid := os.Getpid()
-    _, err = f.WriteString(fmt.Sprintf("%d", pid))
-    if err != nil {
-        log.Printf("saveCurrentPid :: Failed to write PID %v to file %v", pid, err)
-    }
-}
-
 func main() {
-    f, err := os.OpenFile("/data/misc/qmmf/qmmf_webserver.log",
-                          os.O_RDWR | os.O_CREATE | os.O_APPEND, 0666)
-    if err != nil {
-        fmt.Printf("error opening file: %v", err)
-    }
-    defer f.Close()
-
-    log.SetOutput(f)
-    log.Println("Starting webserver!")
-
-    // Save the current PID
-    saveCurrentPid()
-
+    fmt.Println("Starting webserver!")
     r := mux.NewRouter()
     C.kpi_get_mask()
     r.HandleFunc("/", RootHandler)

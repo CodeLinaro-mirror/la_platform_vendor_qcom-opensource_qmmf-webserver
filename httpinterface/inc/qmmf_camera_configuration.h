@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -32,9 +32,6 @@
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <camera/CameraMetadata.h>
-#include <utils/Vector.h>
-#include <utils/KeyedVector.h>
-#include <utils/String8.h>
 
 namespace qmmf {
 
@@ -51,25 +48,32 @@ public:
   int32_t SetNRMode(const char *mode, CameraMetadata &meta);
   int32_t SetHDRMode(const char *mode, CameraMetadata &meta);
   int32_t SetIRMode(const char *mode, CameraMetadata &meta);
+  int32_t SetEISMode(const char *mode, CameraMetadata &meta);
+  int32_t SetZoom(float zoom, CameraMetadata &meta);
   char *GetSupportedNRModes() {return nr_modes_supported_;}
   char *GetSupportedHDRModes() {return hdr_modes_supported_;}
   char *GetSupportedIRModes() {return ir_modes_supported_;}
+  char *GetSupportedEISModes() {return eis_modes_supported_;}
 
 private:
   void InitSupportedNRModes();
   void InitSupportedHDRModes();
   void InitSupportedIRModes();
+  void InitSupportedEISModes();
 
   /**Not allowed */
   CameraConfiguration(const CameraConfiguration &);
   CameraConfiguration &operator=(const CameraConfiguration &);
 
-  KeyedVector<String8, camera_metadata_enum_android_noise_reduction_mode_t> nr_parms_to_mode_;
+  std::map<std::string, camera_metadata_enum_android_noise_reduction_mode_t>
+    nr_parms_to_mode_;
   char * nr_modes_supported_;
-  KeyedVector<String8, int32_t> hdr_parms_to_mode_;
+  std::map<std::string, int32_t> hdr_parms_to_mode_;
   char * hdr_modes_supported_;
-  KeyedVector<String8, int32_t> ir_parms_to_mode_;
+  std::map<std::string, int32_t> ir_parms_to_mode_;
   char * ir_modes_supported_;
+  std::map<std::string, int32_t> eis_parms_to_mode_;
+  char * eis_modes_supported_;
   CameraMetadata &static_info_;
   static const char kModeOff[];
   static const char kModeOn[];

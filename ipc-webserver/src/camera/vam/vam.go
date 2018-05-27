@@ -147,7 +147,10 @@ func __switch_vam_on(w http.ResponseWriter, vamconf string, sess string,
 func Switch_vam_off(chinfo Channel, sess string, ch int) {
 
     if !__vam_off(chinfo) {
-        return
+        // During session logout or clean-up scenarios,
+        // even for failure cases, continue to clean-up
+        // the corresponding resources before return.
+        log.Printf("Switch_vam_off :: __vam_off failed\n")
     }
     chinfo.VCounter = 0
     CMap.ChMap_Set(ChList[ch], chinfo)
@@ -388,7 +391,10 @@ func Vam_remove_config(chinfo Channel, ch int, vamtype int) {
     resp := Http_post(__vam_remove_config_URL, data)
 
     if !Get_resp_ret(resp) {
-        return
+        // During session logout or clean-up scenarios,
+        // even for failure cases, continue to clean-up
+        // the corresponding resources before return.
+        log.Printf("Vam_remove_config :: http vamremoveconfig failed\n")
     }
 
     // set vaconfig status

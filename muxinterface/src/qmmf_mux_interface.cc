@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -187,7 +187,7 @@ int32_t MuxInterface::Init(const qmmf_muxer_init & init_params) {
   mux_file_handle_.efs.method = MUX_METHOD_EFS;
   memset(mux_file_handle_.efs.filename, '\0',
          sizeof(mux_file_handle_.efs.filename));
-  strncpy(mux_file_handle_.efs.filename, file_name_.string(),
+  strncpy(mux_file_handle_.efs.filename, file_name_.c_str(),
           sizeof(mux_file_handle_.efs.filename)-1);
 
   mux_ = new FileMux(&create_params_, format_type_,
@@ -609,6 +609,22 @@ int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
       streams_[idx].sample_delta = init_params.audio_stream.sample_rate /
           VOCODER_PACKET_RATE;
       break;
+#ifdef MPEGH_ENCODER_SUPPORT
+    case CODEC_MPEGH:
+      streams_[idx].subinfo.audio.format = MUX_STREAM_AUDIO_MPEGH;
+      // Picked from corresponding codec config, stiil fill-in appropriate value
+      streams_[idx].subinfo.audio.num_channels =
+          init_params.audio_stream.num_channels;
+      streams_[idx].media_timescale = init_params.audio_stream.sample_rate;
+      // Picked from corresponding codec config, stiil fill-in appropriate value
+      streams_[idx].subinfo.audio.sampling_frequency =
+          init_params.audio_stream.sample_rate;
+      streams_[idx].sample_size = 0;
+      streams_[idx].sample_delta = 1024;
+      // First encoder frame would be sync + CSD + encoded data buffer
+      audio_first_frame_ = 0;
+      break;
+#endif
     case CODEC_PCM:
     default:
       ALOGE("%s: Unsupported audio codec: %d\n", __func__,

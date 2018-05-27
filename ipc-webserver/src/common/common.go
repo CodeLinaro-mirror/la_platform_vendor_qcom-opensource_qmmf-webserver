@@ -120,9 +120,6 @@ const (
     __create_audio_track_URL  string = "http://127.0.0.1:4000/createaudiotrack"
     __delete_audio_track_URL string = "http://127.0.0.1:4000/deleteaudiotrack"
     Get_server_info_URL      string = "http://127.0.0.1:4000/"
-
-    // Qmmf-Webserver Process ID file
-    PID_FILENAME string = MEDIA_DIR + "qmmf_webserver.pid"
 )
 
 type ChConf struct {

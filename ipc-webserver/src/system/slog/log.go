@@ -50,7 +50,7 @@ func InitServerLog() {
     logFile, logErr := os.OpenFile(__log_dir, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0666)
 
     if logErr != nil {
-        fmt.Println("Fail to find", *logFile, "cServer start Failed")
+        fmt.Println("Fail to find", __log_dir, "cServer start Failed")
         os.Exit(1)
     }
 

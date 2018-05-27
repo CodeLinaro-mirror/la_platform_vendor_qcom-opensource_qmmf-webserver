@@ -110,6 +110,8 @@
         "hdr_modes":" off on",
         "ir_modes":" off on",
         "nr_modes":" off fast high-quality minimal zsl",
+        "eis_modes":" off on",
+        "zoom":0.0,
         "zsl_height":1080,
         "zsl_mode":0,
         "zsl_q_depth":8,
@@ -222,13 +224,13 @@
  * In case of success it returns the session id in json structure. The field which contains the value will be called "SessionId" and the value will be non-negative. In case of error it will return a JSON status and error.
 * __createaudiotrack__ - Creates a new audio track within a give recording session.
  * Arguments
-   * sample_rate - Audio stream sample rate.
+   * sample_rate - Audio stream sample rate. For MPEGH codec, value should be 48000.
     * track_id - A unique positive track_id.
     * session_id - The session id in which the track will run. The session id should match a valid session created by a previous call to "createsession".
-    * num_channels - The audio channel count.
-    * bit_depth - Bits per sample.
-    * track_codec - Codec to be used for this video track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR), 3 (->AMRWB)}.
-    * bitrate - In case of codecs different from PCM.
+    * num_channels - The audio channel count. For MPEGH codec, value should be 4.
+    * bit_depth - Bits per sample. For MPEGH codec, value could be 16 or 24.
+    * track_codec - Codec to be used for this audio track. Values should be within this range {0 (->PCM), 1 (->AAC), 2 (->AMR), 3 (->AMRWB) , 4 (->MPEGH)}.
+    * bitrate - In case of codecs different from PCM. For MPEGH codec, value should be 307200 or 393216 or 524288.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __deleteaudiotrack__ - Deletes a given audio track within a recording session.
  * Arguments
@@ -258,6 +260,8 @@
    *ir_mode - Infra red mode one of {off, on}. Please query camera status for supported values.
    *hdr_mode - HDR mode one of {off, on}. Please query camera status for supported values.
    *nr_mode - Noise reduction mode one of {off, fast, high-quality, minimal, zsl}. Please query camera status for supported values.
+   *eis_mode - Electronic image stabilization mode one of {off, on}. Please query camera status for supported values.
+   *zoom - zoom, represented as float value.
  * Returns JSON status and error. If error is different than 'none', status will contain further information about the error.
 * __createoverlay__ - Create video overlay. It can be called after initialization.
  * Arguments

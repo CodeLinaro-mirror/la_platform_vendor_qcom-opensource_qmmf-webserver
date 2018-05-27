@@ -203,7 +203,10 @@ func Switch_preview_off(chinfo Channel, sess string, ch int) {
 
     // real preview off
     if !__preview_off(chinfo) {
-        return
+        // During session logout or clean-up scenarios,
+        // even for failure cases, continue to clean-up
+        // the corresponding resources before return.
+        log.Printf("Switch_preview_off :: __preview_off failed\n")
     }
     // preview counter -1
     chinfo.PCounter--
