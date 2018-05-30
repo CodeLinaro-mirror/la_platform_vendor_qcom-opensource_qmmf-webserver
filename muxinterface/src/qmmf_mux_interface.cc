@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -187,7 +187,7 @@ int32_t MuxInterface::Init(const qmmf_muxer_init & init_params) {
   mux_file_handle_.efs.method = MUX_METHOD_EFS;
   memset(mux_file_handle_.efs.filename, '\0',
          sizeof(mux_file_handle_.efs.filename));
-  strncpy(mux_file_handle_.efs.filename, file_name_.c_str(),
+  strncpy(mux_file_handle_.efs.filename, file_name_.string(),
           sizeof(mux_file_handle_.efs.filename)-1);
 
   mux_ = new FileMux(&create_params_, format_type_,

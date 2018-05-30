@@ -3395,23 +3395,17 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
   }
   in_file.close();
 
-  std::string file;
+  String8 file;
   MUX_brand_type brand = init_params.brand;
   switch(brand) {
     case MUX_BRAND_MP4:
-      file += kMuxedFileName;
-      file += std::to_string(video_id);
-      file += "mp4";
+      file.appendFormat(kMuxedFileName, video_id, "mp4");
       break;
     case MUX_BRAND_3GP:
-      file += kMuxedFileName;
-      file += std::to_string(video_id);
-      file += "3gp";
+      file.appendFormat(kMuxedFileName, video_id, "3gp");
       break;
     case MUX_BRAND_MP2TS:
-      file += kMuxedFileName;
-      file += std::to_string(video_id);
-      file += "ts";
+      file.appendFormat(kMuxedFileName, video_id, "ts");
       break;
     default:
       ALOGE("%s: Unsupported brand:%d\n", __func__, brand);
@@ -3423,7 +3417,7 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
     ReturnTrackBuffer(track_id, session_id, buffer);
   };
 
-  MuxInterface *mux = new MuxInterface(brand, file.c_str());
+  MuxInterface *mux = new MuxInterface(brand, file.string());
   if (nullptr == mux) {
     ALOGE("%s: Unable to allocate muxer!\n", __func__);
     return NO_MEMORY;
@@ -4275,7 +4269,7 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
                                BufferDescriptor buffer,
                                __attribute__((unused)) MetaData meta_data) {
 #if STORE_SNAPSHOT
-  std::string file_path;
+  String8 file_path;
   size_t written_len;
   // Add by TS
   uint32_t image_id = 0;
@@ -4286,14 +4280,12 @@ void HTTPInterface::SnapshotCb(uint32_t camera_id,
   }
   in_file.close();
 
-  file_path += "/data/misc/qmmf/qmmf_snapshot_";
-  file_path += std::to_string(image_id);
-  file_path += ".jpg";
+  file_path.appendFormat("/data/misc/qmmf/qmmf_snapshot_%u.jpg", image_id);
 
-  FILE *file = fopen(file_path.c_str(), "w+");
+  FILE *file = fopen(file_path.string(), "w+");
   if (!file) {
     ALOGE("%s: Unable to open file(%s)", __func__,
-        file_path.c_str());
+        file_path.string());
     goto FAIL;
   }
   image_id++;
