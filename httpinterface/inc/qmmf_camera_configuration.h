@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -32,6 +32,8 @@
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <camera/CameraMetadata.h>
+#include <utils/Vector.h>
+#include <utils/KeyedVector.h>
 #include <utils/String8.h>
 
 namespace qmmf {
@@ -66,11 +68,11 @@ private:
   CameraConfiguration(const CameraConfiguration &);
   CameraConfiguration &operator=(const CameraConfiguration &);
 
-  std::map<String8, camera_metadata_enum_android_noise_reduction_mode_t> nr_parms_to_mode_;
+  KeyedVector<String8, camera_metadata_enum_android_noise_reduction_mode_t> nr_parms_to_mode_;
   char * nr_modes_supported_;
-  std::map<String8, int32_t> hdr_parms_to_mode_;
+  KeyedVector<String8, int32_t> hdr_parms_to_mode_;
   char * hdr_modes_supported_;
-  std::map<String8, int32_t> ir_parms_to_mode_;
+  KeyedVector<String8, int32_t> ir_parms_to_mode_;
   char * ir_modes_supported_;
   std::map<std::string, int32_t> eis_parms_to_mode_;
   char * eis_modes_supported_;
