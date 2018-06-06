@@ -3230,12 +3230,12 @@ func snapshotKeyHandler() {
 
     if (QMMF_STATE == DEVICE_IDLE) {
         track_params := C.struct_qmmf_video_track_param_t {
-        camera_id: __camera_id, width:640,
+        camera_id: __camera_id, width:960,
         height: 480, framerate: 30,
         codec:C.CODEC_AVC,
         bitrate:700000,
         output:C.TRACK_OUTPUT_RTSP,
-        low_power_mode: 0,
+        low_power_mode: 1,
         track_id: 1, session_id: 0}
         err = createAndStart(&track_params, &__audio_params)
         if (0 == err) {
