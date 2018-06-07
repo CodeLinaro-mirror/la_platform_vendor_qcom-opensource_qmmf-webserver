@@ -32,7 +32,6 @@
 #include <qmmf-sdk/qmmf_recorder.h>
 #include <qmmf-sdk/qmmf_recorder_params.h>
 #include <camera/CameraMetadata.h>
-#include <utils/String8.h>
 
 namespace qmmf {
 
@@ -66,11 +65,12 @@ private:
   CameraConfiguration(const CameraConfiguration &);
   CameraConfiguration &operator=(const CameraConfiguration &);
 
-  std::map<String8, camera_metadata_enum_android_noise_reduction_mode_t> nr_parms_to_mode_;
+  std::map<std::string, camera_metadata_enum_android_noise_reduction_mode_t>
+    nr_parms_to_mode_;
   char * nr_modes_supported_;
-  std::map<String8, int32_t> hdr_parms_to_mode_;
+  std::map<std::string, int32_t> hdr_parms_to_mode_;
   char * hdr_modes_supported_;
-  std::map<String8, int32_t> ir_parms_to_mode_;
+  std::map<std::string, int32_t> ir_parms_to_mode_;
   char * ir_modes_supported_;
   std::map<std::string, int32_t> eis_parms_to_mode_;
   char * eis_modes_supported_;
