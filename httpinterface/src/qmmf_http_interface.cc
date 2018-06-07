@@ -3041,7 +3041,6 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
 
   ALOGD("%s: Enter session_id:%d, track_id:%d", __func__, session_id,
       track_id);
-  ssize_t idx = NAME_NOT_FOUND;
   RTSPContext rtsp_ctx;
   {
     std::lock_guard<std::mutex> lock(rtsp_mutex_);
@@ -3092,7 +3091,7 @@ int32_t HTTPInterface::AddRTSPVideoLocked(uint32_t session_id,
 
   {
     std::lock_guard<std::mutex> lock(rtsp_mutex_);
-    if (NAME_NOT_FOUND != idx) {
+    if (0 != rtsp_servers_.count(session_id)) {
       rtsp_servers_[session_id] = rtsp_ctx;
     } else {
       rtsp_servers_.emplace(session_id, rtsp_ctx);
