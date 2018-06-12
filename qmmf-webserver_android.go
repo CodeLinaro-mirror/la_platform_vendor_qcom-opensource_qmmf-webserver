@@ -539,6 +539,8 @@ import "net/http"
 import "encoding/json"
 import "encoding/base64"
 import "github.com/gorilla/mux"
+import "github.com/gorilla/context"
+import "runtime/debug"
 import "os"
 import "bytes"
 import "encoding/binary"
@@ -864,6 +866,7 @@ func PostDisconnectHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    debug.FreeOSMemory()  // Forcing GC and release unused heap to system
     base_kpi_end(cFunctionName)
 }
 
@@ -3461,7 +3464,7 @@ func main() {
     r.HandleFunc("/audioplayerdelete", PostAudioPlayerDelete).Methods("POST")
     r.HandleFunc("/audioplayerdisconnect", PostAudioPlayerDisconnect).Methods("POST")
 
-    err = http.ListenAndServe(":4000", r)
+    err := http.ListenAndServe(":4000", context.ClearHandler(r))
     if err != nil {
         log.Fatal(err)
     }
