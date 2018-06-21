@@ -3432,7 +3432,7 @@ int32_t HTTPInterface::InitMuxerLocked(uint32_t session_id,
   auto ret = mux->Init(init_params);
   if (NO_ERROR == ret) {
     std::lock_guard<std::mutex> lock(muxer_mutex_);
-    muxers_.emplace(session_id, mux);
+    muxers_[session_id] = mux;
     video_id++;
   } else {
     ALOGE("%s: Unable to initialize muxer!\n", __func__);
