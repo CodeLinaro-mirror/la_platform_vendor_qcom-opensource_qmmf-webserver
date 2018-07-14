@@ -2045,9 +2045,16 @@ int32_t EnrolledFacesDB::GetEnrollInfo(const char *img_id,
     }
 
     int iArg = 0;
-    strncpy(enroll_info->id, (char *)dbRes[iArg++].addr, VAAPI_UUID_LEN);
-    strncpy(enroll_info->display_name, (char *)dbRes[iArg++].addr, VAAPI_NAME_LEN);
-    strncpy(enroll_info->img_id, (char *)dbRes[iArg++].addr, VAAPI_UUID_LEN);
+
+    auto rc = std::string((char *) dbRes[iArg++].addr).copy(enroll_info->id,
+                                                            VAAPI_UUID_LEN);
+    enroll_info->id[rc] = '\0';
+    rc = std::string((char *) dbRes[iArg++].addr).copy(enroll_info->display_name,
+                                                       VAAPI_NAME_LEN);
+    enroll_info->display_name[rc] = '\0';
+    rc = std::string((char *) dbRes[iArg++].addr).copy(enroll_info->img_id,
+                                                       VAAPI_UUID_LEN);
+    enroll_info->img_id[rc] = '\0';
     enroll_info->type = *((vaapi_object_type *)dbRes[iArg++].addr);
     enroll_info->img_format = *((vaapi_img_format *)dbRes[iArg++].addr);
     for (int i = 0; i < 3; i++) {
