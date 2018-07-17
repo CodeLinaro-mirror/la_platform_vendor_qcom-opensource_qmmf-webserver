@@ -539,6 +539,8 @@ import "net/http"
 import "encoding/json"
 import "encoding/base64"
 import "github.com/gorilla/mux"
+import "github.com/gorilla/context"
+import "runtime/debug"
 import "os"
 import "bytes"
 import "encoding/binary"
@@ -569,6 +571,8 @@ type Result struct {
 type SnapshotResult struct {
     Timestamp C.int64_t
     Data string
+    Status string
+    Error string
 }
 
 type DatabaseResult struct {
@@ -625,6 +629,8 @@ type InputParameters struct {
     NRMode string
     HDRMode string
     IRMode string
+    EISMode string
+    Zoom string
     OverlayId string
     OverlayType string
     OverlayPosition string
@@ -694,6 +700,8 @@ var input_params = InputParameters {
     "nr_mode",
     "hdr_mode",
     "ir_mode",
+    "eis_mode",
+    "zoom",
     "ov_id",
     "ov_type",
     "ov_position",
@@ -864,6 +872,7 @@ func PostDisconnectHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+    debug.FreeOSMemory()  // Forcing GC and release unused heap to system
     base_kpi_end(cFunctionName)
 }
 
@@ -1127,7 +1136,8 @@ func PostCaptureImageHandler(w http.ResponseWriter, r *http.Request) {
     if nil != stat.snapshot_buffer {
         var buffer = (*[1<<30]byte)(unsafe.Pointer(stat.snapshot_buffer))[0:stat.snapshot_size]
         var snapshot = SnapshotResult {Timestamp: stat.timestamp,
-                                       Data: base64.StdEncoding.EncodeToString(buffer)}
+                                       Data: base64.StdEncoding.EncodeToString(buffer),
+                                       Status:StatusSuccess, Error: ErrorNone}
         j,_ := json.Marshal(snapshot)
         w.Write(j)
     } else {
@@ -1704,7 +1714,10 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
                                                    hdr_mode: nil,
                                                    hdr_mode_set: 0,
                                                    ir_mode: nil,
-                                                   ir_mode_set: 0}
+                                                   ir_mode_set: 0,
+                                                   eis_mode: nil,
+                                                   eis_mode_set: 0,
+                                                   zoom: 0.0}
 
     params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
@@ -1717,6 +1730,9 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     params.nr_mode, params.nr_mode_set = queryStringParameter(r, input_params.NRMode)
     params.hdr_mode, params.hdr_mode_set = queryStringParameter(r, input_params.HDRMode)
     params.ir_mode, params.ir_mode_set = queryStringParameter(r, input_params.IRMode)
+    params.eis_mode, params.eis_mode_set = queryStringParameter(r, input_params.EISMode)
+    params.zoom, err, res = queryFloatParam(r, input_params.Zoom)
+
     var rc = C.qmmf_set_camera_params(qmmf_handle, params);
     if (0 == rc) {
         res = Result{StatusSuccess, ErrorNone}
@@ -1737,6 +1753,9 @@ func PostSetCameraParamHandler(w http.ResponseWriter, r *http.Request) {
     }
     if nil != params.ir_mode {
         C.free(unsafe.Pointer(params.ir_mode))
+    }
+    if nil != params.eis_mode {
+        C.free(unsafe.Pointer(params.eis_mode))
     }
     base_kpi_end(cFunctionName)
 }
@@ -2708,6 +2727,7 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "nr_modes"      : C.GoString(camera_slice[i].supported_nr_modes),
                 "hdr_modes"     : C.GoString(camera_slice[i].supported_hdr_modes),
                 "ir_modes"      : C.GoString(camera_slice[i].supported_ir_modes),
+                "eis_modes"      : C.GoString(camera_slice[i].supported_eis_modes),
             }
             cameras = append(cameras, c)
         }
@@ -3230,12 +3250,12 @@ func snapshotKeyHandler() {
 
     if (QMMF_STATE == DEVICE_IDLE) {
         track_params := C.struct_qmmf_video_track_param_t {
-        camera_id: __camera_id, width:640,
+        camera_id: __camera_id, width:960,
         height: 480, framerate: 30,
         codec:C.CODEC_AVC,
         bitrate:700000,
         output:C.TRACK_OUTPUT_RTSP,
-        low_power_mode: 0,
+        low_power_mode: 1,
         track_id: 1, session_id: 0}
         err = createAndStart(&track_params, &__audio_params)
         if (0 == err) {
@@ -3461,7 +3481,7 @@ func main() {
     r.HandleFunc("/audioplayerdelete", PostAudioPlayerDelete).Methods("POST")
     r.HandleFunc("/audioplayerdisconnect", PostAudioPlayerDisconnect).Methods("POST")
 
-    err = http.ListenAndServe(":4000", r)
+    err = http.ListenAndServe(":4000", context.ClearHandler(r))
     if err != nil {
         log.Fatal(err)
     }
