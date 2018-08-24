@@ -1914,6 +1914,7 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
         if 0 != err {
             return ret, err, res
         }
+    case C.VAM:
     default:
         err = -1
         res = Result {"Unsupported overlay type!", ErrorTrue}
@@ -2095,6 +2096,8 @@ func GetOverlayTypeString(ovtype string) (ret C.enum_qmmf_overlay_type_t,
         return C.BOUNDINGBOX, err
     case "privacymask":
         return C.PRIVACYMASK, err
+    case "vam":
+        return C.VAM, err
     default:
         err = -1
     }

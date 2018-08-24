@@ -179,6 +179,7 @@ typedef enum qmmf_overlay_type_t {
     STATICIMAGE,
     BOUNDINGBOX,
     PRIVACYMASK,
+    VAM,
 } qmmf_overlay_type;
 
 typedef enum qmmf_overlay_position_t {
@@ -278,6 +279,17 @@ typedef struct qmmf_db_result_t {
     uint32_t command;
     uint32_t status;
 } qmmf_db_result;
+
+typedef struct qmmf_overlay_object_t {
+    uint32_t overlay_id;
+    qmmf_overlay_param param;
+} qmmf_overlay_object;
+
+typedef struct qmmf_vam_overlay_info_t {
+    uint32_t track_id;
+    uint32_t width;
+    uint32_t height;
+} qmmf_vam_overlay_info;
 
 typedef struct qmmf_module_t {
   int32_t (*connect) (struct qmmf_module_t *module);

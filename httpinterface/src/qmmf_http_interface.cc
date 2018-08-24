@@ -63,7 +63,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
-
+#include <json/json.h>
 
 
 #define STORE_SNAPSHOT 1
@@ -75,6 +75,10 @@
 #define RUNNING 1
 #define MICBUFSIZE 1280
 #define PORT_NUM 7078
+#define VAM_OVERLAY_ID 0xFFFFFFFF
+#define MAX_NAME_LEN 128
+#define MAX_OVERLAYS 10  // Max overlay limit in sdk
+
 namespace qmmf {
 
 namespace httpinterface {
@@ -368,6 +372,13 @@ class HTTPInterface : public VAMCb {
   void chkCamType();
   void chkExtraParam();
   void skipAECConv();
+
+  void CreateOverlayObjects(int num_objects);
+  void DeleteOverlayObjects(int num_objects);
+  void ApplyVAMOverlay();
+  qmmf_vam_overlay_info vam_overlay_info_;
+  std::vector<qmmf_overlay_object*> qmmf_overlay_object_lists_;
+
 #ifdef QMMF_LE_BUILD
   int32_t RaveTrackResolutionChangeCb(uint32_t width, uint32_t height,
                                       uint32_t framerate, uint32_t bitrate);
@@ -462,6 +473,7 @@ class HTTPInterface : public VAMCb {
   qmmf::player::AudioTrackCreateParam audio_track_param_;
   qmmf::player::Player player_;
   bool wakelock_acquired_ = false;
+  bool mark_vam_event_ = false;
 };
 
 void HTTPInterface::chkCamType() {
@@ -582,6 +594,7 @@ HTTPInterface::HTTPInterface() :
   pthread_cond_init(&aec_converge_cond_, nullptr);
   memset(&vam_video_log_params_, 0, sizeof(vam_video_log_params_));
   vam_interface_ = VAMInterfaceFactory::NewInstance(this);
+  memset(&vam_overlay_info_, 0, sizeof(vam_overlay_info_));
   assert(nullptr != vam_interface_);
   ALOGD("%s: Exit", __func__);
 }
@@ -3555,6 +3568,54 @@ int32_t HTTPInterface::StartVAMVideoLogLocked(const qmmf_video_track_param &para
   return ret;
 }
 
+void HTTPInterface::CreateOverlayObjects(int num_objects) {
+    while (num_objects) {
+      qmmf_overlay_object* overlay = new qmmf_overlay_object();
+      overlay->overlay_id      = 0;
+      overlay->param.ov_type   = qmmf_overlay_type::BOUNDINGBOX;
+      overlay->param.color     = 0xFFFFFFFF;
+      overlay->param.start_x   = 0;
+      overlay->param.start_y   = 0;
+      overlay->param.width     = 0;
+      overlay->param.height    = 0;
+      overlay->param.user_text = new char[MAX_NAME_LEN];
+      overlay->param.box_name = new char[MAX_NAME_LEN];
+      qmmf_overlay_object_lists_.push_back(overlay);
+      num_objects--;
+    }
+}
+
+void HTTPInterface::DeleteOverlayObjects(int num_objects) {
+    while (num_objects) {
+      qmmf_overlay_object* overlay = qmmf_overlay_object_lists_.at(0);
+      if (overlay->overlay_id) {
+        RemoveOverlay(vam_overlay_info_.track_id, overlay->overlay_id);
+        DeleteOverlay(vam_overlay_info_.track_id, overlay->overlay_id);
+      } else {
+        ALOGD("%s: Invalid Overlay ID", __func__);
+      }
+      qmmf_overlay_object_lists_.erase(qmmf_overlay_object_lists_.begin());
+      delete overlay->param.user_text;
+      delete overlay->param.box_name;
+      delete overlay;
+      num_objects--;
+    }
+}
+
+void HTTPInterface::ApplyVAMOverlay() {
+  if (vam_overlay_info_.track_id > 0) {
+      for ( unsigned int index = 0; index < qmmf_overlay_object_lists_.size(); ++index ) {
+        qmmf_overlay_object* overlay = qmmf_overlay_object_lists_.at(index);
+        if (overlay->overlay_id == 0) {
+          CreateOverlay(vam_overlay_info_.track_id, &overlay->overlay_id, &overlay->param);
+          SetOverlay(vam_overlay_info_.track_id, overlay->overlay_id);
+        } else {
+          UpdateOverlay(vam_overlay_info_.track_id, overlay->overlay_id, &overlay->param);
+        }
+      }
+  }
+}
+
 int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
                                    const char *metaString, size_t size,
                                    int64_t pts) {
@@ -3567,6 +3628,74 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
     meta_buffer.size = size;
     meta_buffer.timestamp = ns2us(pts);
     buffers.push_back(meta_buffer);
+
+    Json::Value root;
+    Json::Reader reader;
+    bool parsingSuccessful = reader.parse( metaString, root );
+    if (!parsingSuccessful) {
+      ALOGE("%s: Error parsing the string %s!\n", __func__, metaString);
+    }
+
+    if (mark_vam_event_) {
+      const Json::Value vam_objects = root["objects"];
+      auto num_obj_detected = vam_objects.size();
+      // Make sure only MAX_OVERLAYS objects are generated.
+      num_obj_detected =
+          (num_obj_detected > MAX_OVERLAYS) ? MAX_OVERLAYS: num_obj_detected;
+      auto curr_avail_obj = qmmf_overlay_object_lists_.size();
+      if (num_obj_detected > curr_avail_obj) {
+        // Allocate necesarry meta object struct
+        CreateOverlayObjects(num_obj_detected - curr_avail_obj);
+      } else if (num_obj_detected < curr_avail_obj) {
+        // Remove necesarry meta object struct
+        DeleteOverlayObjects(curr_avail_obj - num_obj_detected);
+      }
+      if (vam_objects.size()) {
+        uint32_t x = 0, y = 0, width = 0, height = 0;
+        for ( unsigned int index = 0; index < vam_objects.size(); ++index ) {
+          x = vam_objects[index]["position"]["x"].asUInt();
+          y = vam_objects[index]["position"]["y"].asUInt();
+          width = vam_objects[index]["position"]["width"].asUInt();
+          height = vam_objects[index]["position"]["height"].asUInt();
+          qmmf_overlay_object_lists_[index]->param.start_x =
+             x * vam_overlay_info_.width / 10000;
+          qmmf_overlay_object_lists_[index]->param.start_y =
+              y * vam_overlay_info_.height / 10000;
+          qmmf_overlay_object_lists_[index]->param.width   =
+              width * vam_overlay_info_.width / 10000;
+          qmmf_overlay_object_lists_[index]->param.height  =
+             height * vam_overlay_info_.height / 10000;
+          auto text = vam_objects[index]["display_name"].asString();
+          auto len = text.length();
+          len = (len > MAX_NAME_LEN - 1) ? MAX_NAME_LEN - 1 : len;
+          if (width && height) {
+            qmmf_overlay_object_lists_[index]->param.ov_type =
+                qmmf_overlay_type::BOUNDINGBOX;
+            qmmf_overlay_object_lists_[index]->param.position =
+                qmmf_overlay_position::RANDOM;
+            memset(qmmf_overlay_object_lists_[index]->param.box_name, '\0',
+                MAX_NAME_LEN);
+            text.copy(qmmf_overlay_object_lists_[index]->param.box_name, len);
+          } else {
+            qmmf_overlay_object_lists_[index]->param.ov_type =
+                qmmf_overlay_type::USERTEXT;
+            qmmf_overlay_object_lists_[index]->param.position =
+                qmmf_overlay_position::CENTER;
+            memset(qmmf_overlay_object_lists_[index]->param.user_text, '\0',
+                MAX_NAME_LEN);
+            text.copy(qmmf_overlay_object_lists_[index]->param.user_text, len);
+          }
+        }
+        ApplyVAMOverlay();
+      } else {
+        ALOGD("%s: Object String is Empty!\n", __func__);
+      }
+    } else {
+      auto curr_avail_obj = qmmf_overlay_object_lists_.size();
+      if (curr_avail_obj > 0) {
+        DeleteOverlayObjects(curr_avail_obj);
+      }
+    }
     ret = QueueRTSPBuffersLocked(session_id, buffers, RTSP_META);
     if (NO_ERROR != ret) {
       ALOGE("%s: Unable to queue buffers in RTSP server: %d!", __func__,
@@ -3658,6 +3787,20 @@ int32_t HTTPInterface::CreateOverlay(uint32_t track_id, uint32_t *overlay_id,
       return BAD_VALUE;
   }
 
+  if (ov_params->ov_type == qmmf_overlay_type::VAM) {
+    auto iter = video_tracks_.find(track_id);
+    if (iter == video_tracks_.end()) {
+      ALOGE("%s: track_id:%d not found", __func__, track_id);
+      return BAD_VALUE;
+    }
+    *overlay_id = VAM_OVERLAY_ID;
+    qmmf_video_track_status param = iter->second;
+    vam_overlay_info_.track_id = track_id;
+    vam_overlay_info_.width = param.width;
+    vam_overlay_info_.height = param.height;
+    return NO_ERROR;
+  }
+
   OverlayParam params;
   memset(&params, 0, sizeof(params));
   auto ret = convertOvParams2QMMF(*ov_params, params);
@@ -3680,10 +3823,18 @@ int32_t HTTPInterface::DeleteOverlay(uint32_t track_id, uint32_t overlay_id) {
 }
 
 int32_t HTTPInterface::SetOverlay(uint32_t track_id, uint32_t overlay_id) {
+  if (overlay_id == VAM_OVERLAY_ID) {
+    mark_vam_event_ = true;
+    return NO_ERROR;
+  }
   return recorder_.SetOverlay(track_id, overlay_id);
 }
 
 int32_t HTTPInterface::RemoveOverlay(uint32_t track_id, uint32_t overlay_id) {
+  if (overlay_id == VAM_OVERLAY_ID) {
+    mark_vam_event_ = false;
+    return NO_ERROR;
+  }
   return recorder_.RemoveOverlay(track_id, overlay_id);
 }
 

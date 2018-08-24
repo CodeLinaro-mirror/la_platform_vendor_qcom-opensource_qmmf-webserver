@@ -53,7 +53,7 @@ const (
 )
 
 // Ovtype list
-var OvTypeList = []string{"usertext","datetime", "boundingbox", "staticimage", "privacymask"}
+var OvTypeList = []string{"usertext","datetime", "boundingbox", "staticimage", "privacymask", "vam"}
 
 // OvPosition list
 var OvPositionList = []string{"bottomright", "bottomleft", "topleft", "topright", "center"}
@@ -64,6 +64,9 @@ var OvDateList = []string{"yyyymmdd", "mmddyyyy"}
 // OvDate list
 var OvTimeList = []string{"hhmmss_24hr", "hhmmss_ampm", "hhmm_24hr", "hhmm_ampm"}
 
+// VAM overlay id
+var vam_ov_id string = ""
+
 // resp json
 type Resp_Switch struct {
     SwitchStatus bool `json:"switchStatus"`
@@ -71,7 +74,7 @@ type Resp_Switch struct {
 
 type Resp_Time struct {
     Ov_type_SelectVal     int      `json:"ov_type_SelectVal"`
-    Ov_type               []string `json:"ov_type"`
+    Ov_type               string   `json:"ov_type"`
     Ov_position_SelectVal int      `json:"ov_position_SelectVal"`
     Ov_position           []string `json:"ov_position"`
     Ov_date_SelectVal     int      `json:"ov_date_SelectVal"`
@@ -88,7 +91,7 @@ type Resp_Time struct {
 
 type Resp_Text struct {
     Ov_type_SelectVal     int      `json:"ov_type_SelectVal"`
-    Ov_type               []string `json:"ov_type"`
+    Ov_type               string   `json:"ov_type"`
     Ov_position_SelectVal int      `json:"ov_position_SelectVal"`
     Ov_position           []string `json:"ov_position"`
     Ov_color              string   `json:"ov_color"`
@@ -102,7 +105,7 @@ type Resp_Text struct {
 
 type Resp_Image struct {
     Ov_type_SelectVal     int      `json:"ov_type_SelectVal"`
-    Ov_type               []string `json:"ov_type"`
+    Ov_type               string   `json:"ov_type"`
     Ov_position_SelectVal int      `json:"ov_position_SelectVal"`
     Ov_position           []string `json:"ov_position"`
     Ov_width              int      `json:"ov_width"`
@@ -113,7 +116,7 @@ type Resp_Image struct {
 
 type Resp_Box struct {
     Ov_type_SelectVal int      `json:"ov_type_SelectVal"`
-    Ov_type           []string `json:"ov_type"`
+    Ov_type           string   `json:"ov_type"`
     Ov_box_name       string   `json:"ov_box_name"`
     Ov_start_x        int      `json:"ov_start_x"`
     Ov_start_y        int      `json:"ov_start_y"`
@@ -125,7 +128,7 @@ type Resp_Box struct {
 
 type Resp_Mask struct {
     Ov_type_SelectVal int      `json:"ov_type_SelectVal"`
-    Ov_type           []string `json:"ov_type"`
+    Ov_type           string   `json:"ov_type"`
     Ov_start_x        int      `json:"ov_start_x"`
     Ov_start_y        int      `json:"ov_start_y"`
     Ov_width          int      `json:"ov_width"`
@@ -162,7 +165,7 @@ func __overlay_config_get(w http.ResponseWriter, r *http.Request, chinfo Channel
     if ov_type == 0 {
         m = &Resp_Text{
             Ov_type_SelectVal:     ov_type,
-            Ov_type:               OvTypeList[0:3],
+            Ov_type:               OvTypeList[ov_type],
             Ov_position_SelectVal: chinfo.OverlayConf[1].Ov_position,
             Ov_position:           OvPositionList,
             Ov_color:              chinfo.OverlayConf[1].Ov_color,
@@ -176,7 +179,7 @@ func __overlay_config_get(w http.ResponseWriter, r *http.Request, chinfo Channel
     } else if ov_type == 1 {
         m = &Resp_Time{
             Ov_type_SelectVal:     ov_type,
-            Ov_type:               OvTypeList[0:3],
+            Ov_type:               OvTypeList[ov_type],
             Ov_position_SelectVal: chinfo.OverlayConf[0].Ov_position,
             Ov_position:           OvPositionList,
             Ov_date_SelectVal:     chinfo.OverlayConf[0].Ov_date,
@@ -193,7 +196,7 @@ func __overlay_config_get(w http.ResponseWriter, r *http.Request, chinfo Channel
     } else if ov_type == 2 {
         m = &Resp_Box{
             Ov_type_SelectVal: ov_type,
-            Ov_type:           OvTypeList[0:3],
+            Ov_type:           OvTypeList[ov_type],
             Ov_box_name:       chinfo.OverlayConf[2].Ov_box_name,
             Ov_start_x:        chinfo.OverlayConf[2].Ov_start_x,
             Ov_start_y:        chinfo.OverlayConf[2].Ov_start_y,
@@ -225,6 +228,8 @@ func __save_channel_overlay_conf(conf []byte, ch int, ov_type int) {
         f, err = os.Create(ChConfList[ch].Ov_Time_Conf)
     } else if ov_type == 2 {
         f, err = os.Create(ChConfList[ch].Ov_Box_Conf)
+    } else if ov_type == 5{
+        return
     }
 
     if err != nil {
@@ -285,29 +290,31 @@ func __save_channel_overlay_map(body []byte, ch int, ov_type int) {
         chinfo.OverlayConf[2].Ov_height, _ = jsdata.Get("ov_height").Int()
         chinfo.OverlayConf[2].Ov_color, _ = jsdata.Get("ov_color").String()
     }
+
     // set Cmap
     CMap.ChMap_Set(ChList[ch], chinfo)
 }
 
 func __overlay_config_post(w http.ResponseWriter, r *http.Request, chinfo Channel, ch int) {
-    // channel status
-
-    if chinfo.OverlayStatus {
-        Resp_ret_reason(w, "First turn off the overlay")
-        return
-    }
 
     body, err := ioutil.ReadAll(r.Body)
-
     if err != nil {
         panic("error")
     }
 
     jsdata, _ := simplejson.NewJson(body)
+    ov_type := jsdata.Get("ov_type_SelectVal").MustInt(5)
 
-    ov_type, _ := jsdata.Get("ov_type_SelectVal").Int()
+    // channel status
+    if chinfo.OverlayStatus {
+        Resp_ret_reason(w, "First turn off the overlay")
+        return
+    }
+
     // save config file
     __save_channel_overlay_conf(body, ch, ov_type)
+
+
     // save config map
     __save_channel_overlay_map(body, ch, ov_type)
 
@@ -456,7 +463,10 @@ func __delete_overlay(trackid int, ovid string) bool {
 
 func __overlay_on(chinfo Channel, ch int) bool {
     // open preview overlay
-    if !Pre_overlay_on(ch) {
+
+    if chinfo.OverlayType == 5 {
+        return VAM_overlay_on(ch)
+    } else if !Pre_overlay_on(ch) {
         return false
     }
 
@@ -476,7 +486,9 @@ func __overlay_off(chinfo Channel) bool {
         }
     }
 
-    if !Pre_overlay_off(chinfo) {
+    if chinfo.OverlayType == 5 {
+        return VAM_overlay_off(chinfo)
+    } else if !Pre_overlay_off(chinfo) {
         return false
     }
 
@@ -672,5 +684,30 @@ func Pre_overlay_off(chinfo Channel) bool {
         return false
     }
 
+    return true
+}
+
+func VAM_overlay_on(ch int) bool {
+    chinfo, _ := CMap.ChMap_Get(ChList[ch])
+
+    ovid, ret := __create_overlay(chinfo, chinfo.TrackIds.RtspId)
+
+    if !ret {
+        return false
+    }
+
+    vam_ov_id = ovid
+
+    if !Set_overlay(chinfo.TrackIds.RtspId, vam_ov_id) {
+        return false
+    }
+
+    return true
+}
+
+func VAM_overlay_off(chinfo Channel) bool {
+    if !__remove_overlay(chinfo.TrackIds.RtspId, vam_ov_id) {
+        return false
+    }
     return true
 }
