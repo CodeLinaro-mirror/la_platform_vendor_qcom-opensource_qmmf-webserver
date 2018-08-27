@@ -34,4 +34,7 @@ LOCAL_CFLAGS += -DEXTRA_PARAM_SUPPORT
 
 # Enable MPEGH Encoder support
 LOCAL_CFLAGS += -DMPEGH_ENCODER_SUPPORT
+
+# Enable local QCamera3 tags support
+LOCAL_CFLAGS += -DQCAMERA3_TAG_LOCAL_COPY
 endif

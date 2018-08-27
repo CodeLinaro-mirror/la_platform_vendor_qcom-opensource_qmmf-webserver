@@ -40,7 +40,9 @@
 #include <VAM/vaapi.h>
 #include <VAM/VAMUtilities.h>
 
+#ifndef DISABLE_PP_JPEG
 #include <qmmf_jpeg_encoder.h>
+#endif
 #include <qmmf_database.h>
 
 #define DEFAULT_VAM_VIDEO_LOG_DURATION 5000
@@ -50,8 +52,9 @@
 namespace qmmf {
 
 namespace vaminterface {
-
+#ifndef DISABLE_PP_JPEG
 using namespace jpegencoder;
+#endif
 using namespace database;
 typedef int32_t (*vaapi_init_t)(const vaapi_source_info *, const char *);
 typedef int32_t (*vaapi_deinit_t)();
@@ -260,13 +263,15 @@ private:
 
   uint32_t vam_width_;
   uint32_t vam_height_;
-  JpegEncoderFormat vam_format_;
 
   VAMContext vam_context_;
   std::map<uint64_t, VAMPendingBuffer> vam_pending_buffers_;
   struct vaapi_configuration vam_config_;
 
+#ifndef DISABLE_PP_JPEG
+  JpegEncoderFormat vam_format_;
   JpegEncoder *jpeg_encoder_;
+#endif
   EventDB vam_event_db_;
   AVQueue *vam_video_que_;
   std::mutex vam_video_queue_lock_;
@@ -293,12 +298,14 @@ const nsecs_t VAMInstance::kWaitDuration = 1000000000; // 1 sec.
 VAMInstance::VAMInstance(VAMCb *vam_cb) :
     vam_cb_(vam_cb),
     vam_context_(false, false, 0, 0),
-    jpeg_encoder_(NULL),
     vam_video_que_(NULL),
     vam_video_log_duration_(DEFAULT_VAM_VIDEO_LOG_DURATION),
     vam_video_log_size_(0){
   memset(&vam_config_, 0, sizeof(vam_config_));
   initVaapiLib();
+#ifndef DISABLE_PP_JPEG
+  jpeg_encoder_ = nullptr;
+#endif
 }
 
 VAMInstance::~VAMInstance() {
@@ -383,6 +390,7 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to entroll data to VAM: %d\n", __func__, ret);
   }
+#ifndef DISABLE_PP_JPEG
   if (ret == VAM_OK && vam_enroll_db_.OpenDB() == SQLITE_OK) {
     JpegEncoderConfiguration jcfg;
     for (uint32_t i = 0; i < 3; i++) {
@@ -450,6 +458,7 @@ int32_t VAMInstance::VAMEnroll(VAMEnrollmentInfo &enroll_info) {
       ALOGE("%s: could not open global enroll database", __func__);
     }
   }
+#endif
 
   return RcConvert(ret);
 }
@@ -704,6 +713,7 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
     goto exit;
   }
 
+#ifndef DISABLE_PP_JPEG
   if (jpeg_encoder_) {
     delete jpeg_encoder_;
   }
@@ -723,7 +733,7 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
     ALOGE("%s: Failed to allocate VAM jpeg encoder: %d\n", __func__, ret);
     goto exit;
   }
-
+#endif
   ret = vam_event_db_.OpenDB();
   if (ret) {
     ALOGE("%s: Failed to open VAM event database: %d\n", __func__, ret);
@@ -744,8 +754,10 @@ exit:
 
   vaapi_deinit();
   vam_event_db_.CloseDB();
+#ifndef DISABLE_PP_JPEG
   delete jpeg_encoder_;
   jpeg_encoder_ = NULL;
+#endif
 
   return RcConvert(ret);
 }
@@ -781,14 +793,12 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
           buffer_info.frame_l_data[1] = ((uint8_t *) iter.data) +
               (camera_meta.plane_info[0].stride *
                   camera_meta.plane_info[0].scanline);
-          vam_format_ = JpegEncoderFormat::NV12;
           break;
         case BufferFormat::kNV21:
           buffer_info.frame_l_data[0] = (uint8_t *) iter.data;
           buffer_info.frame_l_data[1] = ((uint8_t *) iter.data) +
               (camera_meta.plane_info[0].stride *
                   camera_meta.plane_info[0].scanline);
-          vam_format_ = JpegEncoderFormat::NV21;
           break;
         case BufferFormat::kBLOB:// These don't seem supported
         case BufferFormat::kRAW10:// by VAM currently!
@@ -798,6 +808,26 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
                 camera_meta.format);
           return BAD_VALUE;
       }
+#ifndef DISABLE_PP_JPEG
+      switch (camera_meta.format) {
+        case BufferFormat::kNV12:
+          vam_format_ = JpegEncoderFormat::NV12;
+          break;
+        case BufferFormat::kNV21:
+          vam_format_ = JpegEncoderFormat::NV21;
+          break;
+        case BufferFormat::kNV12UBWC:
+        case BufferFormat::kNV16:
+        case BufferFormat::kBLOB:
+        case BufferFormat::kRAW8:
+        case BufferFormat::kRAW10:
+        case BufferFormat::kRAW12:
+        case BufferFormat::kRAW16:
+        case BufferFormat::kUnsupported:
+        default:
+          break;
+      }
+#endif
       buffer_info.time_stamp = iter.timestamp;
 
       {
@@ -939,6 +969,7 @@ int32_t VAMInstance::VAMMetadataCb(struct vaapi_metadata_frame *frame,
 }
 
 int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
+#ifndef DISABLE_PP_JPEG
     if (NULL == snapshot_info || NULL == jpeg_encoder_) {
       return VAM_NULLPTR;
     }
@@ -1008,6 +1039,11 @@ int32_t VAMInstance::VAMSnapshot(struct vaapi_snapshot_info *snapshot_info) {
     delete [] thumb_data;
     delete [] image_data;
     if (video_data) delete [] video_data;
+#else
+  if (NULL == snapshot_info) {
+    return VAM_OK;
+  }
+#endif
   return VAM_OK;
 }
 
@@ -1849,8 +1885,10 @@ int32_t VAMInstance::CloseVAM() {
 
       vam_event_db_.CloseDB();
 
+#ifndef DISABLE_PP_JPEG
       delete jpeg_encoder_;
       jpeg_encoder_ = NULL;
+#endif
     }
     memset(&vam_context_, 0, sizeof(vam_context_));
   }
