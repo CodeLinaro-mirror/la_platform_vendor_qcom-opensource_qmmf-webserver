@@ -176,11 +176,9 @@ typedef struct OverlayStaticImageEntry_t {
 } OverlayStaticImageEntry;
 
 static const int kSnapshotTimeout = 4; // 4 sec.
-#ifdef EXTRA_PARAM_SUPPORT
 static const int kZZHDRModeMask = 0xf0;
 static const int kLPMMask = 0xf;
 static const int kHDRModeOFF = 0;
-#endif
 
 class HTTPInterface : public VAMCb {
  public:
@@ -474,11 +472,6 @@ class HTTPInterface : public VAMCb {
   static const uint32_t audio_track_id_ = 999;
   qmmf::player::AudioTrackCreateParam audio_track_param_;
   qmmf::player::Player player_;
-
-#ifdef EXTRA_PARAM_SUPPORT
-  std::vector<qmmf_video_track_param> video_track_params_list_;
-#endif
-
   bool wakelock_acquired_ = false;
   bool mark_vam_event_ = false;
 };
@@ -500,11 +493,6 @@ const char HTTPInterface::videoIdFileName[] = "/data/misc/qmmf/video_id";
 const char HTTPInterface::imageIdFileName[] = "/data/misc/qmmf/image_id";
 const char* kWakelockFile = "/sys/power/wake_lock";
 const char* kWakeunlockFile = "/sys/power/wake_unlock";
-
-#ifdef EXTRA_PARAM_SUPPORT
-// Number of tracks that can be requested from camera
-const uint32_t kCameraTrackCount = 2;
-#endif
 
 const AVCProfileMap HTTPInterface::kAVCMuxerProfiles[] = {
     {AVCProfileType::kBaseline, 66},
@@ -1470,14 +1458,6 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
     }
   }
 
-#ifdef EXTRA_PARAM_SUPPORT
-  if (!video_track_params_list_.empty()) {
-    // If not empty clear all.
-    // TODO check other global resource and create a cleanup function for all
-    video_track_params_list_.clear();
-  }
-#endif
-
   ALOGD("%s: Exit", __func__);
   return ret;
 }
@@ -1554,10 +1534,9 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
-#ifdef EXTRA_PARAM_SUPPORT
   uint32_t camera_sensormode = track_parms.low_power_mode & kZZHDRModeMask;
   track_parms.low_power_mode &= kLPMMask;
-#endif
+
   video_track_param.low_power_mode = (0 == track_parms.low_power_mode) ?
       false : true;
   switch (track_parms.codec) {
@@ -1654,37 +1633,23 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   chkCamType();
   chkExtraParam();
 
-#ifdef EXTRA_PARAM_SUPPORT
-  // Add track param to the list.
-  // Check if the track can requested from camera,
-  // else create linked track if session id is same
-  // as the previous track and make that track master.
-  // If the session id does not match assert.
-  video_track_params_list_.push_back(track_parms);
-  uint32_t list_size = video_track_params_list_.size();
-  if ((list_size > kCameraTrackCount) || (camera_sensormode > kHDRModeOFF)) {
-    VideoExtraParam extra_param;
-    if (list_size > kCameraTrackCount) {
-      // Get index of previous track params
-      uint32_t master_idx = list_size - kCameraTrackCount;
-      assert(track_parms.session_id ==
-          video_track_params_list_[master_idx].session_id);
-      ALOGI("%s: Entered linked CreateVideoTrack!!", __func__);
-      ALOGD("%s: list_size=%u master_idx=%u", __func__, list_size, master_idx);
+  bool set_extra_param = false;
+  VideoExtraParam extra_param;
+  if ((track_parms.link_track_id) || (camera_sensormode > kHDRModeOFF)) {
+    if (track_parms.link_track_id) {
       SourceVideoTrack source_video_track;
-      source_video_track.source_track_id =
-          video_track_params_list_[master_idx].track_id;
+      source_video_track.source_track_id = track_parms.link_track_id;
       extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
     }
     if (camera_sensormode > kHDRModeOFF) {
-        VideoHDRMode vid_hdr_mode;
-        vid_hdr_mode.enable = true;
-        extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
+      VideoHDRMode vid_hdr_mode;
+      vid_hdr_mode.enable = true;
+      extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
     }
-#else
+    set_extra_param = true;
+  }
   if (( qmmf_prop_extra_param_ == EXTRA_PARAM) && track_parms.width == 3840) {
     ALOGI("%s: Entered Source Surface Crop!!", __func__);
-    VideoExtraParam extra_param;
     for (int32_t i = 0; i < 2; ++i) {
       SourceSurfaceDesc source_surface;
       source_surface.camera_id = i;
@@ -1692,8 +1657,11 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       source_surface.height = 1600;
       source_surface.flags = TransformFlags::kNone;
       extra_param.Update(QMMF_SOURCE_SURFACE_DESCRIPTOR, source_surface, i);
+      set_extra_param = true;
     }
-#endif
+  }
+
+  if (set_extra_param) {
     ret = recorder_.CreateVideoTrack(track_parms.session_id,
                                       track_parms.track_id,
                                       video_track_param,
@@ -1890,21 +1858,6 @@ int32_t HTTPInterface::DeleteVideoTrack(uint32_t session_id,
     ALOGE("%s: Unable to delete video track: %d\n", __func__, ret);
     return ret;
   }
-
-#ifdef EXTRA_PARAM_SUPPORT
-  // Remove track params from the list.
-  std::vector<qmmf_video_track_param>::iterator it =
-      video_track_params_list_.begin();
-  for (uint32_t i = 0; i < video_track_params_list_.size(); ++i) {
-    if (video_track_params_list_[i].session_id == session_id &&
-        video_track_params_list_[i].track_id == track_id) {
-      ALOGD("%s: Delete track params from the list session_id:%d track_id:%d",
-            __func__, session_id, track_id);
-      video_track_params_list_.erase(it+i);
-      break;
-    }
-  }
-#endif
 
   qmmf_video_track_status status;
   {

@@ -55,6 +55,7 @@ type VConf struct {
     Encode     int
     Bitrate    int
     Fps        int
+    DisplayOut int
 }
 
 type OvConf struct {
@@ -78,6 +79,7 @@ type Track_Id struct {
     VamId       int
     PreAudioId  int
     RecAudioId  int
+    DisplayId   int
 }
 
 type Sess_id struct {

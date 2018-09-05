@@ -68,8 +68,6 @@ const (
     __GET_PASSWD_CMD string = "cat /data/misc/wifi/hostapd.conf | grep \"^wpa_passphrase=\" | sed 's/^.*wpa_passphrase=//g'"
 )
 
-var trackid int = 0
-
 func __connect() bool {
     respCnn := Http_post(__connect_URL, nil)
 
@@ -188,11 +186,13 @@ func __sync_camera_config() {
     }
 }
 
-func __set_video_default_conf(index int, preview_sid int, recording_sid int, vam_sid int,
-              preview_tid int, recording_tid int, vam_tid int, pre_audio_tid int, rec_audio_tid int) {
+func __set_video_default_conf(index int, preview_sid int, recording_sid int,
+                              vam_sid int, preview_tid int, recording_tid int,
+                              vam_tid int, pre_audio_tid int, rec_audio_tid int,
+                              display_tid int) {
     CMap.ChMap_Set(ChConfList[index].Ch, Channel{index, Sess_id{preview_sid, recording_sid, vam_sid},
-        0, 0, [5]VamConf{{0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false,""}}, Normal, VConf{1, 0, 6, 1}, // 1080P 4Mbps
-        Track_Id{preview_tid, recording_tid, vam_tid, pre_audio_tid, rec_audio_tid},
+        0, 0, [5]VamConf{{0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false,""}}, Normal, VConf{1, 0, 6, 1, 0}, // 1080P 4Mbps
+        Track_Id{preview_tid, recording_tid, vam_tid, pre_audio_tid, rec_audio_tid, display_tid},
         "", "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
             {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
             {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
@@ -207,11 +207,12 @@ func __sync_channel_config() {
         recording_sid := Create_session()
         vam_sid := Create_session()
 
-        preview_tid := __create_trackid()
-        recording_tid := __create_trackid()
-        vam_tid := __create_trackid()
-        pre_audio_tid := __create_trackid()
-        rec_audio_tid := __create_trackid()
+        preview_tid := __create_trackid(index, 1)
+        recording_tid := __create_trackid(index, 2)
+        vam_tid := __create_trackid(index, 3)
+        pre_audio_tid := __create_trackid(index, 4)
+        rec_audio_tid := __create_trackid(index, 5)
+        display_tid := __create_trackid(index, 6)
 
         if Exist(ChConfList[index].Video_Conf) {
             body, err := ioutil.ReadFile(ChConfList[index].Video_Conf)
@@ -226,7 +227,7 @@ func __sync_channel_config() {
                 log.Printf("Error video config is null\n")
                 // default 4K HEVC
                 __set_video_default_conf(index, preview_sid, recording_sid, vam_sid, preview_tid,
-                recording_tid, vam_tid, pre_audio_tid, rec_audio_tid)
+                recording_tid, vam_tid, pre_audio_tid, rec_audio_tid, display_tid)
                 return
             }
 
@@ -236,18 +237,19 @@ func __sync_channel_config() {
             encode, _ := js.Get("encodeModeSelectVal").Int()
             bitrate, _ := js.Get("bitRateSelectVal").Int()
             fps, _ := js.Get("fpsSelectVal").Int()
+            display_out, _ := js.Get("displayOut").Int()
 
             CMap.ChMap_Set(ChConfList[index].Ch, Channel{index, Sess_id{preview_sid, recording_sid,
                 vam_sid}, 0, 0, [5]VamConf{{0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false, ""}, {0, false,""}},
-                Normal, VConf{resolution, encode, bitrate, fps},
-                Track_Id{preview_tid, recording_tid, vam_tid, pre_audio_tid, rec_audio_tid},
+                Normal, VConf{resolution, encode, bitrate, fps, display_out},
+                Track_Id{preview_tid, recording_tid, vam_tid, pre_audio_tid, rec_audio_tid, display_tid},
                 "", "", false, 0, [3]OvConf{{0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
                     {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0},
                     {0, "869007615", 0, "Snapdragon 625 IPCamera", 0, 0, 0, 0, 0, "Snapdragon 625 IPCamera", 0, 0}}, -1})
         } else {
             // default 4K HEVC
                 __set_video_default_conf(index, preview_sid, recording_sid, vam_sid, preview_tid,
-                recording_tid, vam_tid, pre_audio_tid, rec_audio_tid)
+                recording_tid, vam_tid, pre_audio_tid, rec_audio_tid, display_tid)
         }
     }
 }
@@ -561,9 +563,10 @@ func __start_audio_player() bool {
     return true
 }
 
-func __create_trackid() int {
-    trackid++
-    return trackid
+func __create_trackid(ch_index int, adder int) int {
+    // number of elements in smap.Track_Id struct. TODO better logic
+    tid_mul := 6
+    return ((tid_mul * ch_index) + adder)
 }
 
 func InitCamera() {
