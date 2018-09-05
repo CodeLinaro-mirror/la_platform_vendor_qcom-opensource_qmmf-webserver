@@ -335,7 +335,11 @@ func Create_video_track(chinfo Channel, trackid int, sessid int, output int) boo
     v.Add("track_output", strconv.Itoa(output))
     v.Add("bitrate", strconv.Itoa(BitRateList[chinfo.VideoConf.Bitrate]))
     v.Add("low_power_mode", "0")
-
+    if output == 6 {
+        // If display out set CODEC_YUV & link track id to Preview track id
+        v.Set("track_codec", strconv.Itoa(2))
+        v.Add("link_track_id", strconv.Itoa(chinfo.TrackIds.RtspId))
+    }
     // camera res
 
     log.Printf("Preview createvideotrack HTTP request:%v \n", v.Encode())

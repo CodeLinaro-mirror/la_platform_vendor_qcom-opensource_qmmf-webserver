@@ -89,6 +89,7 @@ typedef struct qmmf_video_track_param_t {
   uint32_t low_power_mode;
   uint32_t track_id;
   uint32_t session_id;
+  uint32_t link_track_id;
 } qmmf_video_track_param;
 
 typedef struct qmmf_video_track_status_t {

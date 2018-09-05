@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -48,6 +48,7 @@ type RespVideo struct {
     BitRate             []string `json:"bitRate"`
     FpsSelectVal        int      `json:"fpsSelectVal"`
     Fps                 []int    `json:"fps"`
+    DisplayOut          int      `json:"displayOut"`
     Status              bool     `json:"status"`
 }
 
@@ -84,7 +85,7 @@ func __save_channel_video_map(chinfo Channel, body []byte, ch int) {
     chinfo.VideoConf.Encode, _ = js.Get("encodeModeSelectVal").Int()
     chinfo.VideoConf.Bitrate, _ = js.Get("bitRateSelectVal").Int()
     chinfo.VideoConf.Fps, _ = js.Get("fpsSelectVal").Int()
-
+    chinfo.VideoConf.DisplayOut, _ = js.Get("displayOut").Int()
     // set Cmap
     CMap.ChMap_Set(ChList[ch], chinfo)
 }
@@ -100,6 +101,7 @@ func __video_get(w http.ResponseWriter, chinfo Channel) {
         BitRate:             BitRateShowList,
         FpsSelectVal:        chinfo.VideoConf.Fps,
         Fps:                 FpsList,
+        DisplayOut:          chinfo.VideoConf.DisplayOut,
         Status:              true,
     }
 
