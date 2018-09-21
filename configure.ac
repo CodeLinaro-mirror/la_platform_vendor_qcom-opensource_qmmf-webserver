@@ -1,6 +1,6 @@
 AC_PREREQ(2.61)
 AC_INIT([qmmf-support], 1.0.0)
-AM_INIT_AUTOMAKE([foreign])
+AM_INIT_AUTOMAKE([foreign subdir-objects])
 AC_CONFIG_SRCDIR([Makefile.am])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIR([m4])
@@ -82,6 +82,20 @@ AC_SUBST([SQLITE_CFLAGS], "${sqlite_incdir}")
 
 if test "x$with_camerahal" != "xno"; then
    AC_SUBST([CAMERAHAL_CFLAGS], "${camerahal_libdir}")
+fi
+
+AC_ARG_WITH([basemachine],
+        AC_HELP_STRING([with-basemachine=@<:@machine name@:>@],
+        [Specify the Machine name]),
+        [case "${withval}" in
+                qcs605) rd_target=true ;;
+                *) rd_target=false ;;
+        esac],
+        [rd_target=false])
+AM_CONDITIONAL([DISABLE_PP_JPEG], [test x$rd_target = xtrue])
+if test "x$rd_target" == "xtrue" ; then
+[CPPFLAGS="$CPPFLAGS -DDISABLE_PP_JPEG"]
+[CPPFLAGS="$CPPFLAGS -DQCAMERA3_TAG_LOCAL_COPY"]
 fi
 
 AC_CONFIG_FILES([ \

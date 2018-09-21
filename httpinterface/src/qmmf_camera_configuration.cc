@@ -27,7 +27,7 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-#ifndef ANDROID_O_OR_ABOVE
+#ifndef QCAMERA3_TAG_LOCAL_COPY
 #include <QCamera3VendorTags.h>
 #endif
 #include "qmmf_camera_configuration.h"

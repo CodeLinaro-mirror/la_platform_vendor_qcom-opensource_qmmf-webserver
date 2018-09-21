@@ -1,7 +1,9 @@
 BUILD_COMPONENTS =
 BUILD_COMPONENTS += rtspinterface
 BUILD_COMPONENTS += muxinterface
+if !DISABLE_PP_JPEG
 BUILD_COMPONENTS += jpegencoder
+endif
 BUILD_COMPONENTS += database
 BUILD_COMPONENTS += vaminterface
 BUILD_COMPONENTS += httpinterface
