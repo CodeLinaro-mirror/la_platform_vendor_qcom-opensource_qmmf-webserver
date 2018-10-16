@@ -4757,6 +4757,9 @@ void HTTPInterface::RecorderEventCb(EventType event_type,
     pthread_mutex_lock(&snapshot_lock_);
     camera_error_ = true;
     pthread_mutex_unlock(&snapshot_lock_);
+  } else if (event_type == EventType::kServerDied) {
+    ALOGE("%s Recorder Service has died. We are in bad state. Restarting\n", __func__);
+    assert(false);
   }
 }
 
