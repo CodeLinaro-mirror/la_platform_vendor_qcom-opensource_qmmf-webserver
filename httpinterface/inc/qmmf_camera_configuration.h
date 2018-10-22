@@ -86,4 +86,23 @@ private:
 
 } //namespace httpinterface ends here
 } //namespace qmmf ends here
+
+#ifdef QCAMERA3_TAG_LOCAL_COPY
+namespace qcamera {
+// With the new camera backend design coming in Android-O ,
+// vendor tags names, querying mechanism and file location
+// have changed. The following code is being added to unblock
+// compilation, till the new tags and their querying mechanism
+// are being implemented.
+#define QCAMERA3_AVAILABLE_VIDEO_HDR_MODES  0x800f0001
+#define QCAMERA3_VIDEO_HDR_MODE  0x800f0000
+#define QCAMERA3_VIDEO_HDR_MODE_ON  0x1
+#define QCAMERA3_VIDEO_HDR_MODE_OFF  0x0
+#define QCAMERA3_IR_MODE  0x80100000
+#define QCAMERA3_IR_AVAILABLE_MODES  0x80100001
+#define QCAMERA3_IR_MODE_OFF  0x0
+#define QCAMERA3_IR_MODE_ON  0x1
+}; // namespace qcamera.
+#endif  // QCAMERA3_TAG_LOCAL_COPY
+
 #endif /* QMMF_CAMERA_CONFIGURATION_H_ */
