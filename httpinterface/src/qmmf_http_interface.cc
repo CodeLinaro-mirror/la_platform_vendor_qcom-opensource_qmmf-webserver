@@ -88,6 +88,7 @@ using namespace android;
 using namespace muxinterface;
 using namespace vaminterface;
 using namespace std;
+using namespace overlay;
 
 #ifndef DISABLE_DISPLAY
 using ::qmmf::display::DisplayEventType;
