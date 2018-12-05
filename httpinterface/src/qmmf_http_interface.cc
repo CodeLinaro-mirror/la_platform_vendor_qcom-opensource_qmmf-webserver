@@ -1506,10 +1506,7 @@ int32_t HTTPInterface::DeleteSession(uint32_t session_id) {
   auto ret = recorder_.DeleteSession(session_id);
   {
     std::lock_guard<std::mutex> lock(muxer_mutex_);
-    if (0 != muxers_.count(session_id)) {
-      MuxInterface *muxer = muxers_.at(session_id);
-      muxers_.erase(session_id);
-      delete muxer;
+    if (0 != muxer_params_.count(session_id)) {
       muxer_params_.erase(session_id);
     }
   }
@@ -2387,20 +2384,9 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
 
   ALOGD("%s: Enter session_id:%d", __func__, session_id);
   int32_t status = NO_ERROR;
-
   MuxInterface *muxer = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(muxer_mutex_);
-    if (0 != muxers_.count(session_id)) {
-      muxer = muxers_.at(session_id);
-    }
-  }
-  if (muxer != nullptr) {
-    status = muxer->Stop();
-    if (NO_ERROR != status) {
-      ALOGE("%s: Failed to stop muxer: %d\n", __func__, status);
-    }
-  }
+
+  auto ret = recorder_.StopSession(session_id, flush);
 
 #ifdef QMMF_LE_BUILD
   ssize_t count = 0;
@@ -2435,7 +2421,20 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
     }
   }
 #endif
-  auto ret = recorder_.StopSession(session_id, flush);
+
+  {
+    std::lock_guard<std::mutex> lock(muxer_mutex_);
+    if (0 != muxers_.count(session_id)) {
+      muxer = muxers_.at(session_id);
+      if (muxer != nullptr) {
+        status = muxer->Stop();
+        if (NO_ERROR != status) {
+          ALOGE("%s: Failed to stop muxer: %d\n", __func__, status);
+        }
+        delete muxer;
+      }
+    }
+  }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
   return ret | status;
 }
