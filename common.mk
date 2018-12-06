@@ -7,6 +7,8 @@ LOCAL_C_INCLUDES += $(QMMF_WEBSERVER_TOP_SRCDIR)/rtspinterface
 LOCAL_C_INCLUDES += $(QMMF_WEBSERVER_TOP_SRCDIR)/muxinterface/inc
 LOCAL_C_INCLUDES += $(QMMF_WEBSERVER_TOP_SRCDIR)/vaminterface/inc
 LOCAL_C_INCLUDES += $(TARGET_OUT_INTERMEDIATES)/KERNEL_OBJ/usr/include
+LOCAL_C_INCLUDES += $(TOP)/system/core/libion/include
+LOCAL_C_INCLUDES += $(TOP)/system/core/libion/kernel-headers
 
 LOCAL_SHARED_LIBRARIES := libcutils libutils libdl liblog
 
