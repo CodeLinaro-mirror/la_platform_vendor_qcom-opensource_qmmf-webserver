@@ -81,6 +81,13 @@ func __preview_on(chinfo Channel, stream int) bool {
         }
     }
 
+    if chinfo.VideoConf.DisplayOut == 1 {
+        if !Create_video_track(chinfo, chinfo.TrackIds.DisplayId,
+            chinfo.Sids.PreviewId, 6) {
+            return false
+        }
+    }
+
     if !Start_session(chinfo.Sids.PreviewId) {
         return false
     }
@@ -92,6 +99,13 @@ func __preview_off(chinfo Channel) bool {
 
     if !Stop_session(chinfo.Sids.PreviewId) {
         return false
+    }
+
+    if chinfo.VideoConf.DisplayOut == 1 {
+        if !Delete_video_track(chinfo.TrackIds.DisplayId,
+            chinfo.Sids.PreviewId) {
+        return false
+    }
     }
 
     if !Delete_video_track(chinfo.TrackIds.RtspId,

@@ -653,6 +653,7 @@ type InputParameters struct {
     DBFrameTs1 string
     DBPageIndex string
     DBIndexRange string
+    LinkTrackID string
 }
 
 var input_params = InputParameters {
@@ -724,6 +725,7 @@ var input_params = InputParameters {
     "db_frame_ts1",
     "db_page_index",
     "db_index_range",
+    "link_track_id",
 }
 
 var qmmf_handle = C.qmmf_open()
@@ -1199,7 +1201,8 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
                                                     codec:C.CODEC_MAX,
                                                     output:C.TRACK_OUTPUT_RTSP,
                                                     low_power_mode: 0,
-                                                    track_id: 0, session_id: 0}
+                                                    track_id: 0, session_id: 0,
+                                                    link_track_id: 0}
 
     params.camera_id, err, res = queryUintParam(r, input_params.CameraId)
     if 0 != err {
@@ -1297,6 +1300,20 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
         w.Write(j)
         base_kpi_end(cFunctionName)
         return
+    }
+
+    // link_track_id is optional
+    var value = r.PostFormValue(input_params.LinkTrackID)
+    if 0 < len(value) {
+        var uintValue, status = strconv.ParseUint(value, 10, 32)
+        if nil != status {
+            res = Result {"Error converting string to integer", ErrorTrue}
+            err = -1
+        } else {
+            params.link_track_id = C.uint32_t(uintValue)
+        }
+    } else {
+        params.link_track_id = 0;
     }
 
     var stat = C.qmmf_create_video_track(qmmf_handle, params)
@@ -1897,6 +1914,7 @@ func ParseOverlayParams(r *http.Request) (ret C.struct_qmmf_overlay_param_t,
         if 0 != err {
             return ret, err, res
         }
+    case C.VAM:
     default:
         err = -1
         res = Result {"Unsupported overlay type!", ErrorTrue}
@@ -2078,6 +2096,8 @@ func GetOverlayTypeString(ovtype string) (ret C.enum_qmmf_overlay_type_t,
         return C.BOUNDINGBOX, err
     case "privacymask":
         return C.PRIVACYMASK, err
+    case "vam":
+        return C.VAM, err
     default:
         err = -1
     }
