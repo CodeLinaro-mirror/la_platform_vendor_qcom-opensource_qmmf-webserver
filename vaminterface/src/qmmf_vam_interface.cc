@@ -232,7 +232,7 @@ private:
   int32_t InitVAMVLog(uint32_t framerate) override;
   int32_t DeinitVAMVLog() override;
   int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override;
-  int32_t CheckDBParams(const VAMDatabaseCmdParams *params);
+  int32_t CheckDBParams(const VAMDatabaseCmdParams *params) override;
   int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
                           VAMDatabaseCmdResult *result) override;
 
