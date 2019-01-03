@@ -84,6 +84,18 @@ if test "x$with_camerahal" != "xno"; then
    AC_SUBST([CAMERAHAL_CFLAGS], "${camerahal_libdir}")
 fi
 
+PKG_CHECK_MODULES([DATA], [data])
+AC_SUBST([DATA_CFLAGS])
+
+PKG_CHECK_MODULES([DSUTILS], [dsutils])
+AC_SUBST([DSUTILS_CFLAGS])
+
+PKG_CHECK_MODULES([QMI], [qmi])
+AC_SUBST([QMI_CFLAGS])
+
+PKG_CHECK_MODULES([QMIF], [qmi-framework])
+AC_SUBST([QMIF_CFLAGS])
+
 AC_ARG_WITH([basemachine],
         AC_HELP_STRING([with-basemachine=@<:@machine name@:>@],
         [Specify the Machine name]),
@@ -106,5 +118,6 @@ AC_CONFIG_FILES([ \
     database/Makefile \
     vaminterface/Makefile \
     httpinterface/Makefile \
+    networkinterface/Makefile \
 ])
 AC_OUTPUT

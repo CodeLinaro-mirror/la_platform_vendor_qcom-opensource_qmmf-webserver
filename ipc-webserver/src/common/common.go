@@ -122,6 +122,12 @@ const (
     Get_server_info_URL      string = "http://127.0.0.1:4000/"
 )
 
+const (
+    STAMode = iota  // value --> 0
+    APMode          // value --> 1
+    APSTAMode       // value --> 2
+)
+
 type ChConf struct {
     Ch           string
     Video_Conf   string
@@ -260,8 +266,11 @@ var IsWifiAPMode int = 0
 // Is Audio player enabled
 var IsAudioPlayerEnabled int = 0
 
-// Is VR camera
-var IsVRCamera bool = false
+// Is QCS LA
+var QConnectAndroid bool = false
+
+// Is QCS LE
+var QConnectLinux bool = false
 
 // audio config
 type Audio struct {
