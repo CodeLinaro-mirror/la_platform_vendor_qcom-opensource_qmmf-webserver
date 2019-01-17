@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -377,7 +377,7 @@ func __network_get(w http.ResponseWriter) {
 func NetWorkHandler(w http.ResponseWriter, r *http.Request) {
     _, ok := CheckSession(r)
 
-    if !ok || IsVRCamera {
+    if !ok || QConnectAndroid {
         Resp_ret(w, false)
         return
     }
@@ -597,7 +597,7 @@ func __wifi_get(w http.ResponseWriter) {
 func WiFiHandler(w http.ResponseWriter, r *http.Request) {
     _, ok := CheckSession(r)
 
-    if !ok || IsVRCamera {
+    if !ok || QConnectAndroid {
         Resp_ret(w, false)
         return
     }

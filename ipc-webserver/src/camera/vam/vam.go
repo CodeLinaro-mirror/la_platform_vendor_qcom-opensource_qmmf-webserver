@@ -135,7 +135,7 @@ func __switch_vam_on(w http.ResponseWriter, vamconf string, sess string,
         Resp_ret_reason(w, "Internal error")
         return
     }
-    chinfo.VCounter += 2
+    chinfo.VCounter += 1
     //chinfo.Status = Vam
     CMap.ChMap_Set(ChList[ch], chinfo)
 
