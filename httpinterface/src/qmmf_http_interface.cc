@@ -2444,6 +2444,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
         }
         delete muxer;
       }
+      muxers_.erase(session_id);
     }
   }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
