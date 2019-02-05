@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, 2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -477,57 +477,81 @@ struct qmmf_db_result_t qmmf_database_command(qmmf_handle *handle,
 }
 
 int32_t qmmf_audio_player_connect(qmmf_handle *handle) {
+#ifdef DISABLE_PLAYER_CLIENT
+    printf("%s: Player Connect is not supported!\n", __func__);
+    return 0;
+#else
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
-
     return handle->qmmf_mod.audio_player_connect(&handle->qmmf_mod);
+#endif
 }
 
 int32_t qmmf_audio_player_prepare(qmmf_handle *handle) {
+#ifdef DISABLE_PLAYER_CLIENT
+    printf("%s: Player Prepare is not supported!\n", __func__);
+    return 0;
+#else
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
-
     return handle->qmmf_mod.audio_player_prepare(&handle->qmmf_mod);
+#endif
 }
 
 int32_t qmmf_audio_player_start(qmmf_handle *handle) {
+#ifdef DISABLE_PLAYER_CLIENT
+    printf("%s: Player Start is not supported!\n", __func__);
+    return 0;
+#else
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
-
     return handle->qmmf_mod.audio_player_start(&handle->qmmf_mod);
+#endif
 }
 
 int32_t qmmf_audio_player_stop(qmmf_handle *handle) {
+#ifdef DISABLE_PLAYER_CLIENT
+    printf("%s: Player Stop is not supported!\n", __func__);
+    return 0;
+#else
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
-
     return handle->qmmf_mod.audio_player_stop(&handle->qmmf_mod);
+#endif
 }
 
 int32_t qmmf_audio_player_delete(qmmf_handle *handle) {
+#ifdef DISABLE_PLAYER_CLIENT
+    printf("%s: Player Delete is not supported!\n", __func__);
+    return 0;
+#else
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
-
     return handle->qmmf_mod.audio_player_delete(&handle->qmmf_mod);
+#endif
 }
 
 int32_t qmmf_audio_player_disconnect(qmmf_handle *handle) {
+#ifdef DISABLE_PLAYER_CLIENT
+    printf("%s: Player Disconnect is not supported!\n", __func__);
+    return 0;
+#else
     if (NULL == handle) {
         printf("%s: Invalid handle!\n", __func__);
         return -EINVAL;
     }
-
     return handle->qmmf_mod.audio_player_disconnect(&handle->qmmf_mod);
+#endif
 }
 */
 import "C"
