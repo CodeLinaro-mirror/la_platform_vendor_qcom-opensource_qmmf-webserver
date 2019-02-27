@@ -874,6 +874,10 @@ func PostDisconnectHandler(w http.ResponseWriter, r *http.Request) {
     j, _ := json.Marshal(res)
 
     w.Write(j)
+
+    // Reset QMMF_STATE and QMMF_CLIENT
+    QMMF_STATE = DEVICE_IDLE
+    QMMF_CLIENT = SELF
     debug.FreeOSMemory()  // Forcing GC and release unused heap to system
     base_kpi_end(cFunctionName)
 }
@@ -1086,9 +1090,6 @@ func PostStopcameraHandler(w http.ResponseWriter, r *http.Request) {
         var status = fmt.Sprintf("camera stop failed: %d", stat)
         res = Result{status, ErrorTrue}
     }
-    // Reset QMMF_STATE and QMMF_CLIENT
-    QMMF_STATE = DEVICE_IDLE
-    QMMF_CLIENT = SELF
     j, _ := json.Marshal(res)
 
     w.Write(j)
