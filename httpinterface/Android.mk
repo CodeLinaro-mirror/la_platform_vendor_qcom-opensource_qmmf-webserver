@@ -30,10 +30,14 @@ LOCAL_SHARED_LIBRARIES += libqmmf_mux_interface
 LOCAL_SHARED_LIBRARIES += libqmmf_vam_interface
 LOCAL_SHARED_LIBRARIES += libcamera_client
 LOCAL_SHARED_LIBRARIES += libqmmf_recorder_client
+
 ifneq ($(DISABLE_DISPLAY),1)
 LOCAL_SHARED_LIBRARIES += libqmmf_display_client
 endif
+
+ifneq ($(DISABLE_PLAYER_CLIENT),1)
 LOCAL_SHARED_LIBRARIES += libqmmf_player_client
+endif
 
 LOCAL_STATIC_LIBRARIES += libjsoncpp
 

@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, 2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -37,8 +37,12 @@
 #include <qmmf-sdk/qmmf_recorder_extra_param.h>
 #include <qmmf-sdk/qmmf_recorder_extra_param_tags.h>
 #include <qmmf_rtsp_server_interface.h>
+
+#ifndef DISABLE_PLAYER_CLIENT
 #include <qmmf-sdk/qmmf_player.h>
 #include <qmmf-sdk/qmmf_player_params.h>
+#endif
+
 #include <qmmf_mux_interface.h>
 #include <qmmf_vam_interface.h>
 #include <cutils/properties.h>
@@ -59,12 +63,14 @@
 #include "qmmf_http_interface.h"
 #include <fstream>
 
+#ifndef DISABLE_PLAYER_CLIENT
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
-#include <json/json.h>
+#endif
 
+#include <json/json.h>
 
 #define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
@@ -254,14 +260,14 @@ class HTTPInterface : public VAMCb {
   static int32_t RaveTrackQualityChangeCbOp(void *handle, uint32_t framerate,
                                             uint32_t bitrate);
 #endif
-
+#ifndef DISABLE_PLAYER_CLIENT
   static int32_t AudioPlayerConnectOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerPrepareOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerStartOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerStopOp(struct qmmf_module_t *module);
   static int32_t AudioPlayerDeleteOp(struct qmmf_module_t *module);//#####audioTrackId should be delete
   static int32_t AudioPlayerDisconnectOp(struct qmmf_module_t *module);
-
+#endif
   static int32_t CreateMultiCameraOp(struct qmmf_module_t *module,
                                      const uint32_t *camera_ids,
                                      uint32_t num_camera,
@@ -388,7 +394,7 @@ class HTTPInterface : public VAMCb {
   int32_t RaveStart();
   int32_t RaveExit();
 #endif
-
+#ifndef DISABLE_PLAYER_CLIENT
   void Audiotrackcb_event(__attribute__((unused))uint32_t track_id,
           __attribute__((unused))qmmf::player::EventType event_type,
           __attribute__((unused))void *event_data,
@@ -405,7 +411,7 @@ class HTTPInterface : public VAMCb {
   int32_t AudioPlayerAcc(char * buf, int buf_size);
   int32_t InitUdpServer();
   static void *AudioUdpServer(void *phttp);
-
+#endif
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
   HTTPInterface &operator=(const HTTPInterface &);
@@ -469,10 +475,13 @@ class HTTPInterface : public VAMCb {
   bool camera_error_;
   uint32_t qmmf_prop_vam_logging_;
   uint32_t qmmf_prop_extra_param_;
+
+#ifndef DISABLE_PLAYER_CLIENT
   qmmf::player::TrackCb audio_track_cb_;
   static const uint32_t audio_track_id_ = 999;
   qmmf::player::AudioTrackCreateParam audio_track_param_;
   qmmf::player::Player player_;
+#endif
   bool wakelock_acquired_ = false;
   bool mark_vam_event_ = false;
 };
@@ -677,13 +686,15 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->create_multicamera = HTTPInterface::CreateMultiCameraOp;
   module->configure_multicamera = HTTPInterface::ConfigureMultiCameraOp;
   module->database_command = HTTPInterface::DatabaseCommandOp;
+
+#ifndef DISABLE_PLAYER_CLIENT
   module->audio_player_connect = HTTPInterface::AudioPlayerConnectOp;
   module->audio_player_prepare = HTTPInterface::AudioPlayerPrepareOp;
   module->audio_player_start = HTTPInterface::AudioPlayerStartOp;
   module->audio_player_stop = HTTPInterface::AudioPlayerStopOp;
   module->audio_player_delete = HTTPInterface::AudioPlayerDeleteOp;
   module->audio_player_disconnect = HTTPInterface::AudioPlayerDisconnectOp;
-
+#endif
   ALOGD("%s: Exit", __func__);
   return NO_ERROR;
 }
@@ -1286,7 +1297,7 @@ int32_t HTTPInterface::DisconnectOp(struct qmmf_module_t *module) {
   return httpIntf->Disconnect();
 }
 
-#if 1
+#ifndef DISABLE_PLAYER_CLIENT
 int32_t HTTPInterface::AudioPlayerConnectOp(struct qmmf_module_t *module)
 {
   ALOGD("%s: Enter\n", __func__);
@@ -2433,6 +2444,7 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
         }
         delete muxer;
       }
+      muxers_.erase(session_id);
     }
   }
   ALOGD("%s: Exit session_id:%d", __func__, session_id);
@@ -4537,6 +4549,7 @@ int32_t HTTPInterface::RaveTrackQualityChangeCb(uint32_t framerate,
 }
 #endif
 
+#ifndef DISABLE_PLAYER_CLIENT
 void *HTTPInterface::AudioUdpServer(void *phttp)
 {
   ALOGE("%s: Enter\n", __func__);
@@ -4749,7 +4762,7 @@ int32_t HTTPInterface::AudioPlayerDisconnect()
   }
   return ret;
 }
-
+#endif
 void HTTPInterface::RecorderEventCb(EventType event_type,
                                     __attribute__((unused)) void *event_data,
                                     __attribute__((unused)) size_t event_data_size) {
