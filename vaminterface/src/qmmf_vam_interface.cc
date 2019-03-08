@@ -232,7 +232,7 @@ private:
   int32_t InitVAMVLog(uint32_t framerate) override;
   int32_t DeinitVAMVLog() override;
   int32_t ProcessVLogBuffers(std::vector<BufferDescriptor> &buffers) override;
-  int32_t CheckDBParams(const VAMDatabaseCmdParams *params);
+  int32_t CheckDBParams(const VAMDatabaseCmdParams *params) override;
   int32_t DatabaseCommand(const VAMDatabaseCmdParams *params,
                           VAMDatabaseCmdResult *result) override;
 
@@ -787,6 +787,7 @@ int32_t VAMInstance::QueueVAMBuffers(uint32_t track_id,
       struct vaapi_frame_info buffer_info;
       memset(&buffer_info, 0, sizeof(buffer_info));
 
+      buffer_info.fd = iter.fd;
       switch (camera_meta.format) {
         case BufferFormat::kNV12:
           buffer_info.frame_l_data[0] = (uint8_t *) iter.data;

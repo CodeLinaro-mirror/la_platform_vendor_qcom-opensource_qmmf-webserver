@@ -72,6 +72,11 @@ AC_ARG_WITH([camerahal],
       [camerahal_libdir=$withval],
       with_camerahal=no)
 
+AC_ARG_WITH([ion],
+      AC_HELP_STRING([--with-ion],
+         [enable ion package, specify ion headers location]),
+      [CPPFLAGS="$CPPFLAGS -I$withval"])
+
 AC_SUBST([CAMERASTACKCOMMON_CFLAGS], "${camcommon_incdir}")
 AC_SUBST([CAMERAINTERFACE_CFLAGS], "${camiface_incdir}")
 AC_SUBST([EXIF_CFLAGS], "${exif_incdir}")
@@ -84,19 +89,44 @@ if test "x$with_camerahal" != "xno"; then
    AC_SUBST([CAMERAHAL_CFLAGS], "${camerahal_libdir}")
 fi
 
+PKG_CHECK_MODULES([DATA], [data])
+AC_SUBST([DATA_CFLAGS])
+
+PKG_CHECK_MODULES([DSUTILS], [dsutils])
+AC_SUBST([DSUTILS_CFLAGS])
+
+PKG_CHECK_MODULES([QMI], [qmi])
+AC_SUBST([QMI_CFLAGS])
+
+PKG_CHECK_MODULES([QMIF], [qmi-framework])
+AC_SUBST([QMIF_CFLAGS])
+
 AC_ARG_WITH([basemachine],
         AC_HELP_STRING([with-basemachine=@<:@machine name@:>@],
         [Specify the Machine name]),
         [case "${withval}" in
                 qcs605) rd_target=true ;;
-                *) rd_target=false ;;
+                sdmsteppe) sdmsteppe_target=true ;;
+                apq8053) jacala_target=true ;;
+                *) rd_target=false && sdmsteppe_target=false && jacala_target=false;
         esac],
-        [rd_target=false])
+        [rd_target=false && sdmsteppe_target=false && jacala_target=false])
+
+
 AM_CONDITIONAL([DISABLE_PP_JPEG], [test x$rd_target = xtrue])
-if test "x$rd_target" == "xtrue" ; then
+AM_CONDITIONAL([DISABLE_DISPLAY], [test x$sdmsteppe_target = xtrue])
+AM_CONDITIONAL([DISABLE_PLAYER_CLIENT], [test "x$sdmsteppe_target" = "xtrue" -o  "x$rd_target" = "xtrue" -o "x$jacala_target" = "xtrue"])
+
+if test "x$sdmsteppe_target" == "xtrue"; then
+[CPPFLAGS="$CPPFLAGS -DDISABLE_DISPLAY"]
+fi
+
+if test "x$rd_target" == "xtrue" || test "x$sdmsteppe_target" == "xtrue"; then
 [CPPFLAGS="$CPPFLAGS -DDISABLE_PP_JPEG"]
+[CPPFLAGS="$CPPFLAGS -DDISABLE_PLAYER_CLIENT"]
 [CPPFLAGS="$CPPFLAGS -DQCAMERA3_TAG_LOCAL_COPY"]
 fi
+
 
 AC_CONFIG_FILES([ \
     Makefile \
@@ -106,5 +136,6 @@ AC_CONFIG_FILES([ \
     database/Makefile \
     vaminterface/Makefile \
     httpinterface/Makefile \
+    networkinterface/Makefile \
 ])
 AC_OUTPUT

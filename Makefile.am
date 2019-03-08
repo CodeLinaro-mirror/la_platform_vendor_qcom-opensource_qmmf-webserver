@@ -7,6 +7,7 @@ endif
 BUILD_COMPONENTS += database
 BUILD_COMPONENTS += vaminterface
 BUILD_COMPONENTS += httpinterface
+BUILD_COMPONENTS += networkinterface
 
 SUBDIRS = $(BUILD_COMPONENTS)
 
