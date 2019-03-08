@@ -99,7 +99,29 @@ Below test available in tests folder are verified with this SDK.
 
     **NOTE: This test case requires ML model and SNPE engine on target device**
 
+## Steps to generate the HTML documentation
+
+### Pre-requisites
+
+#### Sphinx build
+
+```pip install -U sphinx```
+
+#### Python IOTCC SDK
+
+Install/Upgrage the Python IOTCC SDK if you have not already done so. For steps check [link](#Build-and-install)
+
+### Build documentation
+
+* cd to ```doc/``` in ```python_iotcc_sdk``` directory
+* Run below command
+
+    ```sphinx-build -b html source build```
+
+* The generated HTML pages would be present in ```build/``` directory.
+* To browse the documentation, open ```index.html``` in any browser
 
 # References
+
 1. https://gstreamer.freedesktop.org/documentation/installing/on-windows.html
 2. https://gstreamer.freedesktop.org/documentation/installing/on-linux.html
