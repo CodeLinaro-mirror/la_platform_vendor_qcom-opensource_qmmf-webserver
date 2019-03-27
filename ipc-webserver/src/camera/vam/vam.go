@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018 The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -213,7 +213,7 @@ func __vam_get(w http.ResponseWriter, r *http.Request, sess string,
         return
     }
 
-    vam_url := Get_server_info(chinfo.Sids.VamId)
+    vam_url := Get_server_info(chinfo.Sids.VamId, chinfo.TrackIds.VamId)
     log.Printf("Vam get rtsp url:%v \n", vam_url)
 
     if vam_url == "" {

@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018 The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -314,7 +314,7 @@ func __preview_get(w http.ResponseWriter, chinfo Channel, sess string, sessinfo 
         return
     }
 
-    rtsp_url := Get_server_info(chinfo.Sids.PreviewId)
+    rtsp_url := Get_server_info(chinfo.Sids.PreviewId, chinfo.TrackIds.RtspId)
     log.Printf("Preview get rtsp url:%v \n", rtsp_url)
 
     if rtsp_url == "" {
