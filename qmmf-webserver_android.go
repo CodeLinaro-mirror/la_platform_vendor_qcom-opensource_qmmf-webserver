@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -3270,9 +3270,9 @@ func snapshotKeyHandler() {
         track_params := C.struct_qmmf_video_track_param_t {
         camera_id: __camera_id, width:960,
         height: 480, framerate: 30,
-        codec:C.CODEC_AVC,
+        codec:C.CODEC_YUV,
         bitrate:700000,
-        output:C.TRACK_OUTPUT_RTSP,
+        output:C.TRACK_OUTPUT_VAM,
         low_power_mode: 1,
         track_id: 1, session_id: 0}
         err = createAndStart(&track_params, &__audio_params)
