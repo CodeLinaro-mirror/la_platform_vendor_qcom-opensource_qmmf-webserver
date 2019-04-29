@@ -71,6 +71,8 @@
 #endif
 
 #include <json/json.h>
+#include <set>
+#include <condition_variable>
 
 #define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
@@ -484,6 +486,14 @@ class HTTPInterface : public VAMCb {
 #endif
   bool wakelock_acquired_ = false;
   bool mark_vam_event_ = false;
+  std::mutex vam_session_lock_;
+  std::set<int32_t> vam_sessions_;
+  bool stop_vam_activities_ = false;
+
+  std::condition_variable  wait_for_vam_process_;
+  std::mutex vam_data_in_process_lock_;
+  static const int64_t  kWaitForVAMDataToProcess;
+  bool vam_data_processing_ = false;
 };
 
 void HTTPInterface::chkCamType() {
@@ -582,6 +592,8 @@ const OverlayStaticImageEntry HTTPInterface::kOverlayStaticImageTable [] = {
         {OverlayImageType::kBlobType, BLOBTYPE},
 };
 
+const int64_t HTTPInterface::kWaitForVAMDataToProcess = 500; // 500ms
+
 extern "C" {
 qmmf_http_interface QMMF_MODULE = {
     HTTPInterface::Open,
@@ -639,6 +651,8 @@ HTTPInterface::~HTTPInterface() {
     camera_configs_.clear();
   }
   delete vam_interface_;
+  vam_sessions_.clear();
+
   ALOGD("%s: Exit", __func__);
 }
 
@@ -1719,7 +1733,16 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       }
       CameraBufferMetaData meta_data;
       memset(&meta_data, 0, sizeof(meta_data));
-
+      {
+        std::unique_lock<std::mutex> lock(vam_session_lock_);
+        // keep track of vam sessions, it will be used while tearing down the
+        // VAM instances.
+        vam_sessions_.emplace(track_parms.session_id);
+        for (auto s_id : vam_sessions_) {
+          ALOGD("%s: VAM s_id: %d !", __func__, s_id);
+        }
+        stop_vam_activities_ = false;
+      }
       ALOGD("%s: VAM track: width(%d)xhieght(%d)", __func__,
           track_parms.width, track_parms.height);
       //TODO: Remove format hardcoding once interface changes are in place.
@@ -2357,6 +2380,26 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   int32_t status = NO_ERROR;
   MuxInterface *muxer = nullptr;
 
+  {
+    std::unique_lock<std::mutex> lock(vam_session_lock_);
+    if (vam_sessions_.count(session_id) != 0) {
+      ALOGD("%s: session: %d is VAM session, and it is getting stop!", __func__, session_id);
+      stop_vam_activities_ = true;
+    }
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
+    if (vam_data_processing_) {
+      ALOGD("%s: VAM data is under process, wait for it!", __func__);
+      auto ret = wait_for_vam_process_.wait_for(
+              lock, std::chrono::milliseconds(kWaitForVAMDataToProcess));
+      if (ret == std::cv_status::timeout) {
+        ALOGE("%s: VAM data is not processed within timeout!", __func__);
+        // Don't wait too much go ahead and stop the session.
+      }
+    }
+  }
   auto ret = recorder_.StopSession(session_id, flush);
 
 #ifdef QMMF_LE_BUILD
@@ -3588,6 +3631,20 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
                                    const char *metaString, size_t size,
                                    int64_t pts) {
   int32_t ret;
+
+  {
+    std::unique_lock<std::mutex> lock(vam_session_lock_);
+    if (stop_vam_activities_ == true) {
+      ALOGD("%s: VAM session stop is triggered, simply return!", __func__);
+      return NO_ERROR;
+    }
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
+    vam_data_processing_ = true;
+  }
+
   if (0 < track_id) {
     std::vector<BufferDescriptor> buffers;
     BufferDescriptor meta_buffer;
@@ -3672,6 +3729,12 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
   } else {
     ALOGE("%s: VAM track id is invalid!\n", __func__);
     ret = NO_INIT;
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
+    wait_for_vam_process_.notify_one();
+    vam_data_processing_ = false;
   }
   return ret;
 }
