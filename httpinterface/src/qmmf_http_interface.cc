@@ -2380,11 +2380,13 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   int32_t status = NO_ERROR;
   MuxInterface *muxer = nullptr;
 
+  bool is_vam_session = false;
   {
     std::unique_lock<std::mutex> lock(vam_session_lock_);
     if (vam_sessions_.count(session_id) != 0) {
       ALOGD("%s: session: %d is VAM session, and it is getting stop!", __func__, session_id);
       stop_vam_activities_ = true;
+      is_vam_session = true;
     }
   }
 
@@ -2400,6 +2402,17 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
       }
     }
   }
+
+  if (is_vam_session == true) {
+    auto leftover_objs = qmmf_overlay_object_lists_.size();
+    ALOGD("%s: Left over overlay items: %d!", __func__, leftover_objs);
+    for (auto object : qmmf_overlay_object_lists_) {
+      RemoveOverlay(vam_overlay_info_.track_id, object->overlay_id);
+      DeleteOverlay(vam_overlay_info_.track_id, object->overlay_id);
+    }
+    qmmf_overlay_object_lists_.clear();
+  }
+
   auto ret = recorder_.StopSession(session_id, flush);
 
 #ifdef QMMF_LE_BUILD
