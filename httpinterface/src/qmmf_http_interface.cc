@@ -2395,8 +2395,9 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
     if (vam_data_processing_) {
       ALOGD("%s: VAM data is under process, wait for it!", __func__);
       auto ret = wait_for_vam_process_.wait_for(
-              lock, std::chrono::milliseconds(kWaitForVAMDataToProcess));
-      if (ret == std::cv_status::timeout) {
+          lock, std::chrono::milliseconds(kWaitForVAMDataToProcess),
+          [this] { return (vam_data_processing_ == false); });
+      if (!ret) {
         ALOGE("%s: VAM data is not processed within timeout!", __func__);
         // Don't wait too much go ahead and stop the session.
       }
@@ -3746,8 +3747,8 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
 
   {
     std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
-    wait_for_vam_process_.notify_one();
     vam_data_processing_ = false;
+    wait_for_vam_process_.notify_one();
   }
   return ret;
 }
