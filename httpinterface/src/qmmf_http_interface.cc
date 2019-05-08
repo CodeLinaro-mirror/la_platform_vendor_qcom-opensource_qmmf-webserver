@@ -3689,9 +3689,9 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
         // Remove necesarry meta object struct
         DeleteOverlayObjects(curr_avail_obj - num_obj_detected);
       }
-      if (vam_objects.size()) {
+      if (num_obj_detected) {
         uint32_t x = 0, y = 0, width = 0, height = 0;
-        for ( unsigned int index = 0; index < vam_objects.size(); ++index ) {
+        for ( unsigned int index = 0; index < num_obj_detected; ++index ) {
           x = vam_objects[index]["position"]["x"].asUInt();
           y = vam_objects[index]["position"]["y"].asUInt();
           width = vam_objects[index]["position"]["width"].asUInt();
