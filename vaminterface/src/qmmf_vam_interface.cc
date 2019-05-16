@@ -679,6 +679,7 @@ int32_t VAMInstance::StartVAM(CameraBufferMetaData &meta_data) {
   auto ret = vaapi_init(&info, kVAMDynamicPath);
   if (VAM_OK != ret) {
     ALOGE("%s: Failed to initialize VAM: %d\n", __func__, ret);
+    memset(&vam_context_, 0, sizeof(vam_context_));
     return RcConvert(ret);
   }
 
@@ -758,7 +759,7 @@ exit:
   delete jpeg_encoder_;
   jpeg_encoder_ = NULL;
 #endif
-
+  memset(&vam_context_, 0, sizeof(vam_context_));
   return RcConvert(ret);
 }
 
