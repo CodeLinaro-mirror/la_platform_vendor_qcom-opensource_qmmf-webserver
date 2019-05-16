@@ -11,7 +11,7 @@ libhttp_interface_la_CPPFLAGS += -I$(top_srcdir)/vaminterface/inc
 libhttp_interface_la_CPPFLAGS += -I$(CAMERAHAL_CFLAGS)
 
 libhttp_interface_la_LDFLAGS  = -lutils -lcutils -lcamera_client -lcamera_metadata -lpthread -ldl -llog
-libhttp_interface_la_LDFLAGS  += -lqmmf_recorder_client -lVAManager -ljson_apis -lav_queue
+libhttp_interface_la_LDFLAGS  += -lqmmf_recorder_client -lVAManager -ljson_apis -lqmmf_av_queue
 if !DISABLE_DISPLAY
 libhttp_interface_la_LDFLAGS  += -lqmmf_display_client
 endif
