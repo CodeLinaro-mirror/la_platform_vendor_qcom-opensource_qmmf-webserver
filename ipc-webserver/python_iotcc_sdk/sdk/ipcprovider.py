@@ -34,6 +34,10 @@ import json
 import traceback
 import sys
 import logging
+import threading
+import time
+import websocket
+import os
 
 class IpcProvider():
     """
@@ -63,6 +67,8 @@ class IpcProvider():
         #: str: Session identifier obtained from the
         #:      camera/QMMF IPC webserver .
         self._session_token = None
+        #: HeartBeatManager: Object of `HeartBeatManager` class
+        self._heart_beat_manager = None
         self.logger = logging.getLogger('iotccsdk')
 
     def _show_error(self, err_msg):
@@ -199,7 +205,8 @@ class IpcProvider():
         Establish a connection with QMMF IPC webserver on the camera.
 
         This API also sets the `session_token` attribute from the token
-        obtained from the camera.
+        obtained from the camera. If the connection is successful starts
+        heartbeat messages to the ipc-webserver to monitor its status.
 
         Returns
         -------
@@ -215,10 +222,15 @@ class IpcProvider():
             The request is not correctly formed.
 
         """
+        if self._session_token:
+            #This is to clear out previous session before starting a new one
+            self.logout()
+
         with requests.session() as mysession:
             try:
                 payload = "{\"username\": \"%s\", \"userpwd\": \"%s\"}" % (self.username, self.password)
-                url = "http://" + self.ip_address + ":" + self._port + "/login"
+                host = self.ip_address + ":" + self._port
+                url = "http://" + host + "/login"
                 self.logger.info("API: " + url + ",data: " + json.dumps(payload,sort_keys=True))
                 response = mysession.post(url,data=payload)
                 self.logger.info("LOGIN RESPONSE: " + response.text)
@@ -226,6 +238,7 @@ class IpcProvider():
                 if json_resp['status']:
                     self._session_token = response.headers['Set-Cookie']
                     self.logger.debug("connection established with session token: [%s]" % self._session_token)
+                    self._heart_beat_manager = HeartBeatManager(host)
                     return True
                 else:
                     raise requests.ConnectionError(
@@ -239,10 +252,15 @@ class IpcProvider():
             except requests.exceptions.RequestException as e:
                 self.logger.exception(e.strerror)
                 raise
+            except Exception as e:
+                self.logger.exception(e)
+                raise
 
     def logout(self):
         """
         Logout from the QMMF IPC webserver on the camera.
+
+        This method also stops the heartbeat monitor.
 
         Returns
         -------
@@ -257,9 +275,103 @@ class IpcProvider():
 
         """
         try:
+            if self._heart_beat_manager:
+                self._heart_beat_manager.stop()
             path =  "/logout"
             response = self.post(path)
             return response["status"]
         except Exception as e:
             self.logger.exception(e)
             raise
+
+class HeartBeatManager():
+    """
+    This class is for monitoring ipc-webserver status.
+
+    The primary purpose of this class is to check whether ipc-webserver has
+    restarted so that we can perform the necessary clean up or recovery.
+    It establishes a websocket connection with the ipc-webserver and keeps
+    sending ping messages every 11 seconds. If pong message is not received
+    within 10 seconds or if the ipc-webserver has restarted due to some error
+    then we exit.
+
+    """
+    def __init__(self, host=None):
+        """
+        This is the constructor for `HeartBeatManager` class
+
+        Parameters
+        ----------
+        host : str
+            Device address i.e. ip+port.
+
+        """
+        self.logger = logging.getLogger('iotccsdk')
+        websocket.enableTrace(True)
+        uri = 'ws://' + host + '/async'
+        self.logger.info("Connecting to: " + uri)
+        #: WebSocketApp: Object of type `WebSocketApp`
+        self._ws = websocket.WebSocketApp(uri,
+                              on_message = lambda ws,msg: self.on_message(ws, msg),
+                              on_error = lambda ws,msg: self.on_error(ws, msg),
+                              on_close=lambda ws: self.stop,
+                              on_open= lambda ws: self.on_open(ws))
+        t = threading.Thread(target=self.run)
+        t.start()
+
+    def on_message(self, ws, message):
+        """
+        This method is called when a message is received on the websocket
+
+        Parameters
+        ----------
+        ws : `WebSocketApp` class object
+        message : str
+            Message string received from the server.
+
+        """
+        self.logger.debug(message)
+
+    def on_error(self, ws, error):
+        """
+        This method is called when there is an error.
+
+        Parameters
+        ----------
+        ws : `WebSocketApp` class object
+        error: `Exception` object
+
+        """
+        self.logger.error("Camera Restarted! Exiting!!")
+        os._exit(-1)
+
+    def on_open(self, ws):
+        """
+        This method is called when the websocket is opened.
+
+        Parameters
+        ----------
+        ws : `WebSocketApp` class object
+
+        """
+        self.logger.info("Starting heartbeat...")
+
+    def run(self):
+        """
+        This method runs the websocket framework event loop.
+        This loop is infinite and sends ping message and
+        receives pong message till the websocket is alive.
+        It is configured to send ping message every 11 seconds
+        and raise an error if pong is not received for 10 seconds.
+
+        """
+        self._ws.run_forever(ping_interval=11, ping_timeout=10)
+
+    def stop(self):
+        """
+        This method closes the websocket connection.
+
+        """
+        self.logger.info("Stoping heartbeat...")
+        if self._ws:
+            self._ws.close()
