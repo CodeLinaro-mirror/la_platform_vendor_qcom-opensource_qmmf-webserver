@@ -1433,9 +1433,14 @@ int32_t HTTPInterface::Connect() {
 int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
   ALOGD("%s: Enter", __func__);
-  CameraStartParam params(start_parms.zsl_mode, 0,
-    start_parms.zsl_queue_depth, start_parms.zsl_width,
-    start_parms.zsl_height, start_parms.frame_rate,  start_parms.flags);
+  CameraStartParam params;
+  memset(&params, 0, sizeof(params));
+  params.flags = start_parms.flags;
+  params.frame_rate = start_parms.frame_rate;
+  params.zsl_height = start_parms.zsl_height;
+  params.zsl_width = start_parms.zsl_width;
+  params.zsl_mode = start_parms.zsl_mode;
+  params.zsl_queue_depth = start_parms.zsl_queue_depth;
 
   auto ret = recorder_.StartCamera(camera_id, params);
   if (NO_ERROR == ret) {
@@ -1531,7 +1536,8 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
 
   ALOGD("%s: Enter session_id:%d & track_id:%d ", __func__,
       track_parms.session_id, track_parms.track_id);
-  struct VideoTrackCreateParam video_track_param{};
+  struct VideoTrackCreateParam video_track_param;
+  memset(&video_track_param, 0x0, sizeof video_track_param);
 
   video_track_param.camera_id     = track_parms.camera_id;
   video_track_param.width         = track_parms.width;
@@ -2076,7 +2082,8 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
 
   ALOGD("%s: Enter session_id:%d & track_id:%d", __func__,
       track_parms.session_id, track_parms.track_id);
-  AudioTrackCreateParam audio_track_params=AudioTrackCreateParam();
+  AudioTrackCreateParam audio_track_params;
+  memset(&audio_track_params, 0, sizeof(audio_track_params));
 
   switch(track_parms.codec) {
     case CODEC_PCM:
@@ -2746,7 +2753,7 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param
                                                 &audio) {
   ALOGD("%s: Enter session_id:%d track_id:%d", __func__, audio.session_id,
       audio.track_id);
-  qmmf_muxer_init params={};
+  qmmf_muxer_init params;
   MUX_brand_type brand;
   switch(audio.output) {
     case AUDIO_TRACK_OUTPUT_MP4:
@@ -2773,6 +2780,8 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param
             __func__, brand, params.brand);
       return BAD_VALUE;
     }
+  } else {
+    memset(&params, 0, sizeof(params));
   }
 
   params.brand = brand;
@@ -2793,7 +2802,7 @@ int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
 
   ALOGD("%s: Enter session_id:%d ", __func__, session_id);
   std::lock_guard<std::mutex> lock(muxer_mutex_);
-  qmmf_muxer_init params={};
+  qmmf_muxer_init params;
   if (0 != muxer_params_.count(session_id)) {
     params = muxer_params_.at(session_id);
     if (!params.audio_stream_present) {
@@ -3238,7 +3247,7 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
                                             qmmf_video_track_output output) {
   ALOGD("%s: Enter session_id:%d & track_id:%d", __func__, session_id,
       track_id);
-  qmmf_muxer_init params={};
+  qmmf_muxer_init params;
   MUX_brand_type brand;
   int32_t ret;
   uint8_t codec_level, codec_profile;
@@ -3298,6 +3307,8 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
               __func__, brand, params.brand);
         return BAD_VALUE;
       }
+    } else {
+      memset(&params, 0, sizeof(params));
     }
 
     params.brand = brand;
@@ -3327,7 +3338,7 @@ int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
   ALOGD("%s: Enter session_id:%d", __func__, session_id);
   std::lock_guard<std::mutex> lock(muxer_mutex_);
 
-  qmmf_muxer_init params={};
+  qmmf_muxer_init params;
   if (0 != muxer_params_.count(session_id)) {
     params = muxer_params_.at(session_id);
     if (!params.video_stream_present) {
@@ -4347,7 +4358,6 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
     {
       vam_interface_->ProcessVLogBuffers(buffers);
       return_buffer = true;
-      break;
     }
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,
