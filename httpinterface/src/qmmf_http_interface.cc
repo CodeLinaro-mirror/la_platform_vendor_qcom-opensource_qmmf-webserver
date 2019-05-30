@@ -1559,11 +1559,15 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.format_type = VideoFormat::kHEVC;
       video_track_param.setHEVCDefaultVideoParam();
       video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
+      // TODO Handle AUD delimter in rtsp interface
+      video_track_param.codec_param.hevc.insert_aud_delimiter = false;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
       video_track_param.setAVCDefaultVideoParam();
       video_track_param.codec_param.avc.bitrate = track_parms.bitrate;
+      // TODO Handle AUD delimter in rtsp interface
+      video_track_param.codec_param.avc.insert_aud_delimiter = false;
 #ifdef QMMF_LE_BUILD
       if ((track_parms.session_id == rave_track_param_store_.session_id)
         && rave_track_started_
