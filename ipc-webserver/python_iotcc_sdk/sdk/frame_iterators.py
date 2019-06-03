@@ -31,8 +31,10 @@ This module provides iterator for getting frame and inference.
 
 import json
 import logging
+import os
 import subprocess
 import time
+import sys
 
 class CameraInference(object):
     """
@@ -163,17 +165,27 @@ class VideoInferenceIterator(object):
             Any exception that occurs during inference handling.
 
         """
-        cmd = ['gst-launch-1.0', '-q', 'rtspsrc', 'location=' + result_src, 'protocols=tcp',
-               '!', "application/x-rtp, media=application", '!', 'fakesink', 'dump=true']
+        cmd = ['gst-launch-1.0 ', ' -q ', ' rtspsrc ', ' location=' + result_src, ' protocols=tcp ',
+               ' ! ', " application/x-rtp, media=application ", ' ! ', ' fakesink ', ' dump=true']
+        cmd = ''.join(cmd)
         self.logger.info('result_src: ' + result_src)
         self.logger.info('gstreamer cmd: ' + str(cmd))
+        platform = sys.platform
+        platform = platform.lower()
+        self.logger.info('Platform: ' + platform)
+        if 'win' in platform:
+            data_idx = 78
+        elif 'linux' in platform:
+            data_idx = 72
+
         try:
             self._sub_proc = subprocess.Popen(
-                cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-            for line in iter(self._sub_proc.stdout.readline, ''):
+                cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=1, universal_newlines=True)
+            for line in self._sub_proc.stdout:
                 if 'ERROR' in line or 'error' in line:
                     raise Exception(line)
-                l_str = line[78:-1]
+                l_str = line[data_idx:]
+                l_str = l_str.strip(os.linesep)
                 self.logger.debug(l_str)
                 if ":[" in self._json_str and "] }" in self._json_str + l_str:
                     # Only yield if objects are present in the inferences
@@ -185,7 +197,7 @@ class VideoInferenceIterator(object):
                     result = self._get_inference_result()
                     self._json_str = ""
                     yield result
-                elif ":[" not in self._json_str and '{ "' in self._json_str and " }" in self._json_str + 'l_str':
+                elif ":[" not in self._json_str and '{ "' in self._json_str and " }" in self._json_str + l_str:
                     self._json_str = ""
                 else:
                     self._json_str = self._json_str + l_str
