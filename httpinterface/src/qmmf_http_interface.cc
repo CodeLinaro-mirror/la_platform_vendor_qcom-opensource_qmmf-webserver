@@ -1448,9 +1448,7 @@ int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
   ALOGD("%s: Enter", __func__);
 
-  CameraStartParam params(false, start_parms.frame_rate,  start_parms.flags);
-
-  auto ret = recorder_.StartCamera(camera_id, params);
+  auto ret = recorder_.StartCamera(camera_id, start_parms.frame_rate);
   if (NO_ERROR == ret) {
     std::lock_guard<std::mutex> lock(lock_);
     if (0 == cameras_.count(camera_id)) {
