@@ -71,6 +71,8 @@
 #endif
 
 #include <json/json.h>
+#include <set>
+#include <condition_variable>
 
 #define STORE_SNAPSHOT 1
 #define TABLE_SIZE(table) sizeof(table)/sizeof(table[0])
@@ -484,6 +486,14 @@ class HTTPInterface : public VAMCb {
 #endif
   bool wakelock_acquired_ = false;
   bool mark_vam_event_ = false;
+  std::mutex vam_session_lock_;
+  std::set<int32_t> vam_sessions_;
+  bool stop_vam_activities_ = false;
+
+  std::condition_variable  wait_for_vam_process_;
+  std::mutex vam_data_in_process_lock_;
+  static const int64_t  kWaitForVAMDataToProcess;
+  bool vam_data_processing_ = false;
 };
 
 void HTTPInterface::chkCamType() {
@@ -582,6 +592,8 @@ const OverlayStaticImageEntry HTTPInterface::kOverlayStaticImageTable [] = {
         {OverlayImageType::kBlobType, BLOBTYPE},
 };
 
+const int64_t HTTPInterface::kWaitForVAMDataToProcess = 500; // 500ms
+
 extern "C" {
 qmmf_http_interface QMMF_MODULE = {
     HTTPInterface::Open,
@@ -639,6 +651,8 @@ HTTPInterface::~HTTPInterface() {
     camera_configs_.clear();
   }
   delete vam_interface_;
+  vam_sessions_.clear();
+
   ALOGD("%s: Exit", __func__);
 }
 
@@ -1433,14 +1447,9 @@ int32_t HTTPInterface::Connect() {
 int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
   ALOGD("%s: Enter", __func__);
-  CameraStartParam params;
-  memset(&params, 0, sizeof(params));
-  params.flags = start_parms.flags;
-  params.frame_rate = start_parms.frame_rate;
-  params.zsl_height = start_parms.zsl_height;
-  params.zsl_width = start_parms.zsl_width;
-  params.zsl_mode = start_parms.zsl_mode;
-  params.zsl_queue_depth = start_parms.zsl_queue_depth;
+  CameraStartParam params(start_parms.zsl_mode, 0,
+    start_parms.zsl_queue_depth, start_parms.zsl_width,
+    start_parms.zsl_height, start_parms.frame_rate,  start_parms.flags);
 
   auto ret = recorder_.StartCamera(camera_id, params);
   if (NO_ERROR == ret) {
@@ -1536,8 +1545,7 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
 
   ALOGD("%s: Enter session_id:%d & track_id:%d ", __func__,
       track_parms.session_id, track_parms.track_id);
-  struct VideoTrackCreateParam video_track_param;
-  memset(&video_track_param, 0x0, sizeof video_track_param);
+  struct VideoTrackCreateParam video_track_param{};
 
   video_track_param.camera_id     = track_parms.camera_id;
   video_track_param.width         = track_parms.width;
@@ -1551,34 +1559,17 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   switch (track_parms.codec) {
     case CODEC_HEVC:
       video_track_param.format_type = VideoFormat::kHEVC;
-      video_track_param.codec_param.hevc.idr_interval = 1;
+      video_track_param.setHEVCDefaultVideoParam();
       video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
-      video_track_param.codec_param.hevc.profile = HEVCProfileType::kMain;
-      video_track_param.codec_param.hevc.level = HEVCLevelType::kLevel3;
-      video_track_param.codec_param.hevc.ratecontrol_type =
-          VideoRateControlType::kMaxBitrate;
-      video_track_param.codec_param.hevc.qp_params.enable_init_qp = true;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_IQP = 27;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_PQP = 28;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_BQP = 28;
-      video_track_param.codec_param.hevc.qp_params.init_qp.init_QP_mode = 0x7;
-      video_track_param.codec_param.hevc.qp_params.enable_qp_range = true;
-      video_track_param.codec_param.hevc.qp_params.qp_range.min_QP = 10;
-      video_track_param.codec_param.hevc.qp_params.qp_range.max_QP = 51;
-      video_track_param.codec_param.hevc.qp_params.enable_qp_IBP_range = true;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_IQP = 10;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_IQP = 51;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_PQP = 10;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_PQP = 51;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.min_BQP = 10;
-      video_track_param.codec_param.hevc.qp_params.qp_IBP_range.max_BQP = 51;
+      // TODO Handle AUD delimter in rtsp interface
+      video_track_param.codec_param.hevc.insert_aud_delimiter = false;
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
-      video_track_param.codec_param.avc.idr_interval = 1;
-      video_track_param.codec_param.avc.bitrate  = track_parms.bitrate;
-      video_track_param.codec_param.avc.profile = AVCProfileType::kHigh;
-      video_track_param.codec_param.avc.level = AVCLevelType::kLevel3;
+      video_track_param.setAVCDefaultVideoParam();
+      video_track_param.codec_param.avc.bitrate = track_parms.bitrate;
+      // TODO Handle AUD delimter in rtsp interface
+      video_track_param.codec_param.avc.insert_aud_delimiter = false;
 #ifdef QMMF_LE_BUILD
       if ((track_parms.session_id == rave_track_param_store_.session_id)
         && rave_track_started_
@@ -1593,21 +1584,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.avc.ratecontrol_type =
           VideoRateControlType::kMaxBitrate;
 #endif
-      video_track_param.codec_param.avc.qp_params.enable_init_qp = true;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_IQP = 27;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_PQP = 28;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_BQP = 28;
-      video_track_param.codec_param.avc.qp_params.init_qp.init_QP_mode = 0x7;
-      video_track_param.codec_param.avc.qp_params.enable_qp_range = true;
-      video_track_param.codec_param.avc.qp_params.qp_range.min_QP = 10;
-      video_track_param.codec_param.avc.qp_params.qp_range.max_QP = 51;
-      video_track_param.codec_param.avc.qp_params.enable_qp_IBP_range = true;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_IQP = 10;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_IQP = 51;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_PQP = 10;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_PQP = 51;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.min_BQP = 10;
-      video_track_param.codec_param.avc.qp_params.qp_IBP_range.max_BQP = 51;
       break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
@@ -1758,7 +1734,16 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       }
       CameraBufferMetaData meta_data;
       memset(&meta_data, 0, sizeof(meta_data));
-
+      {
+        std::unique_lock<std::mutex> lock(vam_session_lock_);
+        // keep track of vam sessions, it will be used while tearing down the
+        // VAM instances.
+        vam_sessions_.emplace(track_parms.session_id);
+        for (auto s_id : vam_sessions_) {
+          ALOGD("%s: VAM s_id: %d !", __func__, s_id);
+        }
+        stop_vam_activities_ = false;
+      }
       ALOGD("%s: VAM track: width(%d)xhieght(%d)", __func__,
           track_parms.width, track_parms.height);
       //TODO: Remove format hardcoding once interface changes are in place.
@@ -2082,8 +2067,7 @@ int32_t HTTPInterface::CreateAudioTrack(qmmf_audio_track_param track_parms) {
 
   ALOGD("%s: Enter session_id:%d & track_id:%d", __func__,
       track_parms.session_id, track_parms.track_id);
-  AudioTrackCreateParam audio_track_params;
-  memset(&audio_track_params, 0, sizeof(audio_track_params));
+  AudioTrackCreateParam audio_track_params=AudioTrackCreateParam();
 
   switch(track_parms.codec) {
     case CODEC_PCM:
@@ -2396,6 +2380,40 @@ int32_t HTTPInterface::StopSession(uint32_t session_id, uint32_t flush) {
   ALOGD("%s: Enter session_id:%d", __func__, session_id);
   int32_t status = NO_ERROR;
   MuxInterface *muxer = nullptr;
+
+  bool is_vam_session = false;
+  {
+    std::unique_lock<std::mutex> lock(vam_session_lock_);
+    if (vam_sessions_.count(session_id) != 0) {
+      ALOGD("%s: session: %d is VAM session, and it is getting stop!", __func__, session_id);
+      stop_vam_activities_ = true;
+      is_vam_session = true;
+    }
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
+    if (vam_data_processing_) {
+      ALOGD("%s: VAM data is under process, wait for it!", __func__);
+      auto ret = wait_for_vam_process_.wait_for(
+          lock, std::chrono::milliseconds(kWaitForVAMDataToProcess),
+          [this] { return (vam_data_processing_ == false); });
+      if (!ret) {
+        ALOGE("%s: VAM data is not processed within timeout!", __func__);
+        // Don't wait too much go ahead and stop the session.
+      }
+    }
+  }
+
+  if (is_vam_session == true) {
+    auto leftover_objs = qmmf_overlay_object_lists_.size();
+    ALOGD("%s: Left over overlay items: %d!", __func__, leftover_objs);
+    for (auto object : qmmf_overlay_object_lists_) {
+      RemoveOverlay(vam_overlay_info_.track_id, object->overlay_id);
+      DeleteOverlay(vam_overlay_info_.track_id, object->overlay_id);
+    }
+    qmmf_overlay_object_lists_.clear();
+  }
 
   auto ret = recorder_.StopSession(session_id, flush);
 
@@ -2753,7 +2771,7 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param
                                                 &audio) {
   ALOGD("%s: Enter session_id:%d track_id:%d", __func__, audio.session_id,
       audio.track_id);
-  qmmf_muxer_init params;
+  qmmf_muxer_init params={};
   MUX_brand_type brand;
   switch(audio.output) {
     case AUDIO_TRACK_OUTPUT_MP4:
@@ -2780,8 +2798,6 @@ int32_t HTTPInterface::AddAudMuxParmsLocked(const qmmf_audio_track_param
             __func__, brand, params.brand);
       return BAD_VALUE;
     }
-  } else {
-    memset(&params, 0, sizeof(params));
   }
 
   params.brand = brand;
@@ -2802,7 +2818,7 @@ int32_t HTTPInterface::RemoveAudMuxParmsLocked(uint32_t session_id) {
 
   ALOGD("%s: Enter session_id:%d ", __func__, session_id);
   std::lock_guard<std::mutex> lock(muxer_mutex_);
-  qmmf_muxer_init params;
+  qmmf_muxer_init params={};
   if (0 != muxer_params_.count(session_id)) {
     params = muxer_params_.at(session_id);
     if (!params.audio_stream_present) {
@@ -3247,7 +3263,7 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
                                             qmmf_video_track_output output) {
   ALOGD("%s: Enter session_id:%d & track_id:%d", __func__, session_id,
       track_id);
-  qmmf_muxer_init params;
+  qmmf_muxer_init params={};
   MUX_brand_type brand;
   int32_t ret;
   uint8_t codec_level, codec_profile;
@@ -3307,8 +3323,6 @@ int32_t HTTPInterface::AddVidMuxParmsLocked(uint32_t session_id,
               __func__, brand, params.brand);
         return BAD_VALUE;
       }
-    } else {
-      memset(&params, 0, sizeof(params));
     }
 
     params.brand = brand;
@@ -3338,7 +3352,7 @@ int32_t HTTPInterface::RemoveVidMuxParmsLocked(uint32_t session_id) {
   ALOGD("%s: Enter session_id:%d", __func__, session_id);
   std::lock_guard<std::mutex> lock(muxer_mutex_);
 
-  qmmf_muxer_init params;
+  qmmf_muxer_init params={};
   if (0 != muxer_params_.count(session_id)) {
     params = muxer_params_.at(session_id);
     if (!params.video_stream_present) {
@@ -3632,6 +3646,20 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
                                    const char *metaString, size_t size,
                                    int64_t pts) {
   int32_t ret;
+
+  {
+    std::unique_lock<std::mutex> lock(vam_session_lock_);
+    if (stop_vam_activities_ == true) {
+      ALOGD("%s: VAM session stop is triggered, simply return!", __func__);
+      return NO_ERROR;
+    }
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
+    vam_data_processing_ = true;
+  }
+
   if (0 < track_id) {
     std::vector<BufferDescriptor> buffers;
     BufferDescriptor meta_buffer;
@@ -3662,9 +3690,9 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
         // Remove necesarry meta object struct
         DeleteOverlayObjects(curr_avail_obj - num_obj_detected);
       }
-      if (vam_objects.size()) {
+      if (num_obj_detected) {
         uint32_t x = 0, y = 0, width = 0, height = 0;
-        for ( unsigned int index = 0; index < vam_objects.size(); ++index ) {
+        for ( unsigned int index = 0; index < num_obj_detected; ++index ) {
           x = vam_objects[index]["position"]["x"].asUInt();
           y = vam_objects[index]["position"]["y"].asUInt();
           width = vam_objects[index]["position"]["width"].asUInt();
@@ -3716,6 +3744,12 @@ int32_t HTTPInterface::SendVAMMeta(uint32_t session_id, uint32_t track_id,
   } else {
     ALOGE("%s: VAM track id is invalid!\n", __func__);
     ret = NO_INIT;
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(vam_data_in_process_lock_);
+    vam_data_processing_ = false;
+    wait_for_vam_process_.notify_one();
   }
   return ret;
 }
@@ -4358,6 +4392,7 @@ void HTTPInterface::VideoTrackCb(uint32_t track_id,
     {
       vam_interface_->ProcessVLogBuffers(buffers);
       return_buffer = true;
+      break;
     }
     default:
       ALOGE("%s: Unsupported track output: %d\n", __func__,

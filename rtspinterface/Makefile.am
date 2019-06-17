@@ -14,7 +14,7 @@ liblive555rtsp_in_la_SOURCES += qmmf_video_rtime_framed_source.cc
 liblive555rtsp_in_la_SOURCES += qmmf_video_rtime_server_media_subsession.cc
 liblive555rtsp_in_la_SOURCES += qmmf_rtsp_server_interface.cc
 
-liblive555rtsp_in_la_LDFLAGS = -llog -lcutils -lav_queue
+liblive555rtsp_in_la_LDFLAGS = -llog -lcutils -lqmmf_av_queue
 liblive555rtsp_in_la_LDFLAGS += -lBasicUsageEnvironment
 liblive555rtsp_in_la_LDFLAGS += -lgroupsock
 liblive555rtsp_in_la_LDFLAGS += -lliveMedia

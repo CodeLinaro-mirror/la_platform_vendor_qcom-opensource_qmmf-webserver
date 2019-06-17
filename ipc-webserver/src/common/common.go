@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018 The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -457,7 +457,7 @@ func Resp_ret_reason(w http.ResponseWriter, reason string) {
     w.Write(j)
 }
 
-func Get_server_info(sid int) (url string) {
+func Get_server_info(sid int, tid int) (url string) {
 
     respGet := Http_post(Get_server_info_URL, nil)
 
@@ -472,22 +472,24 @@ func Get_server_info(sid int) (url string) {
         return
     }
 
-    return __resp_get_server_info(body, sid)
+    return __resp_get_server_info(body, sid, tid)
 }
 
-func __resp_get_server_info(body []byte, sid int) (url string) {
+func __resp_get_server_info(body []byte, sid int, tid int) (url string) {
     js, _ := simplejson.NewJson(body)
 
     log.Printf("Server response:%v \n", string(body))
 
     tracks := js.Get("Tracks")
 
-    var rtspURL string
+    rtspURL := ""
 
     for i := 0; i < 6; i++ {
         sessid, _ := tracks.GetIndex(i).Get("session_id").Int()
-        if sessid == sid {
+        trackid, _ := tracks.GetIndex(i).Get("track_id").Int()
+        if sessid == sid && trackid == tid {
             rtspURL, _ = tracks.GetIndex(i).Get("rtsp_url").String()
+            break
         }
     }
     return rtspURL

@@ -100,8 +100,8 @@ typedef struct {
   sqlite3_db_api *api_;
 } sqlite3_db_info;
 
-#define DB_ACCESS_INFO(x) sqlite3_db_info *(x) = (sqlite3_db_info *)dbi_
-#define DB_ACCESS_API(x) sqlite3_db_api *(x) = ((sqlite3_db_info *)dbi_)->api_
+#define DB_ACCESS_INFO(x) sqlite3_db_info *x = (sqlite3_db_info *)dbi_
+#define DB_ACCESS_API(x) sqlite3_db_api *x = ((sqlite3_db_info *)dbi_)->api_
 
 static int isLoggingLevel = 1;
 #define VAM_DB_LOGE(...) if (isLoggingLevel > 0) ALOGE("VAMDB: " __VA_ARGS__)
