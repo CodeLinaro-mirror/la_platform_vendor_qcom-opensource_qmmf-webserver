@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017, 2019 The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -72,6 +72,8 @@ const (
     USERPWD  string = "admin"
 )
 
+var prev_session string = ""
+
 func __resp_cookie(sessionid string, w http.ResponseWriter) {
     // set cookie
     cookie := http.Cookie{
@@ -103,58 +105,10 @@ func __save_session_map(sid string) {
         {nil, 0, "", false}, {nil, 0, "", false}, {nil, 0, "", false},{nil, 0, "", false}}})
 }
 
-func LoginHandler(w http.ResponseWriter, r *http.Request) {
-    log.Printf("Login session num:%v \n", SMap.Size())
-    log.Printf("Login maxsession :%v \n", MaxSessNum)
+func __session_cleanup(sess string) {
+    log.Printf("Session close:%v \n", sess)
 
-    if SMap.Size() >= MaxSessNum {
-        Resp_ret(w, false)
-        return
-    }
-
-    body, err := ioutil.ReadAll(r.Body)
-
-    if err != nil {
-        panic("error")
-    }
-
-    if len(body) == 0 {
-        log.Printf("Error username passwd is null\n")
-        Resp_ret(w, false)
-        return
-    }
-
-    if !__authenticate_login(body) {
-        Resp_ret(w, false)
-        return
-    }
-
-    if SMap.Size() < 1 {
-        server.InitConnection()
-    }
-
-    // generate session
-    sessionid := C.GoString(C.generateSessionId())
-    log.Printf("Login sessionid:%v \n", sessionid)
-
-    // save session
-    __save_session_map(sessionid)
-    // resp cookie
-    __resp_cookie(sessionid, w)
-    // resp ok
-    Resp_ret(w, true)
-}
-
-func LogoutHandler(w http.ResponseWriter, r *http.Request) {
-    // get session
-    sess, ok := CheckSession(r)
-
-    if !ok {
-        Resp_ret(w, false)
-        return
-    }
-
-    sessinfo, ok := SMap.Get(sess)
+    sessinfo, _ := SMap.Get(sess)
 
     // get session channel
     ch := sessinfo.Channel
@@ -206,6 +160,74 @@ func LogoutHandler(w http.ResponseWriter, r *http.Request) {
     if SMap.Size() < 1 {
         server.DeInitConnection()
     }
+
+    log.Printf("Close smap size:%v \n", SMap.Size())
+}
+
+func LoginHandler(w http.ResponseWriter, r *http.Request) {
+    log.Printf("Login session num:%v \n", SMap.Size())
+    log.Printf("Login maxsession :%v \n", MaxSessNum)
+
+    if SMap.Size() >= MaxSessNum {
+        Resp_ret(w, false)
+        return
+    }
+
+    if prev_session != "" {
+        log.Printf("Cleaning up previous obsolete session:%v \n", prev_session)
+        __session_cleanup(prev_session)
+        prev_session = ""
+    }
+
+    body, err := ioutil.ReadAll(r.Body)
+
+    if err != nil {
+        panic("error")
+    }
+
+    if len(body) == 0 {
+        log.Printf("Error username passwd is null\n")
+        Resp_ret(w, false)
+        return
+    }
+
+    if !__authenticate_login(body) {
+        Resp_ret(w, false)
+        return
+    }
+
+    if SMap.Size() < 1 {
+        server.InitConnection()
+    }
+
+    // generate session
+    sessionid := C.GoString(C.generateSessionId())
+    log.Printf("Login sessionid:%v \n", sessionid)
+
+    // Save session id
+    prev_session = sessionid
+    // save session
+    __save_session_map(sessionid)
+    // resp cookie
+    __resp_cookie(sessionid, w)
+    // resp ok
+    Resp_ret(w, true)
+}
+
+func LogoutHandler(w http.ResponseWriter, r *http.Request) {
+    // get session
+    sess, ok := CheckSession(r)
+
+    if !ok {
+        Resp_ret(w, false)
+        return
+    }
+
+    // Clean up session
+    __session_cleanup(sess)
+
+    // Clear the session list
+    prev_session = ""
 
     log.Printf("Logout smap size:%v \n", SMap.Size())
 
