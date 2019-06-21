@@ -358,7 +358,9 @@ class CameraClient():
         path = "/preview"
         payload = '{ }'
         response = self.ipc_provider.get(path, payload)
-        self.preview_url = response["url"]
+        url = response["url"]
+        e_idx = url.rindex(':')
+        self.preview_url = 'rtsp://' + self.ipc_provider.ip_address + url[e_idx:]
         self.logger.info('preview url: ' + self.preview_url)
         return self.preview_url
 
@@ -408,8 +410,10 @@ class CameraClient():
         path = "/vam"
         payload = '{ }'
         response = self.ipc_provider.get(path, payload)
-        self.vam_url = response["url"]
-        self.logger.info('vam url: ' + self.preview_url)
+        url = response["url"]
+        e_idx = url.rindex(':')
+        self.vam_url = 'rtsp://' + self.ipc_provider.ip_address + url[e_idx:]
+        self.logger.info('vam url: ' + self.vam_url)
         return self.vam_url
 
     @contextmanager
