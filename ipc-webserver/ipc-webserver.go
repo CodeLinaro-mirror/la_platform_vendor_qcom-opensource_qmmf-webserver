@@ -39,9 +39,11 @@ import "sync"
 import "os"
 import "fmt"
 import "common"
+import "common/platform"
 import "network"
 import "io/ioutil"
 import "strings"
+import "time"
 
 const (
     WATCH_PATH string = "/data/misc/qmmf"
@@ -101,8 +103,13 @@ func main() {
         router.ListenHttp()
     })
 
-    servers.Wait()
+    ticker := time.NewTicker(time.Second * 2)
+    Launch(func() {
+        platform.Monitor_Qmmf_Webserver_Pid(ticker)
+    })
 
+    servers.Wait()
+    ticker.Stop()
     network.DisableWifi(network.NetConf.Mode)
     network.DeInitNetwork()
 }
