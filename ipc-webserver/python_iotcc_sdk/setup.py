@@ -47,7 +47,7 @@ NAME = "iotccsdk"
 LONG_DESCRIPTION = 'IOTCC Software Development Kit in Python'
 DESCRIPTION = 'IOTCC SDK'
 
-DEPENDENCIES = ["pip >= 9.0.0", "requests", "setuptools-git"]
+DEPENDENCIES = ["pip >= 9.0.0", "requests", "setuptools-git", "websocket-client"]
 
 setup_args = {
     'name': NAME,
