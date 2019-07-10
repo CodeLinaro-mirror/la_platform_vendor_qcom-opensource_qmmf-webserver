@@ -77,6 +77,11 @@ AC_ARG_WITH([ion],
          [enable ion package, specify ion headers location]),
       [CPPFLAGS="$CPPFLAGS -I$withval"])
 
+AC_ARG_ENABLE([enable-display],
+       AC_HELP_STRING([--enable-display],
+               [Enable display compilation [default=yes]]),
+       [enable_display="${enableval}"])
+
 AC_SUBST([CAMERASTACKCOMMON_CFLAGS], "${camcommon_incdir}")
 AC_SUBST([CAMERAINTERFACE_CFLAGS], "${camiface_incdir}")
 AC_SUBST([EXIF_CFLAGS], "${exif_incdir}")
@@ -114,10 +119,10 @@ AC_ARG_WITH([basemachine],
 
 
 AM_CONDITIONAL([DISABLE_PP_JPEG], [test x$rd_target = xtrue])
-AM_CONDITIONAL([DISABLE_DISPLAY], [test x$sdmsteppe_target = xtrue])
 AM_CONDITIONAL([DISABLE_PLAYER_CLIENT], [test "x$sdmsteppe_target" = "xtrue" -o  "x$rd_target" = "xtrue" -o "x$jacala_target" = "xtrue"])
+AM_CONDITIONAL([DISABLE_DISPLAY], [test "x$enable_display" = "xno"])
 
-if test "x$sdmsteppe_target" == "xtrue"; then
+if test "x$enable_display" == "xno"; then
 [CPPFLAGS="$CPPFLAGS -DDISABLE_DISPLAY"]
 fi
 
@@ -126,7 +131,6 @@ if test "x$rd_target" == "xtrue" || test "x$sdmsteppe_target" == "xtrue"; then
 [CPPFLAGS="$CPPFLAGS -DDISABLE_PLAYER_CLIENT"]
 [CPPFLAGS="$CPPFLAGS -DQCAMERA3_TAG_LOCAL_COPY"]
 fi
-
 
 AC_CONFIG_FILES([ \
     Makefile \
