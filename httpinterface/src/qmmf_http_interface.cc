@@ -492,7 +492,7 @@ class HTTPInterface : public VAMCb {
 
   std::condition_variable  wait_for_vam_process_;
   std::mutex vam_data_in_process_lock_;
-  static const int64_t  kWaitForVAMDataToProcess = 500; // 500ms
+  static const int64_t  kWaitForVAMDataToProcess;
   bool vam_data_processing_ = false;
 };
 
@@ -591,6 +591,8 @@ const OverlayStaticImageEntry HTTPInterface::kOverlayStaticImageTable [] = {
         {OverlayImageType::kFilePath, FILEPATH},
         {OverlayImageType::kBlobType, BLOBTYPE},
 };
+
+const int64_t HTTPInterface::kWaitForVAMDataToProcess = 500; // 500ms
 
 extern "C" {
 qmmf_http_interface QMMF_MODULE = {
@@ -1445,9 +1447,8 @@ int32_t HTTPInterface::Connect() {
 int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
   ALOGD("%s: Enter", __func__);
-  CameraStartParam params(start_parms.zsl_mode, 0,
-    start_parms.zsl_queue_depth, start_parms.zsl_width,
-    start_parms.zsl_height, start_parms.frame_rate,  start_parms.flags);
+
+  CameraStartParam params(false, start_parms.frame_rate,  start_parms.flags);
 
   auto ret = recorder_.StartCamera(camera_id, params);
   if (NO_ERROR == ret) {
