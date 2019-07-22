@@ -86,6 +86,7 @@
 #define VAM_OVERLAY_ID 0xFFFFFFFF
 #define MAX_NAME_LEN 128
 #define MAX_OVERLAYS 10  // Max overlay limit in sdk
+#define ENABLE_HDR   (1 << 0)
 
 namespace qmmf {
 
@@ -185,8 +186,6 @@ typedef struct OverlayStaticImageEntry_t {
 } OverlayStaticImageEntry;
 
 static const int kSnapshotTimeout = 4; // 4 sec.
-static const int kZZHDRModeMask = 0xf0;
-static const int kHDRModeOFF = 0;
 
 class HTTPInterface : public VAMCb {
  public:
@@ -1446,8 +1445,17 @@ int32_t HTTPInterface::Connect() {
 int32_t HTTPInterface::StartCamera(uint32_t camera_id,
                                    qmmf_camera_start_param start_parms) {
   ALOGD("%s: Enter", __func__);
+  CameraExtraParam extra_param;
 
-  auto ret = recorder_.StartCamera(camera_id, start_parms.frame_rate);
+  bool is_hdr_enable = start_parms.flags & ENABLE_HDR;
+  if (is_hdr_enable) {
+    VideoHDRMode vid_hdr_mode;
+    vid_hdr_mode.enable = true;
+    extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
+    ALOGI("%s: Enable HDR", __func__);
+  }
+  auto ret = recorder_.StartCamera(camera_id, start_parms.frame_rate,
+                                   extra_param);
   if (NO_ERROR == ret) {
     std::lock_guard<std::mutex> lock(lock_);
     if (0 == cameras_.count(camera_id)) {
@@ -1547,7 +1555,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   video_track_param.width         = track_parms.width;
   video_track_param.height        = track_parms.height;
   video_track_param.frame_rate    = track_parms.framerate;
-  uint32_t camera_sensormode = track_parms.low_power_mode & kZZHDRModeMask;
 
   switch (track_parms.codec) {
     case CODEC_HEVC:
@@ -1613,17 +1620,11 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
 
   bool set_extra_param = false;
   VideoExtraParam extra_param;
-  if ((track_parms.link_track_id) || (camera_sensormode > kHDRModeOFF)) {
-    if (track_parms.link_track_id) {
-      SourceVideoTrack source_video_track;
-      source_video_track.source_track_id = track_parms.link_track_id;
-      extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
-    }
-    if (camera_sensormode > kHDRModeOFF) {
-      VideoHDRMode vid_hdr_mode;
-      vid_hdr_mode.enable = true;
-      extra_param.Update(QMMF_VIDEO_HDR_MODE, vid_hdr_mode);
-    }
+
+  if (track_parms.link_track_id) {
+    SourceVideoTrack source_video_track;
+    source_video_track.source_track_id = track_parms.link_track_id;
+    extra_param.Update(QMMF_SOURCE_VIDEO_TRACK_ID, source_video_track);
     set_extra_param = true;
   }
   if (( qmmf_prop_extra_param_ == EXTRA_PARAM) && track_parms.width == 3840) {
@@ -1672,7 +1673,6 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
   status.camera_id = track_parms.camera_id;
   status.output = track_parms.output;
   status.bitrate = track_parms.bitrate;
-  status.low_power_mode = track_parms.low_power_mode;
 
   int32_t stat;
   switch (track_parms.output) {
@@ -3541,7 +3541,6 @@ int32_t HTTPInterface::StartVAMVideoLogLocked(const qmmf_video_track_param &para
     vam_video_log_params_.framerate       = param.framerate;
     vam_video_log_params_.width           = param.width;
     vam_video_log_params_.height          = param.height;
-    vam_video_log_params_.low_power_mode  = param.low_power_mode;
     vam_video_log_params_.track_id        = vam_video_log_params_.session_id;
     vam_video_log_params_.codec           = CODEC_AVC;
     vam_video_log_params_.output          = TRACK_OUTPUT_EVENT_LOGGER;

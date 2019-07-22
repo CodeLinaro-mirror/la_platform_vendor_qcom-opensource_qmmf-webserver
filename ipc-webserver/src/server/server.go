@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -67,6 +67,8 @@ const (
     __GET_SSID_CMD   string = "cat /data/misc/wifi/hostapd.conf | grep \"^ssid=\" | sed 's/^.*ssid=//g'"
     __GET_PASSWD_CMD string = "cat /data/misc/wifi/hostapd.conf | grep \"^wpa_passphrase=\" | sed 's/^.*wpa_passphrase=//g'"
 )
+// Enable HDR
+var EnableHDR string = "false"
 
 func __connect() bool {
     respCnn := Http_post(__connect_URL, nil)
@@ -84,12 +86,12 @@ func __disconnect() bool {
 func __start_camera() bool {
     v := url.Values{}
     v.Set("camera_id", strconv.Itoa(CameraID))
-    v.Add("zsl_mode", "0")
-    v.Add("zsl_width", "1920")
-    v.Add("zsl_height", "1080")
-    v.Add("zsl_queue_depth", "8")
     v.Add("framerate", "30")
-    v.Add("flags", "0")
+    if EnableHDR == "true"  {
+        v.Add("flags", "1")
+    } else  {
+        v.Add("flags", "0")
+    }
 
     log.Printf("Server start camera HTTP request:%v \n", v.Encode())
     body := ioutil.NopCloser(strings.NewReader(v.Encode()))
@@ -170,6 +172,11 @@ func __parse_device_config() {
             width, _ := strconv.Atoi(stringSlice[0])
             height, _ := strconv.Atoi(stringSlice[1])
             SetVAMResolution(width,height)
+
+            if DeviceConfig.EnableHDR == "true" {
+                EnableHDR = "true"
+            }
+            log.Printf("EnableHDR: %v\n",DeviceConfig.EnableHDR)
     }
 }
 
