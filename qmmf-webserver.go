@@ -611,14 +611,9 @@ type VirtualCameraId struct {
 type InputParameters struct {
     SessionId string
     CameraId string
-    ZSLWidth string
-    ZSLHeight string
-    ZSLMode string
-    ZSLQueueDepth string
     Flags string
     Framerate string
     Bitrate string
-    LowPowerMode string
     TrackId string
     TrackWidth string
     TrackHeight string
@@ -683,14 +678,9 @@ type InputParameters struct {
 var input_params = InputParameters {
     "session_id",
     "camera_id",
-    "zsl_width",
-    "zsl_height",
-    "zsl_mode",
-    "zsl_queue_depth",
     "flags",
     "framerate",
     "bitrate",
-    "low_power_mode",
     "track_id",
     "track_width",
     "track_height",
@@ -911,26 +901,10 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     w.Header().Set(HTTPHeader.ContentType, HTTPHeader.ContentValue)
     var res = Result{StatusUnknown, ErrorTrue}
     var err = 0
-    var params = C.struct_qmmf_camera_start_param_t {0, 0, 0, 0, 0, 0}
+    var params = C.struct_qmmf_camera_start_param_t {0, 0}
     var camera_id = C.uint32_t(0)
 
     camera_id, err, res = queryUintParam(r, input_params.CameraId)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        base_kpi_end(cFunctionName)
-        return
-    }
-
-    params.zsl_width, err, res = queryUintParam(r, input_params.ZSLWidth)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        base_kpi_end(cFunctionName)
-        return
-    }
-
-    params.zsl_height, err, res = queryUintParam(r, input_params.ZSLHeight)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -947,22 +921,6 @@ func PostStartcameraHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     params.flags, err, res = queryUintParam(r, input_params.Flags)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        base_kpi_end(cFunctionName)
-        return
-    }
-
-    params.zsl_queue_depth, err, res = queryUintParam(r, input_params.ZSLQueueDepth)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        base_kpi_end(cFunctionName)
-        return
-    }
-
-    params.zsl_mode, err, res = queryUintParam(r, input_params.ZSLMode)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -1224,7 +1182,6 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
                                                     height: 0, framerate: 0,
                                                     codec:C.CODEC_MAX,
                                                     output:C.TRACK_OUTPUT_RTSP,
-                                                    low_power_mode: 0,
                                                     track_id: 0, session_id: 0,
                                                     link_track_id: 0}
 
@@ -1311,14 +1268,6 @@ func PostCreateVideotrackHandler(w http.ResponseWriter, r *http.Request) {
     }
 
     params.framerate, err, res = queryFloatParam(r, input_params.Framerate)
-    if 0 != err {
-        j, _ := json.Marshal(res)
-        w.Write(j)
-        base_kpi_end(cFunctionName)
-        return
-    }
-
-    params.low_power_mode, err, res = queryUintParam(r, input_params.LowPowerMode)
     if 0 != err {
         j, _ := json.Marshal(res)
         w.Write(j)
@@ -2622,7 +2571,6 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
                 "bitrate"        : track_slice[i].bitrate,
                 "codec"          : track_slice[i].codec,
                 "output"         : track_slice[i].output,
-                "low_power_mode" : track_slice[i].low_power_mode,
             }
             tracks = append(tracks, st)
         }
@@ -2654,10 +2602,6 @@ func (s C.struct_qmmf_status_t) MarshalJSON() ([]byte, error) {
         for i := 0; i < camera_count; i++ {
             var c = map[string]interface{} {
                 "camera_id"     : camera_slice[i].camera_id,
-                "zsl_mode"      : camera_slice[i].param.zsl_mode,
-                "zsl_q_depth"   : camera_slice[i].param.zsl_queue_depth,
-                "zsl_width"     : camera_slice[i].param.zsl_width,
-                "zsl_height"    : camera_slice[i].param.zsl_height,
                 "framerate"     : camera_slice[i].param.frame_rate,
                 "flags"         : camera_slice[i].param.flags,
                 "nr_modes"      : C.GoString(camera_slice[i].supported_nr_modes),

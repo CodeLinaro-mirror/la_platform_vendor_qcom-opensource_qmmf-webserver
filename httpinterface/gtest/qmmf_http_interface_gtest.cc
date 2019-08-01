@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2017, 2019 The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -109,8 +109,6 @@ TEST_F(HTTPInterfaceGtest, MP4_1080P_AAC_MONO_AAC) {
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.connect(&http_intf_.qmmf_mod));
 
   memset(&start_parm, 0, sizeof(start_parm));
-  start_parm.zsl_width = 1920;
-  start_parm.zsl_height = 1080;
   start_parm.frame_rate = 30;
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_camera(&http_intf_.qmmf_mod,
                                                            camera_id,
@@ -180,8 +178,6 @@ TEST_F(HTTPInterfaceGtest, VAM_1080p) {
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.connect(&http_intf_.qmmf_mod));
 
   memset(&start_parm, 0, sizeof(start_parm));
-  start_parm.zsl_width = 1920;
-  start_parm.zsl_height = 1080;
   start_parm.frame_rate = 30;
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_camera(&http_intf_.qmmf_mod,
                                                            camera_id,
@@ -257,8 +253,6 @@ TEST_F(HTTPInterfaceGtest, SetTrackParams) {
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.connect(&http_intf_.qmmf_mod));
 
   memset(&start_parm, 0, sizeof(start_parm));
-  start_parm.zsl_width = 1920;
-  start_parm.zsl_height = 1080;
   start_parm.frame_rate = 30;
   ASSERT_TRUE(NO_ERROR == http_intf_.qmmf_mod.start_camera(&http_intf_.qmmf_mod,
                                                            camera_id,

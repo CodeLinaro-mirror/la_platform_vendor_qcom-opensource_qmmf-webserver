@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -33,10 +33,6 @@
 #include <sys/types.h>
 
 typedef struct qmmf_camera_start_param_t {
-    uint32_t zsl_mode;
-    uint32_t zsl_queue_depth;
-    uint32_t zsl_width;
-    uint32_t zsl_height;
     uint32_t frame_rate;
     uint32_t flags;
 } qmmf_camera_start_param;
@@ -86,7 +82,6 @@ typedef struct qmmf_video_track_param_t {
   uint32_t codec;
   uint32_t bitrate;
   uint32_t output;
-  uint32_t low_power_mode;
   uint32_t track_id;
   uint32_t session_id;
   uint32_t link_track_id;
@@ -100,7 +95,6 @@ typedef struct qmmf_video_track_status_t {
   uint32_t codec;
   uint32_t bitrate;
   uint32_t output;
-  uint32_t low_power_mode;
   uint32_t track_id;
   uint32_t session_id;
   const char *rtsp_url;
