@@ -68,46 +68,14 @@ void RtspServerInterface::QuePushData(const char *enc_type,
                                       int64_t timestamp, AVQueue *que)
 #endif /* DEBUG_PACKETNO */
 {
-  int bufferSize = 0;
-  uint8_t *pucTmp = NULL;
   AVPacket *packet = NULL;
 
   if ((size <= 5) || (NULL == que)) {
     return;
   }
-  if (!strncmp(enc_type, "AVC", strlen("AVC"))) {
-    if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
-        buffer[3] == 0x01 && buffer[4] == 0x67) {/* SPS,PPS*/
-      if (que->pps != NULL) {
-        free(que->pps);
-        que->pps = NULL;
-      }
-      que->pps = (char *)malloc(sizeof(char) * (size));
-      memcpy(que->pps, buffer, size);
-      que->pps_size = size;
-      return;
-    }
-    if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
-        buffer[3] == 0x01 && buffer[4] == 0x65) {
-      bufferSize = que->pps_size;
-    }
-  } else if (!strncmp(enc_type, "HEVC", strlen("HEVC"))) {
-    if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
-        buffer[3] == 0x01 && buffer[4] == 0x40) {/* VPS,SPS,PPS*/
-      if (que->pps != NULL) {
-        free(que->pps);
-        que->pps = NULL;
-      }
-      que->pps = (char *)malloc(sizeof(char) * (size));
-      memcpy(que->pps, buffer, size);
-      que->pps_size = size;
-      return;
-    }
 
-    if (buffer[0] == 0x00 && buffer[1] == 0x00 && buffer[2] == 0x00 &&
-        buffer[3] == 0x01 && buffer[4] == 0x26) {
-      bufferSize = que->pps_size;
-    }
+  if (!strncmp(enc_type, "AVC", strlen("AVC"))) {
+  // TODO:  We can take any decision based on AVC
   }
 
   /* Set pointer to start address */
@@ -117,7 +85,7 @@ void RtspServerInterface::QuePushData(const char *enc_type,
   }
 
   /* Allocate a new frame object. */
-  packet->data = pucTmp = (uint8_t *)malloc((size + bufferSize));
+  packet->data = (uint8_t *)malloc((size));
   if ((NULL == packet->data)) {
     free(packet);
     return;
@@ -127,13 +95,9 @@ void RtspServerInterface::QuePushData(const char *enc_type,
   packet->number = number;
 #endif /* DEBUG_PACKETNO */
 
-  if ((0 != bufferSize)) {
-    memcpy(pucTmp, que->pps, que->pps_size);
-    pucTmp += que->pps_size;
-  }
-  memcpy(pucTmp, buffer, size);
-  packet->size = size + bufferSize;
+  packet->size = size;
   packet->timestamp = timestamp;
+  memcpy(packet->data, buffer, size);
   AVQueuePushHead(que, packet);
 }
 

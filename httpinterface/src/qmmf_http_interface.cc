@@ -1563,6 +1563,12 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.hevc.bitrate = track_parms.bitrate;
       // TODO Handle AUD delimter in rtsp interface
       video_track_param.codec_param.hevc.insert_aud_delimiter = false;
+      if (track_parms.output == TRACK_OUTPUT_RTSP ||
+          track_parms.output == TRACK_OUTPUT_MPEGTS) {
+        video_track_param.codec_param.hevc.prepend_sps_pps_to_idr = true;
+        video_track_param.codec_param.hevc.ratecontrol_type =
+           VideoRateControlType::kConstantSkipFrames;
+      }
       break;
     case CODEC_AVC:
       video_track_param.format_type = VideoFormat::kAVC;
@@ -1584,6 +1590,13 @@ int32_t HTTPInterface::CreateVideoTrack(qmmf_video_track_param track_parms) {
       video_track_param.codec_param.avc.ratecontrol_type =
           VideoRateControlType::kMaxBitrate;
 #endif
+      if (track_parms.output == TRACK_OUTPUT_RTSP ||
+          track_parms.output == TRACK_OUTPUT_MPEGTS) {
+        video_track_param.codec_param.avc.ratecontrol_type =
+            VideoRateControlType::kConstantSkipFrames;
+        video_track_param.codec_param.avc.prepend_sps_pps_to_idr = true;
+        video_track_param.codec_param.avc.profile = AVCProfileType::kBaseline;
+      }
       break;
     case CODEC_YUV:
       video_track_param.format_type = VideoFormat::kYUV;
