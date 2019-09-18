@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017, 2019 The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -72,7 +72,7 @@ const (
     USERPWD  string = "admin"
 )
 
-var session_list []string = nil
+var prev_session string = ""
 
 func __resp_cookie(sessionid string, w http.ResponseWriter) {
     // set cookie
@@ -173,11 +173,10 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
         return
     }
 
-    if session_list != nil {
-        for _, sess := range session_list {
-            __session_cleanup(sess)
-        }
-        session_list = nil
+    if prev_session != "" {
+        log.Printf("Cleaning up previous obsolete session:%v \n", prev_session)
+        __session_cleanup(prev_session)
+        prev_session = ""
     }
 
     body, err := ioutil.ReadAll(r.Body)
@@ -206,7 +205,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
     log.Printf("Login sessionid:%v \n", sessionid)
 
     // Save session id
-    session_list = append(session_list, sessionid)
+    prev_session = sessionid
     // save session
     __save_session_map(sessionid)
     // resp cookie
@@ -228,7 +227,7 @@ func LogoutHandler(w http.ResponseWriter, r *http.Request) {
     __session_cleanup(sess)
 
     // Clear the session list
-    session_list = nil
+    prev_session = ""
 
     log.Printf("Logout smap size:%v \n", SMap.Size())
 

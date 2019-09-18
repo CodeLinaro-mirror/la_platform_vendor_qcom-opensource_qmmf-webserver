@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2016, 2018-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -40,7 +40,7 @@
 #define  MAX_HEADER_SIZE                1024
 #define  MAX_FOOTER_SIZE                1024
 #define  MMI_MAX_SAMPLES_PER_STORE      16000
-#define  MMI_MAX_STREAM_DURATION        (3600 * 3)
+#define  MMI_MAX_STREAM_DURATION        (3600 * 24)
 #define  STSC_ALGO_RESET_RATE           5
 #define  AVC_L1b_PROFILE_COM            0x90
 #define  VOCODER_SAMPLING_RATE          8000
@@ -635,6 +635,17 @@ int32_t MuxInterface::SetAudioMuxerParams(MUX_create_params_type &params,
   audio_track_parms_ = init_params.audio_stream;
   audio_track_id_ = init_params.audio_stream.track_id;
 
+  ALOGI("%s: streams_[audio].chunk_size =%u \n",
+        __func__, streams_[idx].chunk_size);
+  ALOGI("%s: streams_[audio].buffer_size =%u \n", __func__,
+        streams_[idx].buffer_size);
+  ALOGI("%s: streams_[audio].max_samples =%u \n",
+        __func__, streams_[idx].max_samples);
+  ALOGI("%s: streams_[audio].max_chunks =%u \n",
+        __func__, streams_[idx].max_chunks);
+  ALOGI("%s: streams_[audio].max_table_stores =%u \n",
+        __func__, streams_[idx].max_table_stores);
+
   return NO_ERROR;
 }
 
@@ -694,12 +705,30 @@ int32_t MuxInterface::SetVideoMuxerParams(MUX_create_params_type &params,
       streams_[idx].max_chunks + ((MMI_MAX_STREAM_DURATION * framerate)/
           streams_[idx].max_samples) *3);
   streams_[idx].stsc_reset_rate = STSC_ALGO_RESET_RATE;
-
   streams_[idx].subinfo.video.format = init_params.video_stream.format;
   streams_[idx].subinfo.video.profile_comp = AVC_L1b_PROFILE_COM;
   streams_[idx].subinfo.video.profile = init_params.video_stream.codec_profile;
   streams_[idx].subinfo.video.level = init_params.video_stream.codec_level;
   video_track_id_ = init_params.video_stream.track_id;
+
+  ALOGI("%s: streams_[video].chunk_size =%u \n", __func__,
+        streams_[idx].chunk_size);
+  ALOGI("%s: streams_[video].buffer_size =%u \n", __func__,
+        streams_[idx].buffer_size);
+  ALOGI("%s: streams_[video].chunks_out_near_threshold =%u \n", __func__,
+        streams_[idx].chunks_out_near_threshold);
+  ALOGI("%s: streams_[video].chunks_out_imminent_threshold =%u \n", __func__,
+        streams_[idx].chunks_out_imminent_threshold);
+  ALOGI("%s: streams_[video].samples_out_near_threshold =%u \n", __func__,
+        streams_[idx].samples_out_near_threshold);
+  ALOGI("%s: streams_[video].samples_out_imminent_threshold =%u \n", __func__,
+        streams_[idx].samples_out_imminent_threshold);
+  ALOGI("%s: streams_[video].max_samples =%u \n", __func__,
+        streams_[idx].max_samples);
+  ALOGI("%s: streams_[video].max_chunks =%u \n", __func__,
+        streams_[idx].max_chunks);
+  ALOGI("%s: streams_[video].max_table_stores =%u \n", __func__,
+        streams_[idx].max_table_stores);
 
   return NO_ERROR;
 }
