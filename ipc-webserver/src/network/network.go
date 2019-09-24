@@ -229,6 +229,21 @@ func __get_dhcp_range(body []byte) (range_start string, range_end string) {
     start, _ := js.Get("range_start").String()
     end, _ := js.Get("range_end").String()
 
+    re := regexp.MustCompile("^[0-9.]*$")
+    is_valid_str := re.MatchString(start)
+
+    if !is_valid_str {
+        log.Printf("Error dhcp range not valid\n")
+        return
+    }
+
+    is_valid_str = re.MatchString(end)
+
+    if !is_valid_str {
+        log.Printf("Error dhcp range not valid\n")
+        return
+    }
+
     return start, end
 }
 
