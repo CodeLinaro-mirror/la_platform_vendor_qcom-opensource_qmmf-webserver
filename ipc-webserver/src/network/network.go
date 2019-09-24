@@ -40,6 +40,7 @@ import (
     "net/http"
     "os"
     . "os/exec"
+    "regexp"
     "strconv"
     "strings"
 )
@@ -511,6 +512,19 @@ func __deal_wifi_ap_cmd(w http.ResponseWriter, body []byte) bool {
 
     var __change_ssid_cmd string = "sed -i '/^ssid=/s/=.*$/=" + ssid + "/' /data/misc/wifi/hostapd.conf"
     var __change_passwd_cmd string = "sed -i '/^wpa_passphrase=/s/=.*$/=" + passwd + "/' /data/misc/wifi/hostapd.conf"
+
+    re := regexp.MustCompile("^[a-zA-Z0-9_]*[!@#$&]*$")
+    is_valid_str := re.MatchString(__change_ssid_cmd)
+
+    if !is_valid_str {
+        return false
+    }
+
+    is_valid_str = re.MatchString(__change_passwd_cmd)
+
+    if !is_valid_str {
+        return false
+    }
 
     if __exec_wifi_change_cmd(__change_ssid_cmd) != nil {
         return false
