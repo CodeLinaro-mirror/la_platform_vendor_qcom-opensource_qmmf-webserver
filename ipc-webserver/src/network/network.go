@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2017-2018, The Linux Foundation. All rights reserved.
+* Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -214,6 +214,21 @@ func __get_rtsp_ip_mask(body []byte) (staic_ip string, static_mask string) {
 
     ip, _ := js.Get("ip").String()
     mask, _ := js.Get("mask").String()
+
+    re := regexp.MustCompile("^[0-9.]*$")
+    is_valid_str := re.MatchString(ip)
+
+    if !is_valid_str {
+        log.Printf("Error rtsp ip not valid\n")
+        return
+    }
+
+    is_valid_str = re.MatchString(mask)
+
+    if !is_valid_str {
+        log.Printf("Error rtsp ip mask not valid\n")
+        return
+    }
 
     return ip, mask
 }
