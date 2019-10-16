@@ -50,7 +50,7 @@ pushd $TARGET_FOLDER/pkg > /dev/null
 export GOPATH=`pwd`
 cd ..
 export GOROOT=`pwd`
-export PATH=$PATH:$TARGET_FOLDER/bin
+export PATH=$TARGET_FOLDER/bin:$PATH
 unset GOARCH GOOS CGO_ENABLED
 
 go get github.com/gorilla/mux
