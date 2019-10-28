@@ -38,11 +38,6 @@
 #include <qmmf-sdk/qmmf_recorder_extra_param_tags.h>
 #include <qmmf_rtsp_server_interface.h>
 
-#ifndef DISABLE_PLAYER_CLIENT
-#include <qmmf-sdk/qmmf_player.h>
-#include <qmmf-sdk/qmmf_player_params.h>
-#endif
-
 #include <qmmf_mux_interface.h>
 #include <qmmf_vam_interface.h>
 #include <cutils/properties.h>
@@ -62,13 +57,6 @@
 #include "qmmf_camera_configuration.h"
 #include "qmmf_http_interface.h"
 #include <fstream>
-
-#ifndef DISABLE_PLAYER_CLIENT
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#endif
 
 #include <json/json.h>
 #include <set>
@@ -260,14 +248,6 @@ class HTTPInterface : public VAMCb {
   static int32_t RaveTrackQualityChangeCbOp(void *handle, uint32_t framerate,
                                             uint32_t bitrate);
 #endif
-#ifndef DISABLE_PLAYER_CLIENT
-  static int32_t AudioPlayerConnectOp(struct qmmf_module_t *module);
-  static int32_t AudioPlayerPrepareOp(struct qmmf_module_t *module);
-  static int32_t AudioPlayerStartOp(struct qmmf_module_t *module);
-  static int32_t AudioPlayerStopOp(struct qmmf_module_t *module);
-  static int32_t AudioPlayerDeleteOp(struct qmmf_module_t *module);//#####audioTrackId should be delete
-  static int32_t AudioPlayerDisconnectOp(struct qmmf_module_t *module);
-#endif
   static int32_t CreateMultiCameraOp(struct qmmf_module_t *module,
                                      const uint32_t *camera_ids,
                                      uint32_t num_camera,
@@ -394,24 +374,6 @@ class HTTPInterface : public VAMCb {
   int32_t RaveStart();
   int32_t RaveExit();
 #endif
-#ifndef DISABLE_PLAYER_CLIENT
-  void Audiotrackcb_event(__attribute__((unused))uint32_t track_id,
-          __attribute__((unused))qmmf::player::EventType event_type,
-          __attribute__((unused))void *event_data,
-          __attribute__((unused))size_t event_data_size);
-  void PlayerCb_event(__attribute__((unused))qmmf::player::EventType event_type,
-                      __attribute__((unused))void *event_data,
-                      __attribute__((unused))size_t event_data_size);
-  int32_t AudioPlayerConnect();
-  int32_t AudioPlayerPrepare();
-  int32_t AudioPlayerStart();
-  int32_t AudioPlayerStop();
-  int32_t AudioPlayerDelete(uint32_t audio_track_id);
-  int32_t AudioPlayerDisconnect();
-  int32_t AudioPlayerAcc(char * buf, int buf_size);
-  int32_t InitUdpServer();
-  static void *AudioUdpServer(void *phttp);
-#endif
   /**Not allowed */
   HTTPInterface(const HTTPInterface &);
   HTTPInterface &operator=(const HTTPInterface &);
@@ -476,12 +438,6 @@ class HTTPInterface : public VAMCb {
   uint32_t qmmf_prop_vam_logging_;
   uint32_t qmmf_prop_extra_param_;
 
-#ifndef DISABLE_PLAYER_CLIENT
-  qmmf::player::TrackCb audio_track_cb_;
-  static const uint32_t audio_track_id_ = 999;
-  qmmf::player::AudioTrackCreateParam audio_track_param_;
-  qmmf::player::Player player_;
-#endif
   bool wakelock_acquired_ = false;
   bool mark_vam_event_ = false;
   std::mutex vam_session_lock_;
@@ -699,14 +655,6 @@ int32_t HTTPInterface::Open(struct qmmf_module_t *module) {
   module->configure_multicamera = HTTPInterface::ConfigureMultiCameraOp;
   module->database_command = HTTPInterface::DatabaseCommandOp;
 
-#ifndef DISABLE_PLAYER_CLIENT
-  module->audio_player_connect = HTTPInterface::AudioPlayerConnectOp;
-  module->audio_player_prepare = HTTPInterface::AudioPlayerPrepareOp;
-  module->audio_player_start = HTTPInterface::AudioPlayerStartOp;
-  module->audio_player_stop = HTTPInterface::AudioPlayerStopOp;
-  module->audio_player_delete = HTTPInterface::AudioPlayerDeleteOp;
-  module->audio_player_disconnect = HTTPInterface::AudioPlayerDisconnectOp;
-#endif
   ALOGD("%s: Exit", __func__);
   return NO_ERROR;
 }
@@ -1309,115 +1257,6 @@ int32_t HTTPInterface::DisconnectOp(struct qmmf_module_t *module) {
   return httpIntf->Disconnect();
 }
 
-#ifndef DISABLE_PLAYER_CLIENT
-int32_t HTTPInterface::AudioPlayerConnectOp(struct qmmf_module_t *module)
-{
-  ALOGD("%s: Enter\n", __func__);
-  if (NULL == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->AudioPlayerConnect();
-}
-
-int32_t HTTPInterface::AudioPlayerPrepareOp(struct qmmf_module_t *module)
-{
-  ALOGD("%s: Enter\n", __func__);
-  if (NULL == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->AudioPlayerPrepare();
-}
-
-int32_t HTTPInterface::AudioPlayerStartOp(struct qmmf_module_t *module)
-{
-  ALOGD("%s: Enter\n", __func__);
-  if (NULL == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->AudioPlayerStart();
-}
-
-int32_t HTTPInterface::AudioPlayerStopOp(struct qmmf_module_t *module)
-{
-  ALOGD("%s: Enter\n", __func__);
-  if (NULL == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->AudioPlayerStop();
-}
-
-int32_t HTTPInterface::AudioPlayerDeleteOp(struct qmmf_module_t *module)
-{
-  ALOGD("%s: Enter\n", __func__);
-  if (NULL == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->AudioPlayerDelete(audio_track_id_);
-}
-
-int32_t HTTPInterface::AudioPlayerDisconnectOp(struct qmmf_module_t *module)
-{
-  ALOGD("%s: Enter\n", __func__);
-  if (NULL == module) {
-    ALOGE("%s: Bad module parameter!", __func__);
-    return BAD_VALUE;
-  }
-
-  if (NULL == module->priv) {
-    ALOGE("%s: No valid module!", __func__);
-    return BAD_VALUE;
-  }
-
-  HTTPInterface *httpIntf = (HTTPInterface *) module->priv;
-
-  return httpIntf->AudioPlayerDisconnect();
-}
-#endif
 int32_t HTTPInterface::Connect() {
   ALOGD("%s: Enter", __func__);
   RecorderCb recorder_status_cb;
@@ -4576,220 +4415,6 @@ int32_t HTTPInterface::RaveTrackQualityChangeCb(uint32_t framerate,
 }
 #endif
 
-#ifndef DISABLE_PLAYER_CLIENT
-void *HTTPInterface::AudioUdpServer(void *phttp)
-{
-  ALOGE("%s: Enter\n", __func__);
-  HTTPInterface *ctx = static_cast<HTTPInterface *> (phttp);
-  int sockfd;
-  int rec_size;
-  int state = RUNNING;
-  char buf[MICBUFSIZE];
-  sockfd = ctx->InitUdpServer();
-
-  if (sockfd <= 0) {
-      ALOGE("init server error\n");
-      return NULL;
-  }
-
-  while (state) {
-      memset(buf, 0x0, sizeof(buf));
-      rec_size = 0;
-      rec_size = recv(sockfd, buf, MICBUFSIZE, 0);
-
-      if (rec_size < 0){
-          ALOGE("recv error\n");
-          break;
-      }
-
-      ctx->AudioPlayerAcc(buf, rec_size);
-  }
-
-  return NULL;
-}
-
-int32_t HTTPInterface::InitUdpServer()
-{
-  ALOGE("%s: Enter\n!", __func__);
-  int sockfd = -1;
-  int32_t ret = 0;
-  struct sockaddr_in server_addr;
-  sockfd = socket(AF_INET, SOCK_DGRAM, 0);
-
-  if (sockfd <= 0) {
-      ALOGE("server : can't open stream socket\n");
-      return 0;
-  }
-
-  memset(&server_addr, 0, sizeof(server_addr));
-  server_addr.sin_family = AF_INET;
-  server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
-  server_addr.sin_port = htons(PORT_NUM);
-#ifdef ANDROID_O_OR_ABOVE
-   ret = ::bind(sockfd, (struct sockaddr *)(&server_addr), sizeof(server_addr));
-#else
-   ret = bind(sockfd, (struct sockaddr *)(&server_addr), sizeof(server_addr));
-#endif
-
-  if (ret != 0) {
-      ALOGE("server : can't bind socket\n");
-      return 0;
-  }
-
-  return sockfd;
-}
-
-int32_t HTTPInterface::AudioPlayerAcc(char * buf, int buf_size)
-{
-  ALOGD("%s: Enter\n", __func__);
-  auto ret = 0;
-  uint8 * pucData = NULL;
-  std::vector<qmmf::player::TrackBuffer> buffers;
-  qmmf::player::TrackBuffer tb;
-
-  memset(&tb,0x0,sizeof(tb));
-  buffers.push_back(tb);
-  uint32_t val = 1;
-
-  ret = player_.DequeueInputBuffer(audio_track_id_, buffers);
-
-  if (ret != 0) {
-      ALOGE("%s Failed to DequeueInputBuffer", __func__);
-  }
-
-  pucData = static_cast<uint8*>(buffers[0].data);
-  memcpy(pucData , buf, buf_size);// core dump
-  buffers[0].filled_size = buf_size;
-  buffers[0].time_stamp = 0;
-  ret = player_.QueueInputBuffer(audio_track_id_, buffers,(void*)&val,
-                       sizeof (uint32_t), qmmf::player::TrackMetaBufferType::kNone);
-  if (ret != 0) {
-      ALOGE("%s Failed to QueueInputBuffer", __func__);
-  }
-
-  buffers.clear();
-  return 0;
-}
-
-void HTTPInterface::Audiotrackcb_event(__attribute__((unused))uint32_t track_id,
-        __attribute__((unused))qmmf::player::EventType event_type,
-        __attribute__((unused))void *event_data,
-        __attribute__((unused)) size_t event_data_size) {
-
-  ALOGV("%s: Enter\n", __func__);
-  ALOGV("%s: Exit\n",  __func__);
-}
-
-
-void HTTPInterface::PlayerCb_event(__attribute__((unused))qmmf::player::EventType event_type,
-                      __attribute__((unused))void *event_data,
-                      __attribute__((unused))size_t event_data_size)
-{
-  ALOGV("%s: Enter\n", __func__);
-  ALOGV("%s: Exit\n",  __func__);
-}
-
-
-int32_t HTTPInterface::AudioPlayerConnect()
-{
-  ALOGD("%s: Enter\n", __func__);
-  qmmf::player::PlayerCb player_cb_;
-
-  player_cb_.event_cb = [&] (qmmf::player::EventType event_type, void *event_data, size_t event_data_size) {
-                    PlayerCb_event(event_type, event_data, event_data_size);
-                    };
-
-
-  auto ret = player_.Connect(player_cb_);
-  if (ret != NO_ERROR) {
-    ALOGE("%s Failed to Connect\n", __func__);
-  }
-  return ret;
-}
-
-int32_t HTTPInterface::AudioPlayerPrepare()
-{
-  ALOGD("%s: Enter\n", __func__);
-  int ret = 0;
-
-  audio_track_cb_.event_cb = [&] (uint32_t track_id, qmmf::player::EventType event_type, void *event_data, size_t event_data_size) {
-            Audiotrackcb_event(track_id, event_type, event_data,
-            event_data_size);
-            };
-
-  memset(&audio_track_param_, 0x0, sizeof audio_track_param_);
-  audio_track_param_.codec       = AudioFormat::kAAC;//kAAC
-  audio_track_param_.sample_rate = 48000;
-  audio_track_param_.channels    = 2;
-  audio_track_param_.bit_depth   = 16;
-  audio_track_param_.out_device = AudioOutSubtype::kBuiltIn;
-
-  audio_track_param_.codec_params.aac.bit_rate = 128000;//
-  audio_track_param_.codec_params.aac.format   = AACFormat::kADTS;//
-  audio_track_param_.codec_params.aac.mode     = AACMode::kHEVC_v1;//
-
-
-  ret = player_.CreateAudioTrack(audio_track_id_, audio_track_param_,
-          audio_track_cb_);
-
-  if (ret != 0) {
-      ALOGE("%s Failed to CreateAudioTrack\n", __func__);
-  }
-
-  ret = player_.Prepare();
-
-  if (ret != 0) {
-      ALOGE("%s Failed to Prepare\n", __func__);
-  }
-
-  return ret;
-}
-
-int32_t HTTPInterface::AudioPlayerStart()
-{
-  ALOGD("%s: Enter\n", __func__);
-  pthread_t udpServerTid;
-  auto ret = player_.Start();
-  if (ret != 0) {
-       ALOGE("%s Failed to Start\n", __func__);
-       //return 0;
-  }
-
-  pthread_create(&udpServerTid, NULL, AudioUdpServer , this);
-
-  return 0;
-}
-
-int32_t HTTPInterface::AudioPlayerStop()
-{
-  ALOGD("%s: Enter\n", __func__);
-  auto ret = player_.Stop();
-  if (ret != NO_ERROR) {
-      ALOGE("%s Failed to Stop\n", __func__);
-  }
-  return ret;
-}
-
-int32_t HTTPInterface::AudioPlayerDelete(uint32_t audio_track_id)
-{
-  ALOGD("%s: Enter\n", __func__);
-  auto ret = player_.DeleteAudioTrack(audio_track_id);
-  if (ret != NO_ERROR) {
-    ALOGE("%s Failed to DeleteAudioTrack\n", __func__);
-  }
-  return 0;
-}
-
-int32_t HTTPInterface::AudioPlayerDisconnect()
-{
-  ALOGD("%s: Enter\n", __func__);
-  auto ret = player_.Disconnect();
-  if (ret != NO_ERROR) {
-    ALOGE("%s Failed to Disconnect\n", __func__);
-  }
-  return ret;
-}
-#endif
 void HTTPInterface::RecorderEventCb(EventType event_type,
                                     __attribute__((unused)) void *event_data,
                                     __attribute__((unused)) size_t event_data_size) {

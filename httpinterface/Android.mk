@@ -35,10 +35,6 @@ ifneq ($(DISABLE_DISPLAY),1)
 LOCAL_SHARED_LIBRARIES += libqmmf_display_client
 endif
 
-ifneq ($(DISABLE_PLAYER_CLIENT),1)
-LOCAL_SHARED_LIBRARIES += libqmmf_player_client
-endif
-
 LOCAL_STATIC_LIBRARIES += libjsoncpp
 
 LOCAL_MODULE = libhttp_interface

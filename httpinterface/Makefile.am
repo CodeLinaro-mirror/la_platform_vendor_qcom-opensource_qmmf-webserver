@@ -15,9 +15,6 @@ libhttp_interface_la_LDFLAGS  += -lqmmf_recorder_client -lVAManager -ljson_apis 
 if !DISABLE_DISPLAY
 libhttp_interface_la_LDFLAGS  += -lqmmf_display_client
 endif
-if !DISABLE_PLAYER_CLIENT
-libhttp_interface_la_LDFLAGS  += -lqmmf_player_client
-endif
 
 libhttp_interface_la_LIBADD   = $(top_builddir)/rtspinterface/liblive555rtsp_in.la
 libhttp_interface_la_LIBADD   += $(top_builddir)/muxinterface/libmux_interface.la

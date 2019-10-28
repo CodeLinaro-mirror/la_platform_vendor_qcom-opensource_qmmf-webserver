@@ -119,7 +119,6 @@ AC_ARG_WITH([basemachine],
 
 
 AM_CONDITIONAL([DISABLE_PP_JPEG], [test x$rd_target = xtrue])
-AM_CONDITIONAL([DISABLE_PLAYER_CLIENT], [test "x$sdmsteppe_target" = "xtrue" -o  "x$rd_target" = "xtrue" -o "x$jacala_target" = "xtrue"])
 AM_CONDITIONAL([DISABLE_DISPLAY], [test "x$enable_display" = "xno"])
 
 if test "x$enable_display" == "xno"; then
@@ -128,7 +127,6 @@ fi
 
 if test "x$rd_target" == "xtrue" || test "x$sdmsteppe_target" == "xtrue"; then
 [CPPFLAGS="$CPPFLAGS -DDISABLE_PP_JPEG"]
-[CPPFLAGS="$CPPFLAGS -DDISABLE_PLAYER_CLIENT"]
 [CPPFLAGS="$CPPFLAGS -DQCAMERA3_TAG_LOCAL_COPY"]
 fi
 
