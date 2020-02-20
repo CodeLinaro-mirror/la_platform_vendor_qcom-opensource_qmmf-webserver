@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Copyright (c) 2016, 2018, The Linux Foundation. All rights reserved.
+# Copyright (c) 2016, 2018, 2020, The Linux Foundation. All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted provided that the following conditions are
@@ -50,8 +50,13 @@ pushd $TARGET_FOLDER/pkg > /dev/null
 export GOPATH=`pwd`
 cd ..
 export GOROOT=`pwd`
-export PATH=$PATH:$TARGET_FOLDER/bin
+export PATH=$TARGET_FOLDER/bin:$PATH
 unset GOARCH GOOS CGO_ENABLED
+
+GO_BIN_PATH=`which go`
+GO_VERSION=`go version`
+echo $GO_BIN_PATH >> $TARGET_FOLDER/log.txt
+echo $GO_VERSION >> $TARGET_FOLDER/log.txt
 
 go get github.com/gorilla/mux
 if [ ! $? -eq 0 ]; then
